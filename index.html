@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boutterier speaker</title>
+<meta name="claude:search" content="An immersive introduction to Boutterier, a round portable speaker made in Italy. The product photo comes alive as a working 3D speaker that plays music, and scrolling travels through its cloth, its sound, its shape, its touch glass and its leather handle.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#a08a6c">
+<link rel="preload" as="font" type="font/woff2" href="assets/savate.woff2" crossorigin>
+<link rel="preload" as="image" href="assets/room-wide.jpg" media="(min-aspect-ratio: 9001/10000)">
+<link rel="preload" as="image" href="assets/room-tall.jpg" media="(max-aspect-ratio: 9/10)">
+<script>document.documentElement.classList.add('js'); document.documentElement.classList.toggle('short', innerWidth / innerHeight < .9 && innerHeight < 720);</script>
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<a class="skip" href="#cloth">Skip to how it works</a>
+
+<!-- The room: wall and table, then the words painted on the wall, then the olive leaves in front of them, then the speaker, then the live canvas. -->
+<div class="plate" id="plate" aria-hidden="true">
+  <div class="plate-in" id="plateIn">
+    <div class="tiles" id="noon"></div>
+    <div class="tiles" id="dusk"></div>
+    <div class="wall" id="wall"></div>
+    <img class="leaves" id="leaves" src="assets/leaves.webp" alt="" width="300" height="448">
+    <img class="still" id="still" src="assets/speaker.webp" alt="" width="816" height="1020">
+  </div>
+</div>
+<canvas id="gl" aria-hidden="true"></canvas>
+
+<header class="top">
+  <a class="mark" href="#room" aria-label="Boutterier, back to the start"><svg id="mark" viewBox="0 -1400 9251 1460" role="img" aria-hidden="true"><path fill="currentColor"/></svg></a>
+</header>
+
+<main id="main">
+  <section class="scene" id="room" data-name="Noon">
+    <div class="pin">
+      <h1 class="paint"><span>Round</span> <span>for a</span> <span>reason</span></h1>
+      <div class="copy hero">
+        <p class="lead">Boutterier is a portable speaker, made in Italy. The one on this page works, so press play.</p>
+        <p class="hint" data-gl>Drag the speaker to turn it.</p>
+      </div>
+      <div class="spots" id="spotsRoom"></div>
+    </div>
+  </section>
+
+  <section class="scene long" id="cloth" data-name="Cloth">
+    <div class="pin">
+      <div class="copy left">
+        <h2 class="swell">Eyes stop at the cloth.<br>Sound doesn’t.</h2>
+        <p>Up close, a weave is mostly gaps. Sound is only moving air, so it slips through every one of them. Light travels in straight lines, and sooner or later it meets a thread.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene" id="inside" data-name="Inside">
+    <div class="pin">
+      <div class="copy left">
+        <h2 class="swell">Three materials, three voices</h2>
+        <p>High notes leave through the perforated metal. Voices come through the cloth. The two discs at the sides move the air you feel. Pick one and hear it alone.</p>
+        <div class="choice" role="group" aria-label="Hear one part of the sound" id="bands">
+          <button type="button" data-band="all" aria-pressed="true">Everything</button>
+          <button type="button" data-band="high" aria-pressed="false">Metal</button>
+          <button type="button" data-band="mid" aria-pressed="false">Cloth</button>
+          <button type="button" data-band="low" aria-pressed="false">Discs</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene" id="balance" data-name="Balance">
+    <div class="pin">
+      <div class="copy left">
+        <h2 class="swell">The espresso test</h2>
+        <p>One moving disc would kick the speaker back on every beat. Two discs facing opposite ways push against each other, and the kicks cancel out. The air moves. The coffee doesn’t.</p>
+        <div class="choice" role="group" aria-label="How many discs are working" id="discs">
+          <button type="button" data-discs="2" aria-pressed="true">Two discs</button>
+          <button type="button" data-discs="1" aria-pressed="false">Only one</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene" id="shape" data-name="Shape">
+    <div class="pin">
+      <div class="copy left">
+        <h2 class="swell">Corners make echoes</h2>
+        <p>When sound slides off a sharp edge, the edge answers with a late copy of its own. A ball has no edges to answer. Switch shapes while the music plays and you can hear it.</p>
+        <div class="choice" role="group" aria-label="Shape of the speaker" id="shapes">
+          <button type="button" data-shape="ball" aria-pressed="true">Ball</button>
+          <button type="button" data-shape="box" aria-pressed="false">Box</button>
+        </div>
+        <figure class="chart" id="chart"></figure>
+      </div>
+      <p class="hint tap" data-gl>Tap the metal to drop a sound on it.</p>
+    </div>
+  </section>
+
+  <section class="scene" id="touch" data-name="Touch">
+    <div class="pin">
+      <div class="copy left">
+        <h2 class="swell">The light is the volume</h2>
+        <p>Turn the ring of light like a dial. The marks under the glass work too: play, skip, repeat and off.</p>
+        <label class="dial"><span>Volume</span> <input type="range" id="dial" min="0" max="100" value="70"><output id="dialOut">70</output></label>
+      </div>
+      <div class="spots" id="spotsTouch"></div>
+    </div>
+  </section>
+
+  <section class="scene" id="leather" data-name="Leather">
+    <div class="pin">
+      <div class="copy left">
+        <h2 class="swell">Leather remembers</h2>
+        <p>The handle is stitched along both edges and pinned at each end. Leather darkens in the light and shines where a hand keeps returning. Slide through ten years of carrying.</p>
+        <label class="years"><span>New</span><input type="range" id="age" min="0" max="100" value="0" aria-label="Age of the leather" aria-valuetext="New"><span>Ten years</span></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene last" id="evening" data-name="Evening">
+    <div class="pin">
+      <div class="copy left">
+        <h2 class="swell">Stay for one more song</h2>
+        <ul class="songs" id="songs"></ul>
+      </div>
+      <footer>
+        <p>Boutterier. Made in Italy.</p>
+        <p>The music was written for this page.</p>
+        <p><a href="#room">Back to noon</a></p>
+      </footer>
+      <div class="spots" id="spotsEvening"></div>
+    </div>
+  </section>
+</main>
+
+<nav class="stitch" id="stitch" aria-label="Chapters"></nav>
+
+<div class="player" id="player" role="region" aria-label="Music player">
+  <button type="button" class="p-prev" id="prev" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6v12M19 6.5 11.5 12l7.5 5.5z"/></svg></button>
+  <button type="button" class="p-play" id="play" aria-label="Play"><svg class="ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><circle class="arc" cx="32" cy="32" r="29" pathLength="100"/></svg><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5.2v13.6L19 12z"/><path class="i-pause" d="M8 5.5v13M16 5.5v13"/></svg></button>
+  <button type="button" class="p-next" id="next" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6v12M5 6.5l7.5 5.5L5 17.5z"/></svg></button>
+  <p class="p-title" id="title" aria-live="polite"><b id="song">Mezzogiorno</b><span id="state">Press play</span></p>
+</div>
+
+<noscript><style>.plate{position:absolute}.scene{height:auto}</style></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

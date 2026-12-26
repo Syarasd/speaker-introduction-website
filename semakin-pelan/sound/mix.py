@@ -428,7 +428,7 @@ gain = np.float32(db(float(arg('gain', 4.0))))
 mix = np.stack([filt(mix[c], 26, None).astype(np.float32) for c in range(2)]) * gain
 mix[:, -int(0.35 * SR):] *= np.linspace(1, 0, int(0.35 * SR))
 # a limiter that sees the peak coming
-top = db(-1.8)
+top = db(-3.0)
 need = np.minimum(1, top / np.maximum(np.max(np.abs(mix), 0), 1e-9))
 g = uniform_filter1d(-maximum_filter1d(-need, int(0.060 * SR)), int(0.050 * SR))
 mix = np.clip(mix * g, -top, top)

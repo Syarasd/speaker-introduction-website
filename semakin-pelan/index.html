@@ -35,12 +35,13 @@ video{display:block;width:100%;height:100%;background:#000}
 .start[hidden]{display:none}
 .warn{margin-top:16px;color:var(--mist);max-width:70ch}
 
-.rule{display:grid;gap:clamp(6px,1vw,14px);padding-top:0}
-.rule div{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:8px 32px;align-items:baseline;border-top:1px solid #efe8d82e;padding-top:clamp(12px,1.6vw,22px)}
+.said{padding-top:0}
+.rule{display:grid;gap:clamp(6px,1vw,14px)}
+.rule>div{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:8px 32px;align-items:baseline;border-top:1px solid #efe8d82e;padding-top:clamp(12px,1.6vw,22px)}
 .rule b{font:400 1em/1 Fell,Georgia,serif;white-space:nowrap}
-.rule div:nth-child(1) b{font-size:clamp(46px,10.4vw,142px)}
-.rule div:nth-child(2) b{font-size:clamp(22px,3.4vw,46px)}
-.rule div:nth-child(3) b{min-height:1.4em}
+.rule>div:nth-child(1) b{font-size:clamp(46px,9.2vw,126px)}
+.rule>div:nth-child(2) b{font-size:clamp(22px,3.4vw,46px)}
+.rule>div:nth-child(3) b{min-height:1.4em}
 
 .line{display:block;overflow:hidden;font-family:Fell,Georgia,serif}
 .line svg{display:block;width:100%;height:auto}
@@ -53,9 +54,8 @@ video{display:block;width:100%;height:100%;background:#000}
 .cols>div{border-top:2px solid var(--ink);padding-top:14px}
 .cols p{margin-top:10px}
 
-.make{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:28px clamp(24px,4vw,60px);align-items:center}
-.make p+p{margin-top:14px}
-.make h2{margin-bottom:16px}
+.make{display:grid;gap:clamp(18px,2.2vw,28px)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px clamp(16px,2.4vw,32px)}
 figure{margin:0}
 figure img{display:block;width:100%;height:auto}
 figcaption{margin-top:10px;color:var(--mist);font-size:15px;line-height:1.45}
@@ -63,12 +63,12 @@ footer{color:var(--mist);font-size:15px;padding-top:0}
 footer p{max-width:80ch}
 
 @media(max-width:860px){
-  .head,.make{grid-template-columns:minmax(0,1fr)}
+  .head{grid-template-columns:minmax(0,1fr)}
   .cols{grid-template-columns:minmax(0,1fr)}
-  .rule div{grid-template-columns:minmax(0,1fr)}
-  .rule div:nth-child(3) b{min-height:.6em}
+  .rule>div{grid-template-columns:minmax(0,1fr)}
+  .rule>div:nth-child(3) b{min-height:.6em}
 }
-@media(max-width:600px){.film .wrap .stage{margin-inline:-16px;width:calc(100% + 32px)}}
+@media(max-width:600px){.pair{grid-template-columns:minmax(0,1fr)}.film .wrap .stage{margin-inline:-16px;width:calc(100% + 32px)}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
@@ -92,14 +92,14 @@ footer p{max-width:80ch}
   <p class="warn">Peringatan: ada bunyi meriam yang keras dan kilatan cahaya, terutama mulai menit 2:16.</p>
 </div></section>
 
-<section class="band rule" aria-label="Aturan di sungai itu"><div class="wrap" style="display:contents">
+<section class="band said" aria-label="Aturan di sungai itu"><div class="wrap rule">
   <div><b aria-hidden="true">HI HI HI HI</b><p>Kalau tawanya keras, dia masih jauh.</p></div>
   <div><b aria-hidden="true">hi hi hi</b><p>Kalau tawanya pelan, dia sudah dekat.</p></div>
   <div><b aria-hidden="true"></b><p>Kalau tidak terdengar apa-apa, jangan menoleh.</p></div>
 </div></section>
 
-<div class="line up" aria-hidden="true"><svg viewBox="0 0 1000 118"><text x="0" y="115" font-size="150" textLength="1000" lengthAdjust="spacingAndGlyphs" fill="#efe8d8">KUNTILANAK</text></svg></div>
-<div class="line down" aria-hidden="true"><svg viewBox="0 0 1000 118"><g transform="matrix(1 0 0 -1 0 118)"><text x="0" y="115" font-size="150" textLength="1000" lengthAdjust="spacingAndGlyphs" fill="#141817">PONTIANAK</text></g></svg></div>
+<div class="line up" aria-hidden="true"><svg viewBox="0 0 1000 118"><text x="2" y="115" font-size="150" textLength="992" lengthAdjust="spacingAndGlyphs" fill="#efe8d8">KUNTILANAK</text></svg></div>
+<div class="line down" aria-hidden="true"><svg viewBox="0 0 1000 118"><g transform="matrix(1 0 0 -1 0 118)"><text x="2" y="115" font-size="150" textLength="992" lengthAdjust="spacingAndGlyphs" fill="#141817">PONTIANAK</text></g></svg></div>
 
 <section class="band day"><div class="wrap">
   <h2>Mana yang sejarah, mana yang cerita</h2>
@@ -117,10 +117,15 @@ footer p{max-width:80ch}
 </div></section>
 
 <section class="band"><div class="wrap make">
-  <figure><img src="set.jpg" width="1600" height="900" loading="lazy" alt="Lokasi film dilihat dari samping: hutan dan awak perahu ternyata lembaran gambar pipih yang berdiri di dunia tiga dimensi."><figcaption>Lokasi yang sama, dilihat dari samping kamera.</figcaption></figure>
-  <div><h2>Gambar pipih di dunia yang dalam</h2>
-    <p>Awak perahu, hutan, dan hantunya digambar sebagai lembaran pipih bergaris ukir. Setiap lembar punya relief, jadi cahaya lentera menyapu wajah dan lipatan bajunya. Itu bagian 2,5D.</p>
-    <p>Sungai, perahu, meriam, kabut, kota, dan kameranya 3D penuh. Karena itu pantulan di air bisa berisi sesuatu yang tidak ada di atasnya.</p></div>
+  <h2>Gambar pipih di dunia yang dalam</h2>
+  <div class="pair">
+    <figure><img src="kamera.jpg" width="1200" height="675" loading="lazy" alt="Si bocah duduk di samping meriam di haluan perahu, seperti terlihat di film."><figcaption>Dari kamera film.</figcaption></figure>
+    <figure><img src="samping.jpg" width="1200" height="675" loading="lazy" alt="Saat yang sama dilihat dari samping: si bocah ternyata lembaran tipis, sedangkan meriam dan perahunya padat."><figcaption>Saat yang sama, dari samping: si bocah setipis kertas, meriamnya padat.</figcaption></figure>
+  </div>
+  <div class="pair">
+    <p>Bagian 2,5D: awak perahu, hutan, dan hantunya digambar sebagai lembaran pipih bergaris ukir. Setiap lembar punya relief, jadi cahaya lentera menyapu wajah dan lipatan bajunya.</p>
+    <p>Bagian 3D: sungai, perahu, meriam, kabut, kota, dan kameranya. Airnya memantulkan dunia yang sama, jadi sesuatu bisa muncul di pantulan tanpa ada di atasnya.</p>
+  </div>
 </div></section>
 </main>
 <footer class="band"><div class="wrap"><p>Narasi memakai suara buatan “Slamet” dari ElevenLabs. Gambar, musik, dan semua bunyi lainnya dibuat dengan kode. Huruf: IM Fell, Libre Caslon, dan Amiri.</p></div></footer>
@@ -128,9 +133,10 @@ footer p{max-width:80ch}
 {
   const film = document.getElementById('film'), start = document.getElementById('start');
   // The big button is only an invitation: once the film has begun, the player's own controls take over.
-  start.addEventListener('click', () => { const p = film.play(); start.hidden = true; film.focus(); p?.catch(() => { start.hidden = false; }); });
-  film.addEventListener('play', () => { start.hidden = true; });
-  film.addEventListener('ended', () => { start.hidden = false; });
+  const invite = (on) => { start.hidden = !on; film.controls = !on; };
+  invite(true);
+  start.addEventListener('click', () => { invite(false); film.focus(); film.play()?.catch(() => invite(true)); });
+  film.addEventListener('ended', () => invite(true));
 }
 </script>
 </body>

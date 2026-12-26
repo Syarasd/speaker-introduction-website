@@ -263,14 +263,14 @@ def river(r, n, rate=55):
     return filt(r.standard_normal(n), 268, 3090) * wander(n, r, 28, 0.729, 1) * wander(n, r, 0.7, 0.55, 1) * 0.172 + drops(r, d, int(d * rate))[:n] * 0.159 + filt(pink(n, r), 60, 400) * 0.02
 
 
-def stroke(r):
+def stroke(r, size=1.0):
     """A paddle slides in, pulls, comes out, drips. River water, shaped by the hand."""
     n = int(2.9 * SR)
     t = np.arange(n) / SR
     e = smooth(0, 0.03, t) * np.exp(-t / 0.16) + 0.62 * smooth(0.06, 0.35, t) * (1 - smooth(0.70, 1.05, t)) + 0.50 * smooth(1.00, 1.05, t) * np.exp(-np.clip(t - 1.02, 0, 9) / 0.2) * (t > 1.0)
     y = filt(r.standard_normal(n), 240, 3400) * wander(n, r, 46, 0.735, 1) * e * 0.30
-    add(y, drops(r, 0.6, 40, 460, 3000, 0.5, lambda k: r.gamma(1.6, 0.12, k)) * 0.20, 0.01)
-    add(y, drops(r, 0.8, 36, 520, 2600, 0.5) * 0.14, 0.18)
+    add(y, drops(r, 0.6, int(40 * size), 460, 3000, 0.5, lambda k: r.gamma(1.6, 0.12, k)) * 0.20, 0.01)
+    add(y, drops(r, 0.8, int(36 * size), 520, 2600, 0.5) * 0.14, 0.18)
     add(y, drops(r, 1.3, 20, 900, 4600, 0.3, lambda k: r.gamma(1.8, 0.26, k)) * 0.16, 1.10)
     return y
 

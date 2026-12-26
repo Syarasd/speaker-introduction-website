@@ -14,7 +14,9 @@ let total = 0, bad = 0; const shots = CUTS.map(([id, st], i) => {
 }); if (bad && !a.includes('--anyway')) process.exit(1); console.log(shots.length, 'shots,', total, 'frames,', (total / FPS).toFixed(2), 's');
 
 const use = shots.filter((s) => s && s.st < to && s.st + s.n / FPS > from), t0 = Math.ceil(use[0].st * FPS - 1e-6) / FPS;
-const graph = (tail) => use.map((s, i) => `[${i}:v]scale=in_color_matrix=${s.matrix}:in_range=tv:out_color_matrix=bt709:out_range=tv,format=yuv444p,setsar=1[v${i}]`).join(';') + ';' + use.map((s, i) => `[v${i}]`).join('') + `concat=n=${use.length}:v=1:a=0,trim=start=${(from - t0).toFixed(5)}:duration=${len},setpts=PTS-STARTPTS${tail}[v]`;
+// The festival is graded a little up, so that the crowd still reads on a small screen.
+const GRADE = { takbiran: '0/0 0.11/0.12 0.28/0.37 0.58/0.70 1/1' }, light = (s) => (GRADE[s.id] ? `scale=in_color_matrix=${s.matrix}:in_range=tv:out_range=pc,format=gbrp16,curves=all='${GRADE[s.id]}',scale=out_color_matrix=bt709:out_range=tv` : `scale=in_color_matrix=${s.matrix}:in_range=tv:out_color_matrix=bt709:out_range=tv`);
+const graph = (tail) => use.map((s, i) => `[${i}:v]${light(s)},format=yuv444p,setsar=1[v${i}]`).join(';') + ';' + use.map((s, i) => `[v${i}]`).join('') + `concat=n=${use.length}:v=1:a=0,trim=start=${(from - t0).toFixed(5)}:duration=${len},setpts=PTS-STARTPTS${tail}[v]`;
 const pic = (tail) => [...use.flatMap((s) => ['-i', s.file]), '-ss', String(from), '-t', String(len), '-i', path.join(here, 'out/sound.wav'), '-filter_complex', graph(tail), '-map', '[v]'], tag = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'], snd = ['-map', `${use.length}:a`];
 const run = (args) => { const t = Date.now(), r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { stdio: 'inherit', cwd: tmp }); if (r.status) process.exit(r.status ?? 1); return ((Date.now() - t) / 1000).toFixed(0) + ' s'; }, size = (f) => (fs.statSync(f).size / 2 ** 20).toFixed(1) + ' MiB';
 const meta = ['-metadata', 'title=Semakin Pelan', '-metadata:s:a:0', 'language=ind'];

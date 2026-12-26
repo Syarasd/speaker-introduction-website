@@ -24,15 +24,15 @@ export const POSE = {
   wait: (seed) => (k) => F.still({ side: seed % 2 ? -1 : 1, seed, bow: [0.55, 0.42, 0.62, 0.48, 0.58][seed % 5] + k * 0.02, look: [0.05, -0.12, 0.1, -0.05, 0.12][seed % 5], tone: [0.1, 0.9, 0.45, 0.7, 0.2][seed % 5], checks: [1, 0.3, 0.8, 0, 0.6][seed % 5], hatTilt: 0.06 + 0.03 * (seed % 3) }),
   listen: (seed) => () => F.still({ side: seed % 2 ? -1 : 1, seed, lean: 0.06, bow: 0.02, look: [0.5, -0.4, 0.7, -0.6, 0.3][seed % 5], tone: [0.1, 0.9, 0.45, 0.7, 0.2][seed % 5], checks: [1, 0.3, 0.8, 0, 0.6][seed % 5] }),
   helm: (o = {}) => (k) => F.body({ ...LONG, lean: 0.10, bow: 0.06, side: 0.03, handL: [-0.12, 0.563, 0.395], handR: [-0.216, 0.393, 0.187], paddle: { a: [-0.08, 0.63, 0.47], b: [-0.78, -0.62, -1.05], len: 0.01, wide: 0.02, grip: 0 }, ...o }),
-  point: () => () => F.body({ ...LONG, lean: 0.12, bow: 0.02, look: 0, handL: [0.16, 0.16, 0.34], handR: [-0.14, 0.60, 0.62], paddle: null }),
+  point: () => () => F.body({ ...LONG, lean: 0.12, bow: 0.02, look: 0, handL: [0.16, 0.16, 0.34], handR: [-0.36, 0.80, 0.40], paddle: null }),
   boy: (o = {}) => () => F.body({ hat: 0, who: [0, 0, 0, 1], bare: 1, size: 0.86, lean: 0.30, bow: 0.10, kneel: true, handL: [0.15, 0.16, 0.40], handR: [-0.15, 0.20, 0.42], checks: 1, seed: 1.7, ...o }),
 };
 
 // Our boat, or any other. rows: number of paddlers.
 export class Vessel {
-  constructor(gl, { rows = 5, ppm = 260, helm = true, boy = true, gun = true, lamp = 1, umbrella = false, seed = 0, tint = 1, mats, far = false, own = false, lampX = 0.44 } = {}) {
+  constructor(gl, { rows = 5, ppm = 260, helm = true, boy = true, gun = true, lamp = 1, umbrella = false, seed = 0, tint = 1, mats, far = false, own = false, lampX = 0.44, crew = null, crewSteps = 1, crewYaw = 9 } = {}) {
     this.group = new THREE.Group(); this.root = new THREE.Group(); this.group.add(this.root); this.hull = boat({ mats, far }); this.root.add(this.hull); this.seed = seed; this.rowers = []; const T = (k) => V3(k, k, k).multiplyScalar(tint);
-    for (let i = 0; i < rows; i++) { const side = i % 2 ? 1 : -1, a = new Actor(gl, 'row' + side + (i + seed) % 5, POSE.row(side, (i + seed) % 5), { x: -side * 0.13, y: 0.19, z: seat(i + 1), ppm, steps: 10, tint: T([1, 0.86, 1.06, 0.92, 1][i % 5]) }); a.side = side; a.off = [0, 0.03, -0.02, 0.05, 0.02][i % 5]; this.rowers.push(a); this.root.add(a.group); }
+    for (let i = 0; i < rows; i++) { const side = i % 2 ? 1 : -1, a = new Actor(gl, (crew ? crew.name || 'crew' : 'row' + side) + (i + seed) % 5, crew ? crew((i + seed) % 5) : POSE.row(side, (i + seed) % 5), { x: -side * 0.13, y: 0.19, z: seat(i + 1), ppm, steps: crew ? crewSteps : 10, yawStep: crewYaw, tint: T([1, 0.86, 1.06, 0.92, 1][i % 5]) }); a.side = side; a.off = [0, 0.03, -0.02, 0.05, 0.02][i % 5]; this.rowers.push(a); this.root.add(a.group); }
     if (helm) { this.long = new Actor(gl, 'helm', POSE.helm(), { x: 0, y: 0.36, z: 3.45, ppm, tint: T(1) }); this.root.add(this.long.group); }
     if (gun) { this.gun = lela(); this.gun.scale.setScalar(0.86); this.gun.position.set(0, 1.04, -3.86); this.root.add(this.gun); }
     if (boy) { this.boy = new Actor(gl, 'boy', POSE.boy(), { x: 0.02, y: 0.50, z: -2.62, ppm, tint: T(1) }); this.root.add(this.boy.group); }

@@ -48,7 +48,7 @@ const CLIP = `if (uMirror > .5 && vW.y > .02) discard;`;
 // Plates cut a clean edge (alpha to coverage) and write depth, so they stand among solid things and are drawn near first.
 // deep: 1 lets every pixel keep its own depth, so that a figure sits inside a boat and not in front of it.
 export function plateMaterial(p, o = {}) {
-  const m = new THREE.ShaderMaterial({ transparent: !!o.soft, depthWrite: !o.soft, alphaToCoverage: !o.soft, side: THREE.DoubleSide, defines: o.deep ? { DEEP: 1 } : {}, uniforms: { ...U, tN: { value: p.N }, tH: { value: p.H }, uSize: { value: new THREE.Vector4(p.x, p.y, p.w, p.h) }, uTx: { value: new THREE.Vector2(p.W || 1024, p.Hp || 1024) }, uSway: { value: o.sway ?? 0.02 }, uTint: { value: o.tint ?? V3(1, 1, 1) }, uBias: { value: o.bias ?? 0 }, uRelief: { value: o.relief ?? 0.6 }, uFade: { value: 1 }, uBlank: { value: o.blank ?? 0 }, uSelf: { value: o.self ?? 0 }, uWrap: { value: o.wrap ?? 0.35 }, uSlope: { value: o.slope ?? 0 }, uOnly: { value: o.only ?? 0 } },
+  const m = new THREE.ShaderMaterial({ transparent: !!o.soft, depthWrite: !o.soft, alphaToCoverage: !o.soft, side: THREE.DoubleSide, defines: { ...(o.deep ? { DEEP: 1 } : {}), ...(o.blur ? { BLUR: 1 } : {}) }, uniforms: { ...U, tN: { value: p.N }, tH: { value: p.H }, uSize: { value: new THREE.Vector4(p.x, p.y, p.w, p.h) }, uTx: { value: new THREE.Vector2(p.W || 1024, p.Hp || 1024) }, uSway: { value: o.sway ?? 0.02 }, uTint: { value: o.tint ?? V3(1, 1, 1) }, uBias: { value: o.bias ?? 0 }, uRelief: { value: o.relief ?? 0.6 }, uFade: { value: 1 }, uBlank: { value: o.blank ?? 0 }, uSelf: { value: o.self ?? 0 }, uWrap: { value: o.wrap ?? 0.35 }, uSlope: { value: o.slope ?? 0 }, uOnly: { value: o.only ?? 0 } },
     vertexShader: /* glsl */`attribute vec4 iP; attribute vec4 iQ; uniform vec4 uSize; uniform vec3 uRight, uFwd, uEye; uniform float uTime, uSway, uMirror; varying vec2 u; varying vec3 vW, vR, vF; varying vec4 vQ;
     void main(){ u = uv; vQ = iQ; vec2 q = uSize.xy + uv * uSize.zw; float s = iP.w; q *= s; float top = max(q.y, 0.) / (uSize.w * s); q.x += sin(uTime * .7 + iQ.w * 40. + q.y * .25) * uSway * top * top * uSize.w * s * .5;
       vec3 c = iP.xyz, L0 = c; c = (modelMatrix * vec4(L0, 1.)).xyz; vec3 R = normalize(mix(uRight, normalize(vec3(-(c.z - uEye.z), 0., c.x - uEye.x) * sign(dot(vec3(-(c.z - uEye.z), 0., c.x - uEye.x), uRight) + 1e-5)), iQ.z)); vR = R * iQ.x; vF = vec3(R.z, 0., -R.x); if (dot(vF, uEye - c) < 0.) vF = -vF;
@@ -57,7 +57,11 @@ export function plateMaterial(p, o = {}) {
     #ifdef DEEP
     uniform mat4 projectionMatrix;
     #endif
-    void main(){ ${CLIP} if (uOnly > .5 && (uOnly > 1.5) != (uMirror > .5)) discard; vec4 a = texture2D(tN, u, uBias); if (a.a < .3) discard; a.a = clamp((a.a - .5) / max(fwidth(a.a), 1e-3) + .5, 0., 1.); vec4 b = texture2D(tH, u, uBias);
+    void main(){ ${CLIP} if (uOnly > .5 && (uOnly > 1.5) != (uMirror > .5)) discard; vec4 a = texture2D(tN, u, uBias);
+    #ifndef BLUR
+      if (a.a < .3) discard; a.a = clamp((a.a - .5) / max(fwidth(a.a), 1e-3) + .5, 0., 1.);
+    #endif
+      vec4 b = texture2D(tH, u, uBias);
       vec2 q = a.xy * 2. - 1.; vec3 n = vR * q.x + vec3(0., uMirror > .5 ? -1. : 1., 0.) * q.y + vF * sqrt(max(0., 1. - dot(q, q)));
       vec3 P = vW + vF * (b.w - .5) * uRelief * vQ.y; float sh = a.z * b.z * min(vQ.y, 1.);
     #ifdef DEEP
@@ -81,7 +85,7 @@ export function stand(mat, x, y, z, { s = 1, flip = 1, shade = 1, face = 0, seed
 /* ---------- solids: the 3D half ---------- */
 // Cuts follow slices through the object, the way an engraver wraps lines around a form.
 export function solidMaterial(o = {}) {
-  return new THREE.ShaderMaterial({ side: o.side ?? THREE.DoubleSide, transparent: !!o.transparent, uniforms: { ...U, uCol: { value: o.col ?? V3(0.8, 0.8, 0.8) }, uDir1: { value: (o.dir ?? V3(0, 1, 0.25)).clone().normalize() }, uDir2: { value: (o.dir2 ?? V3(1, 0.3, 0)).clone().normalize() }, uLine: { value: o.line ?? 26 }, uGloss: { value: o.gloss ?? 0 }, uGrain: { value: o.grain ?? 0.5 }, uGlow: { value: o.glow ?? V3() }, uRim: { value: o.rim ?? 1 }, uUseUv: { value: o.uvLine ?? 0 }, uSeam: { value: o.seam ?? 0 }, uFade: { value: 1 } },
+  return new THREE.ShaderMaterial({ side: o.side ?? THREE.DoubleSide, transparent: !!o.transparent, uniforms: { ...U, uCol: { value: o.col ?? V3(0.8, 0.8, 0.8) }, uDir1: { value: (o.dir ?? V3(0, 1, 0.25)).clone().normalize() }, uDir2: { value: (o.dir2 ?? V3(1, 0.3, 0)).clone().normalize() }, uLine: { value: o.line ?? 26 }, uGloss: { value: o.gloss ?? 0 }, uGrain: { value: o.grain ?? 0.5 }, uGlow: { value: o.glow ?? V3() }, uRim: { value: o.rim ?? 1 }, uUseUv: { value: o.uvLine ?? 0 }, uSeam: { value: o.seam ?? 0 }, uUvM: { value: o.uvUnit ?? 1 }, uFade: { value: 1 } },
     vertexShader: /* glsl */`varying vec3 vW, vN, vO; varying vec2 vUv; varying vec3 vC;
     #ifdef USE_INSTANCING_COLOR
     #endif
@@ -98,23 +102,23 @@ export function solidMaterial(o = {}) {
     #endif
       vec4 w = modelMatrix * o; vW = w.xyz; vN = normalize(mat3(modelMatrix) * n); gl_Position = projectionMatrix * viewMatrix * w; }`,
     vertexColors: !!o.vertexColors,
-    fragmentShader: /* glsl */`precision highp float; uniform vec3 uEye, uAmb, uCol, uDir1, uDir2, uGlow, uFillDir, uFillCol; uniform float uPxM, uMirror, uLine, uGloss, uGrain, uRim, uUseUv, uSeam, uFade; varying vec3 vW, vN, vO, vC; varying vec2 vUv; ${NOISE}${ENGRAVE}${AIR}${LIGHTS}${INK}
+    fragmentShader: /* glsl */`precision highp float; uniform vec3 uEye, uAmb, uCol, uDir1, uDir2, uGlow, uFillDir, uFillCol; uniform float uPxM, uUvM, uMirror, uLine, uGloss, uGrain, uRim, uUseUv, uSeam, uFade; varying vec3 vW, vN, vO, vC; varying vec2 vUv; ${NOISE}${ENGRAVE}${AIR}${LIGHTS}${INK}
     void main(){ ${CLIP} vec3 n = normalize(vN), v = normalize(uEye - vW); if (dot(n, v) < 0.) n = -n;
       vec3 o = vO; float g = vnoise(vec2(dot(o, uDir2) * 3., dot(o, uDir1) * 22.)); float alb = mix(1., .55 + .9 * g, uGrain); vec3 up = vec3(0., uMirror > .5 ? -1. : 1., 0.);
       vec3 h = normalize(uMoonDir + v); float rim = pow(1. - max(dot(n, v), 0.), 3.) * max(dot(n, uMoonDir) + .35, 0.) * uRim;
       vec3 E = uMoonCol * (max(dot(n, uMoonDir), 0.) * .75 + rim * 1.3 + pow(max(dot(n, h), 0.), 60.) * uGloss * 3. + max(dot(n, up), 0.) * .12) + lampLight(vW, n, .12) + uFlashCol * max(dot(n, uFlashDir) * .85 + .15, 0.) + uFillCol * max(dot(n, vec3(uFillDir.x, uMirror > .5 ? -uFillDir.y : uFillDir.y, uFillDir.z)), 0.) + uAmb * (.7 + .3 * dot(n, up));
       if (uGloss > 0.) for (int i = 0; i < 4; i++) { if (uLampPos[i].w <= 0.) continue; vec3 l = uLampPos[i].xyz - vW; float r = length(l); E += uLampCol[i] * uLampPos[i].w / (uLampPos[i].w * .25 + r * r) * pow(max(dot(n, normalize(l / r + v)), 0.), 40.) * uGloss * 2.5; }
       E *= uCol * vC * alb; float wob = (vnoise(o.xz * 2.3 + o.y) - .5) * .9;
-      float a1 = uUseUv > .5 ? vUv.y : dot(o, uDir1), a2 = uUseUv > .5 ? vUv.x : dot(o, uDir2); float dist = distance(uEye, vW), lv = log2(clamp(uPxM / max(dist, .05) / (uLine * 7.), .03, 16.)), l0 = floor(lv), lf = smoothstep(.25, .75, lv - l0); float f0 = uLine * exp2(l0), f1 = f0 * 2.;
+      float a1 = uUseUv > .5 ? vUv.y : dot(o, uDir1), a2 = uUseUv > .5 ? vUv.x : dot(o, uDir2); float dist = distance(uEye, vW), lv = log2(clamp(uPxM * uUvM / max(dist, .05) / (uLine * 7.), .03, 16.)), l0 = floor(lv), lf = smoothstep(.25, .75, lv - l0); float f0 = uLine * exp2(l0), f1 = f0 * 2.;
       if (uSeam > 0.) E *= smoothstep(0., .09, tri(vUv.y * uSeam + .5)) * .9 + .1;
       vec3 c = mix(ink(E, tri(a1 * f0 + wob), tri(a2 * f0 * .8 + wob)), ink(E, tri(a1 * f1 + wob), tri(a2 * f1 * .8 + wob)), lf) + uGlow; vec3 W = vec3(vW.x, abs(vW.y), vW.z); c = mix(c, airColour(W, uEye), airAmount(W, uEye)); gl_FragColor = vec4(c, uFade); }` });
 }
 
 /* ---------- sky ---------- */
 export function makeSky() {
-  const m = new THREE.ShaderMaterial({ depthWrite: false, depthTest: false, uniforms: { ...U, uTop: { value: V3(0.004, 0.008, 0.008) }, uHor: { value: V3(0.05, 0.08, 0.07) }, uMoon: { value: new THREE.Vector4(0, 0.2, -1, 0.045) }, uMoonB: { value: 1 }, uCloud: { value: new THREE.Vector4(0.5, 0.6, 0, 0) }, uStars: { value: 0.3 }, uInv: { value: new THREE.Matrix4() }, uSkyLines: { value: 1 } },
+  const m = new THREE.ShaderMaterial({ depthWrite: false, depthTest: false, uniforms: { ...U, uTop: { value: V3(0.004, 0.008, 0.008) }, uHor: { value: V3(0.05, 0.08, 0.07) }, uMoon: { value: new THREE.Vector4(0, 0.2, -1, 0.045) }, uMoonB: { value: 1 }, uCloud: { value: new THREE.Vector4(0.5, 0.6, 0, 0) }, uStars: { value: 0.3 }, uInv: { value: new THREE.Matrix4() }, uSkyLines: { value: 1 }, uHaze: { value: 0 } },
     vertexShader: `uniform mat4 uInv; varying vec3 vD; void main(){ gl_Position = vec4(position.xy, 1., 1.); vec4 a = uInv * vec4(position.xy, 1., 1.); vD = a.xyz / a.w; }`,
-    fragmentShader: /* glsl */`precision highp float; varying vec3 vD; uniform vec3 uTop, uHor, uEye; uniform vec4 uMoon, uCloud; uniform float uMoonB, uTime, uStars, uMirror, uSkyLines; uniform vec2 uRes; ${NOISE}${ENGRAVE}${AIR}${INK}
+    fragmentShader: /* glsl */`precision highp float; varying vec3 vD; uniform vec3 uTop, uHor, uEye; uniform vec4 uMoon, uCloud; uniform float uMoonB, uTime, uStars, uMirror, uSkyLines, uHaze; uniform vec2 uRes; ${NOISE}${ENGRAVE}${AIR}${INK}
     void main(){ vec3 d = normalize(vD - uEye); if (uMirror > .5) d.y = -d.y; float y = max(d.y, 0.); vec3 c = mix(uHor, uTop, pow(clamp(y * 1.7, 0., 1.), .55));
       vec3 M = normalize(uMoon.xyz); float cs = dot(d, M), an = acos(clamp(cs, -1., 1.)); 
       vec2 q = vec2(atan(d.x, -d.z) * 2.2, y * 5.5); float cl = fbm(q * vec2(1.1, 1.6) + vec2(uTime * .008 + uCloud.z, 0.)) * .65 + fbm(q * vec2(3.4, 5.) - vec2(uTime * .012, 2.)) * .35; cl = smoothstep(1. - uCloud.x, 1.35 - uCloud.x * .6, cl);
@@ -125,6 +129,7 @@ export function makeSky() {
       float k = cut(min(1., L * 1.7), c1, 0.); E = mix(E, E * (.80 + .62 * k), uSkyLines);
       E = mix(E, mc * (.92 - .50 * smoothstep(.40, .62, mare) - .10 * tri(yy / 5. + mare * 3.)) * (1. - cl * .55), disc);
       vec2 sg = floor(q * 60.); float st = step(.9965, h21(sg)) * smoothstep(.35, .0, length(fract(q * 60.) - .5)); E += st * uStars * (1. - cl) * smoothstep(.05, .3, y) * (1. - disc) * (1. - min(halo * 2., 1.));
+      E = mix(E, airColour(uEye + d, uEye), uHaze * exp(-y * 5.));
       E = mix(E, vec3(.80, .765, .66) * (.80 + .2 * k) , uDay);
       gl_FragColor = vec4(E, 1.); }` });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); const s = new THREE.Mesh(g, m); s.frustumCulled = false; s.renderOrder = -1000; return s;
@@ -147,7 +152,7 @@ export function makeWater(size = 600) {
       float L = 1. - exp(-max(max(E.r, E.g), E.b) * 1.5); float k = cut(min(1., L * 1.15), c1, 0.); vec3 c = mix(E, E * (.42 + 1.15 * k), uWLines * .85);
       c = mix(c, mix(vec3(.80, .765, .66) * .93, vec3(.12, .115, .11), clamp((1. - L * 1.25) * (1. - k) , 0., 1.)), uDay);
       c = mix(c, airColour(vW, uEye), airAmount(vW, uEye)); gl_FragColor = vec4(c, 1.); }` });
-  const p = new THREE.Mesh(new THREE.PlaneGeometry(size, size), m); p.rotation.x = -Math.PI / 2; p.renderOrder = -500; return p;
+  m.uniforms.uDay = { value: 0 }; const p = new THREE.Mesh(new THREE.PlaneGeometry(size, size), m); p.rotation.x = -Math.PI / 2; p.renderOrder = -500; return p;
 }
 
 /* ---------- mist ---------- */
@@ -192,12 +197,15 @@ export class Press {
       { t: { value: this.main.texture }, tB: { value: this.bl[0].texture }, tT: { value: null }, uRes: { value: new THREE.Vector2(w, h) }, uFrame: { value: 0 }, uBloom: { value: 0.55 }, uExp: { value: 1 }, uVig: { value: 0.85 }, uGrain: { value: 1 }, uFadeK: { value: 1 }, uFadeC: { value: V3() }, uText: { value: 1 }, uSat: { value: 1 }, uDayK: { value: 0 }, uBurn: { value: 0 }, uLift: { value: V3(0.004, 0.007, 0.0065) }, uGainC: { value: V3(1, 1, 1) } });
     U.uRes.value.set(w, h); this.vp = new THREE.Matrix4();
   }
+  mirror(k) { const w = Math.round(this.w * k), h = Math.round(this.h * k); if (this.mir.width !== w) this.mir.setSize(w, h); }
   // root holds everything that has a reflection; the sky and the water stand outside it.
+  // userData.only: 1 stands above the water and has no reflection, 2 is there in the reflection alone.
   draw(scene, root, cam, { sky, water, text }) {
-    const gl = this.gl; cam.updateMatrixWorld(); cam.updateProjectionMatrix(); const e = cam.matrixWorld.elements; U.uEye.value.setFromMatrixPosition(cam.matrixWorld); U.uRight.value.set(e[0], 0, e[2]).normalize(); U.uFwd.value.set(-e[8], -e[9], -e[10]).normalize(); U.uPxM.value = cam.projectionMatrix.elements[5] * 540;
+    const only = []; root.traverse((o) => { if (o.userData.only) only.push([o, o.visible]); }); const side = (k) => only.forEach(([o, v]) => { o.visible = v && o.userData.only === k; });
+    const gl = this.gl; cam.updateMatrixWorld(); cam.updateProjectionMatrix(); const e = cam.matrixWorld.elements; U.uEye.value.setFromMatrixPosition(cam.matrixWorld); U.uFwd.value.set(-e[8], -e[9], -e[10]).normalize(); U.uRight.value.set(e[10], 0, -e[8]).normalize(); U.uPxM.value = cam.projectionMatrix.elements[5] * 540;
     this.vp.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse); if (sky) sky.material.uniforms.uInv.value.copy(this.vp);
-    if (water && water.visible) { const w = water.visible; water.visible = false; U.uMirror.value = 1; root.scale.y = -1; const flipY = (v) => { v.y = -v.y; }; const turn = [U.uMoonDir.value, U.uFlashDir.value, U.uGlowDir.value]; for (const l of LAMPS) turn.push(...l); turn.forEach(flipY); root.updateMatrixWorld(true); U.uRes.value.set(this.mir.width, this.mir.height); gl.setRenderTarget(this.mir); gl.clear(); gl.render(scene, cam); turn.forEach(flipY); root.scale.y = 1; root.updateMatrixWorld(true); U.uMirror.value = 0; water.visible = w; water.material.uniforms.tR.value = this.mir.texture; U.uRes.value.set(this.w, this.h); }
-    gl.setRenderTarget(this.main); gl.clear(); gl.render(scene, cam);
+    if (water && water.visible) { const w = water.visible; water.visible = false; U.uMirror.value = 1; root.scale.y = -1; const flipY = (v) => { v.y = -v.y; }; const turn = [U.uMoonDir.value, U.uFlashDir.value, U.uGlowDir.value]; for (const l of LAMPS) turn.push(...l); turn.forEach(flipY); root.updateMatrixWorld(true); U.uRes.value.set(this.mir.width, this.mir.height); gl.setRenderTarget(this.mir); gl.clear(); side(2); const back = water.userData.below?.(U); gl.render(scene, cam); back?.(); turn.forEach(flipY); root.scale.y = 1; root.updateMatrixWorld(true); U.uMirror.value = 0; water.visible = w; water.material.uniforms.tR.value = this.mir.texture; U.uRes.value.set(this.w, this.h); }
+    gl.setRenderTarget(this.main); gl.clear(); side(1); gl.render(scene, cam); only.forEach(([o, v]) => { o.visible = v; });
     let src = this.main; this.bl.forEach((b, i) => { this.down.m.uniforms.t.value = src.texture; this.down.m.uniforms.px.value.set(1 / src.width, 1 / src.height); this.down.m.uniforms.first.value = i ? 0 : 1; gl.setRenderTarget(b); gl.render(this.down.s, this.cam1); src = b; });
     for (let i = this.bl.length - 1; i > 0; i--) { this.up.m.uniforms.t.value = this.bl[i].texture; this.up.m.uniforms.px.value.set(1 / this.bl[i].width, 1 / this.bl[i].height); gl.setRenderTarget(this.bl[i - 1]); gl.render(this.up.s, this.cam1); }
     this.fin.m.uniforms.tT.value = text || this.blank(); gl.setRenderTarget(null); gl.render(this.fin.s, this.cam1);

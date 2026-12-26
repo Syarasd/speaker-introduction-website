@@ -4,8 +4,9 @@ import { Text, fonts, Stage } from './stage.js';
 import { CUTS, END, FPS } from './script.js';
 import * as A from './shots1.js';
 import * as B from './shots2.js';
+import * as D from './shots3.js';
 
-const SHOTS = { ...A, ...B };
+const SHOTS = { ...A, ...B, ...D };
 export class Film {
   constructor(canvas, w, h, o = {}) { this.w = w; this.h = h; this.press = new Press(canvas, w, h, o); this.gl = this.press.gl; this.text = new Text(w, h); this.made = new Map(); }
   async load() { await fonts(); this.none = new Stage(this, { water: false, sky: false }); return this; }

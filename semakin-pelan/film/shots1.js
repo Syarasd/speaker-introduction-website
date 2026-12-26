@@ -39,7 +39,7 @@ export function konvoi(f) {
     f.text.paint(T, 'k' + smooth(1.0, 1.9, t).toFixed(2) + smooth(3.4, 4.1, t).toFixed(2), (x) => say(x, 'Sungai Kapuas, 1771', 960, 262, { size: 74, space: 3, a: smooth(1.0, 1.9, t) * (1 - smooth(3.4, 4.1, t)) })); s.draw(T); };
 }
 
-const under = (f, s, o = {}) => { const g = s.add(river(f.gl, { half: 15, near: 60, far: -70, end: false, inland: 2, step: 6.4, ...o })); return g; };
+export const under = (f, s, o = {}) => { const g = s.add(river(f.gl, { half: 15, near: 60, far: -70, end: false, inland: 2, step: 6.4, ...o })); return g; };
 /* 4. The leader, seen from behind, under a yellow umbrella. */
 export function syarif(f) {
   const s = new Stage(f, { fov: 32 }), v = new Vessel(f.gl, { ppm: 210, umbrella: true, boy: false, gun: true, seed: 2 }), man = new Actor(f.gl, 'leader', () => F.still({ hat: 0, who: [0, 1, 0, 0], lean: 0.02, bow: 0.02, tone: 1, checks: 0, seed: 8, paddle: null, handL: [0.12, 0.2, 0.34], handR: [-0.12, 0.2, 0.34] }), { x: 0, y: 0.30, z: 0.72, ppm: 230, tint: V3(1.25, 1.22, 1.1) }); s.add(river(f.gl, { half: 15, near: 0, far: -120 }), mists([[-9, 60, 4, 0.35], [-22, 80, 6, 0.5], [-48, 120, 10, 0.6], [-90, 180, 16, 0.8]])); s.add(v.group); v.root.add(man.group); v.rowers.splice(2, 1).forEach((r) => v.root.remove(r.group));

@@ -2,6 +2,7 @@
 // One page draws one shot, frame after frame, and hands every frame to the local server of tools/render.mjs.
 import { Film } from './film.js'; const q = new URLSearchParams(location.search), W = +q.get('w'), H = +q.get('h'), F = new Film(document.createElement('canvas'), W, H, { samples: 4 }), g = F.gl.getContext();
 window.ready = F.load(); window.run = async (id, fps, from, to) => { let last = null, buf = [new Uint8Array(W * H * 4), new Uint8Array(W * H * 4)]; for (let i = from; i < to; i++) { F.draw(i / fps); const b = buf[i & 1]; g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, b); if (g.isContextLost()) throw new Error('the browser lost the picture at frame ' + i); await last; last = fetch('/frame/' + id + '/' + i, { method: 'POST', body: b }).then((r) => { if (!r.ok) throw new Error('frame ' + i); }); if (i % 5 === 0) window.gc?.(); } await last; };
+window.shot = async (t) => { F.draw(t); return F.gl.domElement; }; // for tools/still.mjs
 // For tools/check.mjs: the picture at t as averages of B × B pixels, top row first.
 window.blocks = (t, B) => { const px = new Uint8Array(W * H * 4), w = W / B, h = H / B, o = new Float64Array(w * h * 3); F.draw(t); g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, px); for (let y = 0; y < H; y++) { const r = (h - 1 - ((y / B) | 0)) * w; for (let x = 0; x < W; x++) { const p = (y * W + x) * 4, q = (r + ((x / B) | 0)) * 3; o[q] += px[p]; o[q + 1] += px[p + 1]; o[q + 2] += px[p + 2]; } } let z = ''; for (const v of o) z += String.fromCharCode(Math.round(v / (B * B))); return btoa(z); };
 </script></body>

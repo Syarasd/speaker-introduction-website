@@ -68,7 +68,7 @@ footer p{max-width:80ch}
   .rule>div{grid-template-columns:minmax(0,1fr)}
   .rule>div:nth-child(3) b{min-height:.6em}
 }
-@media(max-width:600px){.pair{grid-template-columns:minmax(0,1fr)}.film .wrap .stage{margin-inline:-16px;width:calc(100% + 32px)}}
+@media(max-width:600px){.pair{grid-template-columns:minmax(0,1fr)}.film .wrap .stage{--side:max(5vw,16px);max-width:none;margin-inline:calc(-1*var(--side));width:calc(100% + 2*var(--side))}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
@@ -81,8 +81,8 @@ footer p{max-width:80ch}
   </div>
   <div class="stage">
     <video id="film" controls playsinline preload="metadata" poster="poster.jpg">
-      <source src="film.webm" type='video/webm; codecs="av01.0.08M.08, opus"'>
-      <source src="film.mp4" type="video/mp4">
+      <source src="film.webm" type='video/webm; codecs="av01.0.08M.10, opus"'>
+      <source src="film.mp4" type='video/mp4; codecs="avc1.64001F, mp4a.40.2"'>
       Peramban ini tidak bisa memutar video.
     </video>
     <button class="start" id="start" type="button"><span>

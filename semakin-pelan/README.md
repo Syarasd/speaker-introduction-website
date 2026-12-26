@@ -20,10 +20,11 @@ Buka `film/set.html` lewat `tools/still.mjs` untuk melihat lokasinya dari sampin
 Perlu Node 22, Playwright dengan Chromium, ffmpeg, dan Python 3 dengan `numpy`, `scipy`, dan `soundfile`. Jalankan dari folder ini.
 
 ```sh
-node tools/render.mjs --jobs 2          # semua adegan ke out/shots, sekitar 4,5 GB memori per pekerjaan
+node tools/render.mjs --jobs 2          # semua adegan ke out/shots, 4,5 sampai 7 GB memori per pekerjaan
+node tools/check.mjs                    # menggambar ulang beberapa bingkai dan membandingkannya dengan hasil render
 python3 sound/mix.py                    # suara ke out/sound.wav, sekitar satu setengah menit
 node tools/join.mjs film                # out/semakin-pelan.mp4
-node tools/join.mjs page                # film.webm dan film.mp4 untuk halaman
+node tools/join.mjs page                # film.webm (AV1 1080p) dan film.mp4 (H.264 720p) untuk halaman
 ```
 
 Satu adegan saja: `node tools/render.mjs --shots cermin,hitung`. Satu gambar diam:

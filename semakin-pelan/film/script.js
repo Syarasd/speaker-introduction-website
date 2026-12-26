@@ -51,7 +51,7 @@ export const CUE = {
   paddle: [5.6, 8.4, 13.2], hush: 17.25, title: 19.4, titleBeats: [19.4, 19.95, 21.35, 21.85, 22.3, 22.7, 23.05, 23.35],
   laugh1: 52.4, laugh1b: 54.3, freeze: 58.1, smile: 62.9, laugh2: 76.9, night3: 89.6,
   shoulder: 128.2, point: 129.8, match: 132.4, touch: 134.6, boom: [136.2, 138.6, 140.8, 142.8, 144.5], faceEnd: 146.7, hi: 147.3,
-  masjid: 162.55, istana: 163.45, kota: 164.5, roll: 168.6, log: [181.4, 185.8], lastHi: 204.3, credit: 206.2,
+  masjid: 162.55, istana: 163.45, kota: 164.5, roll: 168.6, log: [181.4, 185.8], fire: [176.0, 178.2, 179.7, 183.6], lastHi: 204.3, credit: 206.2,
 };
 // Shots: [id, start]. Each lasts until the next one begins.
 export const CUTS = [['buka', 0], ['aturan', 4.6], ['judul', 19.0], ['konvoi', 23.8], ['syarif', 33.6], ['kami', 36.8], ['bocah', 41.0], ['paklong', 44.4], ['tawa1', 48.2], ['beku', 57.6], ['senyum', 61.2], ['kamboja', 68.2], ['tawa2', 73.6], ['kosong', 79.4], ['cermin', 89.6], ['hitung', 101.6], ['telunjuk', 123.0], ['tunjuk', 129.6], ['sumbu', 132.2], ['dentum', 136.2], ['subuh', 148.2], ['kota', 158.6], ['takbiran', 174.4], ['gelap', 189.4], ['kredit', 206.0]];

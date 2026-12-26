@@ -145,6 +145,28 @@ vec2 map(vec3 p){
   return h;
 }`;
 
+// People of today, standing with their backs to us. Metres, facing +z.
+const CROWD = /* glsl */`
+uniform vec4 uKind; // head: 0 hair, 1 a peci, 2 a headscarf; arms: 0 hang, 1 lift a phone, 2 folded; seed; a child on the shoulders
+float back(vec3 p, float r1, float r2){ return cone(vec3(p.x * .70, p.yz), vec3(0., .92, 0.), vec3(0., 1.28, -.015), r1, r2); }
+vec2 map(vec3 p){
+  vec2 h = vec2(1e4, 0.); float s = uKind.z, scarf = step(1.5, uKind.x), n = vnoise3(p * 5. + s * 9.); vec3 q = vec3(abs(p.x), p.yz);
+  float f = (sin(p.y * 27. + p.x * 25. + n * 9. + s * 6.) * .5 + sin(p.x * 44. - p.y * 12. + n * 8.) * .5) * .0052 + (n - .5) * .022, drop = sin(p.x * 58. + n * 6.) * .006 * smoothstep(1.0, .5, p.y);
+  float t = back(p, .112, .116); t = smin(t, cap(q, vec3(0., 1.365, -.012), vec3(.160, 1.338, -.006), .060), .10); t = smin(t, cone(vec3(p.x * .74, p.yz), vec3(0., .98, 0.), vec3(0., mix(.52, .18, scarf), .0), .116, mix(.140, .205, scarf)), .10); t += f + drop;
+  if (scarf < .5) { float leg = min(cone(p, vec3(.085, .75, 0.), vec3(.095, .02, 0.), .085, .062), cone(p, vec3(-.085, .75, 0.), vec3(-.095, .02, 0.), .085, .062)); add(h, leg + f, 3.); }
+  // arms
+  vec3 S = vec3(.176, 1.335, -.004), E = vec3(.232, 1.075, -.045), H = vec3(.214, .845, .045); if (uKind.y > .5) { E = vec3(.285, 1.375, .165); H = vec3(.088, 1.735, .215); } if (uKind.y > 1.5) { E = vec3(.262, 1.10, .015); H = vec3(.03, 1.13, .19); }
+  float a = smin(cone(q, S, E, .056, .047), cone(q, E, mix(E, H, .88), .047, .040), .03) + f * .8; t = smin(t, a, .045); add(h, t, 2.); add(h, smin(cone(q, mix(E, H, .8), H, .026, .024), ell(q - H - normalize(H - E) * .045, vec3(.030, .046, .034)), .02), 1.);
+  if (uKind.y > .5 && uKind.y < 1.5) add(h, box(p - vec3(0., 1.790, .225), vec3(.088, .046, .006), .005), 7.);
+  // neck and head
+  vec3 c = p - vec3(0., 1.590, .010); c.xy *= rot((fract(s * 5.7) - .5) * .16); c.xz *= rot((fract(s * 3.1) - .5) * .7); add(h, cone(p, vec3(0., 1.35, -.018), vec3(0., 1.52, .0), .058, .049), 1.);
+  if (scarf > .5) { float d = ell(c - vec3(0., .012, -.004), vec3(.093, .122, .112)); float e = cone(vec3(p.x * .80, p.yz), vec3(0., 1.52, -.010), vec3(0., 1.225, -.045), .070, .148); d = smin(d, e, .085); float an = atan(p.x, -p.z + .02); d += (sin(an * 9. + p.y * 21. + n * 6.) * .5 + sin(p.y * 46. - an * 5. + n * 5.) * .5) * .0050 * smoothstep(1.66, 1.48, p.y) + (n - .5) * .014; add(h, d, 6.); }
+  else { float d = ell(c, vec3(.076, .110, .094)); add(h, d, c.y < -.055 + .04 * smoothstep(-.03, .05, c.z) ? 1. : 7.); add(h, ell(vec3(abs(c.x), c.yz) - vec3(.078, -.010, .010), vec3(.012, .032, .020)), 1.);
+    if (uKind.x > .5) { vec3 k = c - vec3(0., .082, -.002); k.yz *= rot(.12); float r = length(k.xz * vec2(1.10, .94)) - mix(.088, .080, clamp(k.y / .09 + .5, 0., 1.)); add(h, max(r, abs(k.y) - .047) - .004, 7.2); } }
+  if (uKind.w > .5) { vec3 o = p - vec3(.0, 1.60, -.055); float b = cone(vec3(o.x * .82, o.yz), vec3(0., .06, 0.), vec3(0., .33, .01), .088, .072) + f * .7; b = smin(b, min(cone(vec3(abs(o.x), o.yz), vec3(.085, .335, .01), vec3(.150, .20, .06), .036, .030), cone(vec3(abs(o.x), o.yz), vec3(.150, .20, .06), vec3(.070, .13, .12), .030, .024)), .03); add(h, b, 3.); add(h, ell(o - vec3(.0, .505, .012), vec3(.068, .086, .078)), 7.); vec3 k = o - vec3(0., .565, .008); add(h, max(length(k.xz) - .070, abs(k.y) - .032) - .003, 6.); }
+  return h;
+}`;
+
 const MAIN = /* glsl */`
 layout(location = 0) out vec4 oN; layout(location = 1) out vec4 oH; in vec2 u; uniform vec4 uRect; uniform mat3 uView; uniform float uLine, uDepth, uFar, uUnit; uniform vec2 uWeave;
 float tri(float x){ return abs(fract(x) * 2. - 1.); }
@@ -171,16 +193,16 @@ void main(){
 }`;
 
 const quad = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); return g; })(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-const material = (kind) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: Object.fromEntries(['uFace', 'uWho', 'J', 'uHead', 'uHat', 'uCloth', 'uPA', 'uPB', 'uPad', 'uNeck', 'uArm', 'uBreath', 'uRect', 'uView', 'uLine', 'uDepth', 'uFar', 'uUnit', 'uWeave', 'uPx', 'uHatM', 'uHatC', 'uHatR', 'uRel'].map((k) => [k, { value: null }])),
+const material = (kind) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: Object.fromEntries(['uFace', 'uWho', 'J', 'uHead', 'uHat', 'uCloth', 'uPA', 'uPB', 'uPad', 'uNeck', 'uArm', 'uBreath', 'uRect', 'uView', 'uLine', 'uDepth', 'uFar', 'uUnit', 'uWeave', 'uPx', 'uHatM', 'uHatC', 'uHatR', 'uRel', 'uKind'].map((k) => [k, { value: null }])),
   vertexShader: 'out vec2 u; void main(){ u = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }',
-  fragmentShader: `precision highp float; uniform float uPx, uHatR, uRel; uniform mat3 uHatM; uniform vec3 uHatC; ${NOISE}${SHAPES}${kind === 'fist' ? '' : HEAD}${{ body: BODY, bust: BUST, fist: FIST }[kind]}${MAIN.replace(' float px = uRect.z / float(textureSize(uDummy, 0).x + 1) ;', '')}` });
+  fragmentShader: `precision highp float; uniform float uPx, uHatR, uRel; uniform mat3 uHatM; uniform vec3 uHatC; ${NOISE}${SHAPES}${kind === 'fist' || kind === 'crowd' ? '' : HEAD}${{ body: BODY, bust: BUST, fist: FIST, crowd: CROWD }[kind]}${MAIN.replace(' float px = uRect.z / float(textureSize(uDummy, 0).x + 1) ;', '')}` });
 const mats = {};
 
 // Press a figure into a plate. rect: [left, bottom, width, height] in metres, ppm: pixels per metre.
 // yaw: where the lens stands around the figure (0 in front of the face, +90° at its left hand), pitch: how high.
 export function press(gl, kind, set, { rect, ppm, yaw = 0, pitch = 0, rel = 1.2, unit = 1, line = 1 }) {
   const m = mats[kind] || (mats[kind] = material(kind)), U = m.uniforms, k = unit, W = Math.min(4096, Math.round(rect[2] * ppm)), H = Math.min(4096, Math.round(rect[3] * ppm)), rt = plateTarget(W, H, 0);
-  Object.values(U).forEach((q) => { q.value = null; }); const id = new THREE.Matrix3(); const d = { uFace: new THREE.Vector4(0, 1, 0, 0), uWho: new THREE.Vector4(0, 0, 0, 0), J: Array.from({ length: 16 }, () => V(0, 0, 0)), uHead: id, uHat: new THREE.Vector4(0.34, 0.17, 0, 0), uCloth: new THREE.Vector4(0, 1, 0.7, 0), uPA: V(0, 0, 0), uPB: V(0, 1, 0), uPad: new THREE.Vector4(0.5, 0.08, 1, 0), uNeck: V(0, 0, 0), uArm: 0, uBreath: 0, uWeave: new THREE.Vector2(0.5, 1), uHatM: id, uHatC: V(0, 0, 0), uHatR: 0.34, ...set };
+  Object.values(U).forEach((q) => { q.value = null; }); const id = new THREE.Matrix3(); const d = { uFace: new THREE.Vector4(0, 1, 0, 0), uWho: new THREE.Vector4(0, 0, 0, 0), J: Array.from({ length: 16 }, () => V(0, 0, 0)), uHead: id, uHat: new THREE.Vector4(0.34, 0.17, 0, 0), uCloth: new THREE.Vector4(0, 1, 0.7, 0), uPA: V(0, 0, 0), uPB: V(0, 1, 0), uPad: new THREE.Vector4(0.5, 0.08, 1, 0), uNeck: V(0, 0, 0), uArm: 0, uBreath: 0, uWeave: new THREE.Vector2(0.5, 1), uHatM: id, uHatC: V(0, 0, 0), uHatR: 0.34, uKind: new THREE.Vector4(0, 0, 0, 0), ...set };
   for (const [n, v] of Object.entries(d)) if (U[n]) U[n].value = v;
   const R = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationY(yaw).multiply(new THREE.Matrix4().makeRotationX(-pitch)));
   U.uView.value = R; U.uRect.value = new THREE.Vector4(rect[0] * k, rect[1] * k, rect[2] * k, rect[3] * k); U.uPx.value = k / ppm; U.uLine.value = ppm / 7.5 / k * line; U.uDepth.value = 1.6 * k; U.uFar.value = 3.4 * k; U.uUnit.value = 0.1 * k; U.uRel.value = rel * k;
@@ -217,3 +239,5 @@ export function stroke(ph, side = 1, o = {}) {
 export const still = (o = {}) => { const k = o.side ?? 1; return body({ lean: 0.17, bow: 0.52, handL: [0.23, 0.225, 0.36], handR: [-0.23, 0.245, 0.33], paddle: { a: [-0.62 * k, 0.27, 0.31], b: [0.62 * k, 0.20, 0.37], len: 0.5, wide: 0.088 }, ...o, side: 0 }); };
 export const PAKLONG = { hat: 0, who: [1, 1, 1, 0], tone: 0.15, checks: 0.55, seed: 3.3, sleeve: 0.78 };
 export const bust = ({ yaw = 0, pitch = 0, roll = 0, smile = 0, eyes = 0.75, gaze = [0, 0], arm = 0, breath = 0 } = {}) => ({ uHead: headMatrix(yaw, pitch, roll), uFace: new THREE.Vector4(smile, eyes, gaze[0], gaze[1]), uWho: new THREE.Vector4(1, 1, 1, 0), uArm: arm, uBreath: breath, uWeave: new THREE.Vector2(0.15, -1) });
+// Someone of today, seen from behind; turn: how far the lens stands to the side.
+export const today = (gl, { head = 0, arms = 0, seed = 0, child = 0, tone = 0.3, turn = 0, ppm = 560 } = {}) => press(gl, 'crowd', { uKind: new THREE.Vector4(head, arms, seed, child), uWeave: new THREE.Vector2(tone, tone > 0.6 ? 0 : 1) }, { rect: [-0.46, -0.03, 0.92, child ? 2.30 : 1.92], ppm, yaw: Math.PI + turn, rel: 1.0 });

@@ -1,0 +1,11 @@
+<!DOCTYPE html><meta charset="utf-8"><title>set</title><script type="importmap">{ "imports": { "three": "../../vendor/three.module.min.js" } }</script><body><script type="module">
+// The set seen from beside the camera: figures and trees stay turned to the lens of the shot, and we walk round them.
+//   node tools/still.mjs semakin-pelan/film/set.html out/set --w 1600 --h 900 --t 38.6 --q "p=3,4,-9&a=0,1,2&fov=40"
+import * as THREE from 'three'; import { Film } from './film.js'; import { Stage } from './stage.js';
+const q = new URLSearchParams(location.search), W = +q.get('w'), H = +q.get('h'), F = new Film(document.createElement('canvas'), W, H, { samples: 4 }), nums = (k) => (q.get(k) || '').split(',').map(Number);
+const draw = Stage.prototype.draw; Stage.prototype.draw = function (t) {
+  if (this === F.none) return draw.call(this, t); const c = this.cam.position.clone(), m = new THREE.Vector3(), r = new THREE.Quaternion();
+  this.root.updateMatrixWorld(true); this.root.traverse((o) => { if (!o.userData.figure || !o.visible) return; o.parent.getWorldPosition(m); const b = o.geometry.attributes; for (const k in b) if (b[k].isInstancedBufferAttribute && b[k].getZ(0) === 1 && k !== 'position' && !o.userData.held) { b[k].setZ(0, 0); b[k].needsUpdate = true; o.userData.held = 1; } o.parent.parent.getWorldQuaternion(r); const e = new THREE.Euler().setFromQuaternion(r, 'YXZ'); o.rotation.y = Math.atan2(c.x - m.x, c.z - m.z) - e.y - o.parent.rotation.y; });
+  this.look(nums('p'), nums('a'), { fov: +q.get('fov') || 40 }); this.cam.updateProjectionMatrix(); if (q.get('lift')) this.f.press.fin.m.uniforms.uExp.value *= +q.get('lift'); draw.call(this, t); };
+F.text.paint = () => {}; window.ready = F.load(); window.shot = async (t) => { F.draw(t); return F.gl.domElement; };
+</script></body>

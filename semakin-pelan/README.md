@@ -6,7 +6,8 @@ Ceritanya berangkat dari legenda kuntilanak dan berdirinya Kota Pontianak di Sun
 > Kalau tawanya keras, dia masih jauh. Kalau tawanya pelan, dia sudah dekat.
 > Kalau tidak terdengar apa-apa, jangan menoleh.
 
-`index.html` adalah halaman untuk menonton filmnya. Ada bunyi meriam yang keras dan kilatan cahaya, terutama mulai menit 2:16.
+`index.html` adalah halaman untuk menonton filmnya, dengan salinan `film.webm` (1080p) dan `film.mp4` (720p). Berkas mutu penuh tidak disimpan di sini; buat ulang dengan langkah di bawah.
+Ada bunyi meriam yang keras dan kilatan cahaya, terutama mulai menit 2:16.
 
 ## Mana yang 2,5D, mana yang 3D
 
@@ -51,7 +52,7 @@ Yang tercatat: Syarif Abdurrahman Alkadrie mendirikan Pontianak pada 23 Oktober 
 
 ## Kredit
 
-- Narasi: suara buatan "Slamet" dari ElevenLabs.
+- Narasi: suara buatan "Slamet" dari ElevenLabs, dibuat dengan paket gratis. Menurut [aturan mereka](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform), hasilnya tidak boleh dipakai untuk tujuan komersial, dan kalau dipublikasikan judulnya harus memuat "elevenlabs.io".
 - Gambar, musik, dan semua bunyi lainnya dibuat dengan kode di folder ini.
 - Huruf: IM Fell English, Libre Caslon Text, dan Amiri, berlisensi SIL Open Font License (`fonts/`).
 - [three.js](https://threejs.org), lisensi MIT (`../vendor/`).

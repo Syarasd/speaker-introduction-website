@@ -90,6 +90,7 @@ footer p{max-width:80ch}
       Putar filmnya</span></button>
   </div>
   <p class="warn">Peringatan: ada bunyi meriam yang keras dan kilatan cahaya, terutama mulai menit 2:16.</p>
+  <p class="warn" id="fail" role="status" hidden>Filmnya tidak bisa diputar di sini. Coba buka halaman ini di Chrome, Firefox, Edge, atau Safari versi terbaru.</p>
 </div></section>
 
 <section class="band said" aria-label="Aturan di sungai itu"><div class="wrap rule">
@@ -128,14 +129,17 @@ footer p{max-width:80ch}
   </div>
 </div></section>
 </main>
-<footer class="band"><div class="wrap"><p>Narasi memakai suara buatan “Slamet” dari ElevenLabs. Gambar, musik, dan semua bunyi lainnya dibuat dengan kode. Huruf: IM Fell, Libre Caslon, dan Amiri.</p></div></footer>
+<footer class="band"><div class="wrap"><p>Narasi memakai suara buatan “Slamet” dari <a href="https://elevenlabs.io">elevenlabs.io</a>. Gambar, musik, dan semua bunyi lainnya dibuat dengan kode. Huruf: IM Fell, Libre Caslon, dan Amiri.</p></div></footer>
 <script>
 {
-  const film = document.getElementById('film'), start = document.getElementById('start');
+  const film = document.getElementById('film'), start = document.getElementById('start'), fail = document.getElementById('fail');
   // The big button is only an invitation: once the film has begun, the player's own controls take over.
   const invite = (on) => { start.hidden = !on; film.controls = !on; };
+  const cannot = () => { invite(true); fail.hidden = false; };
   invite(true);
-  start.addEventListener('click', () => { invite(false); film.focus(); film.play()?.catch(() => invite(true)); });
+  start.addEventListener('click', () => { if (film.networkState === 3) return cannot(); invite(false); film.focus(); film.play()?.catch((e) => { if (e.name !== 'AbortError') cannot(); }); });
+  film.querySelector('source:last-of-type').addEventListener('error', cannot); // neither copy could be used
+  film.addEventListener('playing', () => { fail.hidden = true; });
   film.addEventListener('ended', () => invite(true));
 }
 </script>

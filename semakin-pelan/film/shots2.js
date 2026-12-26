@@ -83,10 +83,10 @@ export function telunjuk(f) {
 }
 /* 17. Over her shoulder: where he points. */
 export function tunjuk(f) {
-  const s = new Stage(f, { fov: 27 }), v = new Vessel(f.gl, { ppm: 640, crew: (i) => POSE.wait(i), lampX: -0.46 }), m = blank(G.paper(f.gl, G.ghost({ scale: 1300, seed: 9, back: true, tilt: 0.20, hair: 1.12, armL: [0.05, 0.03], armR: [0.10, 0.05] })), { self: 0.60 }), H = s.add(stand(m, -0.05, 0.02, 5.15, { s: 1.06 })), L = lantern({ size: 0.95 }); under(f, s, { sides: [-1, 1], seed: 80, near: 8, far: -80, half: 14, inland: 1 }); s.add(farWall(f.gl, -92, 3, 1.1, 5), mists([[-9, 50, 3, 0.45], [-22, 70, 5, 0.6], [-44, 110, 9, 0.7]]), v.group); v.root.add(L); L.position.set(0.27, 1.14, -2.30); void H;
+  const s = new Stage(f, { fov: 30 }), v = new Vessel(f.gl, { ppm: 640, crew: (i) => POSE.wait(i), lampX: -0.46 }), m = blank(G.paper(f.gl, G.ghost({ scale: 1300, seed: 9, back: true, tilt: 0.20, hair: 1.12, armL: [0.05, 0.03], armR: [0.10, 0.05] })), { self: 0.60 }), H = s.add(stand(m, -0.10, 0.36, 5.20, { s: 1.06 })), L = lantern({ size: 0.95 }); under(f, s, { sides: [-1, 1], seed: 80, near: 8, far: -80, half: 14, inland: 1 }); s.add(farWall(f.gl, -92, 3, 1.1, 5), mists([[-9, 50, 3, 0.45], [-22, 70, 5, 0.6], [-44, 110, 9, 0.7]]), v.group); v.root.add(L); L.position.set(-0.27, 1.14, -2.30); void H;
   v.long.name = 'point'; v.long.pose = POSE.point(); v.boy.heading = Math.PI; v.boy.name = 'boyback'; v.boy.pose = POSE.boy({ lean: 0.06, bow: 0.03, look: 0.10, handR: [-0.30, 0.66, 0.34], handL: [0.12, 0.40, 0.22], face: [0, 1.15, 0, 0] });
   return (T) => { const t = T - 129.6, lv = flame(T, 1); s.weather({ moon: [-0.45, 0.55, -0.75], moonR: 0.001, moonB: 0, moonCol: ['#c4dccb', 0.80], hor: ['#46605a', 0.16], airCol: ['#334943', 0.10], air: [0.010, 0.020, 2.4, 1], fill: ['#a8c4b6', 0.10], rip: 0.06, flow: [0, 0.02], stars: 0, haze: 1 }); L.userData.light(lv * 0.9, 0.7);
-    s.look(add([0.62 - t * 0.03, 1.60, 6.95 - t * 0.12], breathe(T, 0.010)), [-0.10, 1.12, 0]); v.update(T, s.cam, { level: lv, bob: 0.25, swing: 0.3 }); s.lamp(0, v.lampAt(), 2.4, 0.95 * lv).lamp(1, L.localToWorld(V3(0, -0.17, 0)), 1.5, 1.15 * lv); s.draw(T); };
+    s.look(add([0.84 - t * 0.03, 2.24 - t * 0.02, 7.35 - t * 0.12], breathe(T, 0.010)), [-0.20, 0.88, -0.6]); v.update(T, s.cam, { level: lv, bob: 0.25, swing: 0.3 }); s.lamp(0, v.lampAt(), 2.4, 0.95 * lv).lamp(1, L.localToWorld(V3(0, -0.17, 0)), 1.5, 1.15 * lv).lamp(2, V3(-0.95, 1.55, 3.95), 0.75, 0.62 * lv); s.draw(T); };
 }
 /* 18. The match. */
 export function sumbu(f) {

@@ -37,7 +37,7 @@ export const LINES = [
   L('menunjuk', 130.0, 'b', 58.80, 60.08, 'lalu menunjuk meriam.'),
   L('asap', 149.4, 'c', 0.16, 4.56, 'Waktu asap menipis, yang kedelapan sudah tidak ada.'),
   L('ketujuh', 155.4, 'c', 5.57, 6.68, 'Yang ketujuh juga.', { soft: 1 }),
-  L('jatuh', 159.6, 'c', 7.99, 14.32, 'Di tempat peluru meriam jatuh, orang mendirikan masjid, istana, lalu sebuah kota.', { split: ['Di tempat peluru meriam jatuh,', 'orang mendirikan masjid, istana, lalu sebuah kota.'], cut: 2.15 }),
+  L('jatuh', 159.6, 'c', 7.99, 14.32, 'Di tempat peluru meriam jatuh, orang mendirikan masjid, istana, lalu sebuah kota.', { split: ['Di tempat peluru meriam jatuh,', 'orang mendirikan masjid, istana, lalu sebuah kota.'], cut: 2.15, ink: 1 }),
   L('nama', 167.3, 'c', 14.93, 18.48, 'Dan kota itu… mereka namai dengan nama dia.'),
   L('takbiran', 175.4, 'c', 19.20, 24.56, 'Sampai sekarang, tiap malam takbiran, meriam masih dibunyikan di tepi Kapuas.', { split: ['Sampai sekarang, tiap malam takbiran,', 'meriam masih dibunyikan di tepi Kapuas.'], cut: 2.5 }),
   L('merayakan', 182.7, 'c', 24.88, 27.32, 'Kata orang, untuk merayakan.'),

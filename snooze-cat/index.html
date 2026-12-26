@@ -1,0 +1,2225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Snooze cat</title>
+<meta name="claude:search" content="A 60-second portrait cartoon that loops forever. A chubby orange cat tries to wake up and lulls its alarm clock to sleep instead. Pastel animated-sticker look, bouncy lettering, music and sound effects made in the page. Tap for sound, space to pause.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { color-scheme: light; --ink: #5b2a52; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { background: #8d7fd0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='%23fff' fill-opacity='.13'%3E%3Cpath d='M28 56C38 39 60 39 70 53L84 43V69L70 58C60 73 38 73 28 56Z'/%3E%3Cpath d='M165 187C145 187 145 172 157 165 162 162 168 162 173 165 185 172 185 187 165 187ZM143 163A6 8 0 1 1 144 163ZM157 151A6 8 0 1 1 158 151ZM175 151A6 8 0 1 1 176 151ZM188 163A6 8 0 1 1 189 163Z'/%3E%3C/svg%3E"); display: grid; place-items: center; -webkit-tap-highlight-color: transparent; }
+
+/* the portrait stage: fills a phone, becomes one big sticker on anything wider */
+#stage { position: relative; overflow: hidden; background: #cdbff7; touch-action: manipulation; cursor: pointer; user-select: none; -webkit-user-select: none; }
+#stage.card { border-radius: calc(var(--u) * 58); box-shadow: 0 0 0 calc(var(--u) * 15) #fff, 0 calc(var(--u) * 30) 0 calc(var(--u) * 15) rgb(70 40 110 / .2); }
+#stage > svg { position: absolute; display: block; left: 0; top: 0; }
+#sky { width: 100%; height: 100%; }
+#far, #main, #wall { transform-origin: 0 0; }
+#wall { will-change: transform; }
+
+/* controls: two small stickers that peel away when nobody is moving */
+.ctl { position: absolute; bottom: max(calc(var(--u) * 40), env(safe-area-inset-bottom, 0px)); height: 48px; min-width: 48px; padding: 0; border: 0; border-radius: 24px; background: #fff; color: var(--ink); box-shadow: 0 4px 0 rgb(70 30 90 / .2); display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0; transition: opacity .25s, transform .35s cubic-bezier(.3, 1.8, .5, 1); }
+.awake .ctl, .paused .ctl, .ctl:focus-visible { opacity: 1; }
+.ctl:hover { transform: scale(1.07) rotate(-2deg); }
+.ctl:active { transform: scale(.94, .88); }
+.ctl:focus-visible { outline: 4px solid #ff7f95; outline-offset: 3px; }
+.ctl > svg { width: 26px; height: 26px; flex: none; }
+#pause { left: calc(var(--u) * 44); }
+#sound { right: calc(var(--u) * 44); }
+.ctl .i2, .paused #pause .i1, .silent #sound .i1 { display: none; }
+.paused #pause .i2, .silent #sound .i2 { display: block; }
+.hint { display: none; }
+.hint svg { display: block; height: 25px; }
+/* until there is sound, the button says so */
+.silent #sound { opacity: 1; right: 50%; translate: 50% 0; height: 58px; padding: 0 24px 0 18px; gap: 10px; border-radius: 29px; animation: nudge 2.5s infinite; }
+.silent:not(.paused) #hint, .silent.paused #hint2 { display: block; }
+/* tapped before the band is ready: the speaker hums until it is */
+.cooking #sound { opacity: 1; animation: hum .5s infinite alternate ease-in-out; }
+@keyframes hum { to { scale: 1.12 .92; } }
+@keyframes nudge { 0%, 70%, 100% { scale: 1 1; } 76% { scale: 1.09 .9; } 82% { scale: .95 1.07; } 88% { scale: 1.03 .97; } 94% { scale: .99 1.01; } }
+@media (prefers-reduced-motion: reduce) { .silent #sound, .cooking #sound { animation: none; } .ctl { transition: none; } }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>
+</head>
+<body>
+<main id="stage" class="silent">
+<h1 class="sr">Snooze cat</h1>
+<p class="sr">A looping cartoon. An alarm clock tries everything to wake a chubby orange cat: ringing, dodging paws, bouncing on its belly all the way to the moon. The cat purrs, pats and yawns until the clock nods off instead. At last the cat is wide awake, with nobody left to wake it, and falls straight back to sleep.</p>
+
+<svg id="sky" preserveAspectRatio="none" viewBox="0 0 10 100" aria-hidden="true">
+  <defs><linearGradient id="skyfill" x1="0" y1="0" x2="0" y2="1"><stop id="sky0" offset="0"/><stop id="sky1" offset="1"/></linearGradient></defs>
+  <rect width="10" height="100" fill="url(#skyfill)"/>
+</svg>
+<svg id="far" aria-hidden="true"></svg>
+
+<!-- the room: a flat backdrop on its own layer, moved only by the camera -->
+<svg id="wall" viewBox="-400 -700 1880 3300" aria-hidden="true">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c6b8f6"/><stop offset=".6" stop-color="#d5c6fb"/><stop offset="1" stop-color="#ebd1f5"/></linearGradient>
+    <pattern id="print" width="260" height="260" patternUnits="userSpaceOnUse" patternTransform="translate(20 0)">
+      <rect width="130" height="260" fill="#fff" opacity=".12"/>
+      <path d="M31 65C43 45 69 45 81 62L97 50V80L81 68C69 85 43 85 31 65Z" fill="#fff" opacity=".3"/>
+      <path d="M195 221C171 221 171 203 185 195 191 191 199 191 205 195 219 203 219 221 195 221ZM169 193A7 9 0 1 1 170 193ZM185 179A7 9 0 1 1 186 179ZM207 179A7 9 0 1 1 208 179ZM222 193A7 9 0 1 1 223 193Z" fill="#a994ea" opacity=".3"/>
+    </pattern>
+    <linearGradient id="outside" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9dcff"/><stop offset=".7" stop-color="#e6f3ff"/><stop offset="1" stop-color="#ffe7cf"/></linearGradient>
+    <linearGradient id="blindfill" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffd3df"/><stop offset=".5" stop-color="#ffc3d4"/><stop offset="1" stop-color="#f7aec6"/></linearGradient>
+    <clipPath id="pane"><rect x="128" y="168" width="424" height="452" rx="24"/></clipPath>
+    <linearGradient id="beam" x1=".2" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#fffbe0" stop-opacity=".7"/><stop offset="1" stop-color="#fff6cf" stop-opacity="0"/></linearGradient>
+    <linearGradient id="floorfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9e3d6"/><stop offset=".3" stop-color="#c3f0e2"/></linearGradient>
+  </defs>
+  <path d="M-400-560H1480V1600H-400Z" fill="url(#paper)"/>
+  <path d="M-400-560H1480V1560H-400Z" fill="url(#print)"/>
+  <path d="M-400-560H1480" stroke="#fff" stroke-width="44"/>
+  <path d="M-400-520H1480" stroke="#f3b9cf" stroke-width="22"/>
+  <path d="M-400 1560H1480V2600H-400Z" fill="url(#floorfill)"/>
+  <path d="M-400 1566H1480" stroke="#fff" stroke-width="52"/>
+  <path d="M-400 1586H1480" stroke="#e3cdf6" stroke-width="10"/>
+  <ellipse cx="470" cy="1880" rx="560" ry="112" fill="#8fd0c4" opacity=".5"/>
+  <ellipse cx="470" cy="1862" rx="560" ry="112" fill="#fff"/>
+  <ellipse cx="470" cy="1862" rx="530" ry="98" fill="#ffd8a8"/>
+  <ellipse cx="470" cy="1862" rx="440" ry="76" fill="none" stroke="#fff4e2" stroke-width="12" stroke-dasharray="4 26" stroke-linecap="round"/>
+
+  <!-- picture of a loved one -->
+  <g id="picture"><g transform="translate(700 372)">
+    <path d="M0-140L-60-92M0-140L60-92" stroke="#a05aa8" stroke-width="7" stroke-linecap="round"/>
+    <rect x="-86" y="-100" width="172" height="196" rx="24" fill="#fff" stroke="#fff" stroke-width="30"/>
+    <rect x="-86" y="-100" width="172" height="196" rx="24" fill="#ffd263" stroke="#d28a2c" stroke-width="10"/>
+    <rect x="-60" y="-74" width="120" height="144" rx="12" fill="#bfeee2"/>
+    <path d="M-44 2C-26-30 14-30 32-6L52-24V24L32 8C14 32-26 32-44 2Z" fill="#8fb8f7" stroke="#5a7fd0" stroke-width="7" stroke-linejoin="round"/>
+    <circle cx="-20" cy="-4" r="5" fill="#5b2a52"/><path d="M-30 10Q-22 16-16 10" fill="none" stroke="#5b2a52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M-60 50H60" stroke="#fff" stroke-width="6" opacity=".7"/>
+  </g></g>
+
+  <!-- morning, coming in at an angle -->
+  <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="20"/></filter>
+  <path id="shaft" d="M560 230L1080 1130V1590H690L170 660H560Z" fill="url(#beam)" filter="url(#soft)"/>
+
+  <!-- window and roller blind -->
+  <path d="M340 104V150" stroke="#fff" stroke-width="0"/>
+  <rect x="104" y="144" width="472" height="500" rx="46" fill="#fff" stroke="#fff" stroke-width="44"/>
+  <rect x="104" y="144" width="472" height="500" rx="46" fill="#ffb8cc" stroke="#c2527a" stroke-width="11"/>
+  <g clip-path="url(#pane)">
+    <rect x="120" y="160" width="440" height="470" fill="url(#outside)"/>
+    <circle cx="246" cy="300" r="62" fill="#fff2b8"/><circle cx="246" cy="300" r="46" fill="#ffdf7e"/>
+    <path d="M330 420C330 384 372 372 392 392C410 352 470 360 474 398C510 394 520 440 486 444H350C330 444 322 430 330 420Z" fill="#fff"/>
+    <path d="M120 560C220 500 330 560 420 526C480 504 540 530 570 540V640H120Z" fill="#a5e6c8"/>
+    <path d="M120 600C240 560 380 610 570 580V640H120Z" fill="#8bd9b6"/>
+    <path d="M340 160V640M120 398H560" stroke="#ffe3ec" stroke-width="16"/>
+    <g id="blind">
+      <path d="M118 120H562V606C540 634 512 634 488 606C466 634 438 634 414 606C392 634 364 634 340 606C318 634 290 634 266 606C244 634 216 634 192 606C170 634 142 634 118 606Z" fill="url(#blindfill)"/>
+      <path d="M118 210H562M118 300H562M118 390H562M118 480H562M118 570H562" stroke="#fff" stroke-width="20" opacity=".55"/>
+      <path d="M118 606C142 634 170 634 192 606C216 634 244 634 266 606C290 634 318 634 340 606C364 634 392 634 414 606C438 634 466 634 488 606C512 634 540 634 562 606" fill="none" stroke="#d3658c" stroke-width="8" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <rect x="112" y="142" width="456" height="52" rx="26" fill="#ffd3df" stroke="#c2527a" stroke-width="10"/>
+  <path d="M142 160H470" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+  <rect x="84" y="626" width="512" height="42" rx="21" fill="#ffd3df" stroke="#c2527a" stroke-width="11"/>
+  <g id="cord"><path id="cordline" stroke="#a05aa8" stroke-width="7" stroke-linecap="round"/><g id="ring"><circle r="22" fill="none" stroke="#fff" stroke-width="30"/><circle r="22" fill="none" stroke="#d28a2c" stroke-width="16"/><circle r="22" fill="none" stroke="#ffd263" stroke-width="8"/></g></g>
+</svg>
+
+<svg id="main" aria-hidden="true">
+  <defs>
+    <radialGradient id="pupil" cx=".45" cy=".3" r=".8"><stop offset="0" stop-color="#4a1f4d"/><stop offset=".62" stop-color="#5b2a62"/><stop offset="1" stop-color="#a05fc0"/></radialGradient>
+    <radialGradient id="fur" cx=".4" cy=".25" r=".85"><stop offset="0" stop-color="#ffc079"/><stop offset=".55" stop-color="#ffab57"/><stop offset="1" stop-color="#fb9a45"/></radialGradient>
+    <linearGradient id="furbody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffa953"/><stop offset=".5" stop-color="#ffa953"/><stop offset="1" stop-color="#fa9742"/></linearGradient>
+    <radialGradient id="belly" cx=".45" cy=".35" r=".7"><stop offset="0" stop-color="#fff8ea"/><stop offset="1" stop-color="#ffe6c8"/></radialGradient>
+    <radialGradient id="bubble" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".6" stop-color="#cfe8ff" stop-opacity=".6"/><stop offset="1" stop-color="#a9d0ff" stop-opacity=".8"/></radialGradient>
+    <radialGradient id="teal" cx=".38" cy=".25" r=".85"><stop offset="0" stop-color="#a6f0e2"/><stop offset=".6" stop-color="#7fdccd"/><stop offset="1" stop-color="#5fc7ba"/></radialGradient>
+    <linearGradient id="bell" x1=".2" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#ffe48f"/><stop offset="1" stop-color="#ffc344"/></linearGradient>
+    <pattern id="gingham" width="44" height="44" patternUnits="userSpaceOnUse"><rect width="44" height="44" fill="#fff0f4"/><rect width="22" height="44" fill="#ff9dbb" opacity=".5"/><rect width="44" height="22" fill="#ff9dbb" opacity=".5"/></pattern>
+    <pattern id="capstripe" width="52" height="52" patternUnits="userSpaceOnUse" patternTransform="rotate(-28)"><rect width="52" height="52" fill="#c5b1fb"/><rect width="52" height="22" fill="#e4d9ff"/></pattern>
+    <radialGradient id="quiltshade" cx=".42" cy=".3" r=".78"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".42" stop-color="#fff" stop-opacity="0"/><stop offset=".7" stop-color="#a567c9" stop-opacity=".05"/><stop offset="1" stop-color="#8a4fc0" stop-opacity=".34"/></radialGradient>
+    <linearGradient id="board" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b6d2ff"/><stop offset="1" stop-color="#93b9f8"/></linearGradient>
+    <linearGradient id="pillow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#ece4ff"/></linearGradient>
+    <linearGradient id="pinkwood" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffb3c9"/><stop offset="1" stop-color="#ff9dbb"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#fff3b8" stop-opacity=".95"/><stop offset=".5" stop-color="#ffe59a" stop-opacity=".35"/><stop offset="1" stop-color="#ffe59a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b8" stop-opacity=".9"/><stop offset="1" stop-color="#fff3b8" stop-opacity="0"/></linearGradient>
+    <linearGradient id="nightfall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6257bd"/><stop offset=".5" stop-color="#9a80e2"/><stop offset=".8" stop-color="#d8a5e6"/></linearGradient>
+    <linearGradient id="moonfill" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#fff3bf"/><stop offset="1" stop-color="#ffdb7a"/></linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a6f0e2"/><stop offset="1" stop-color="#6fd0c3"/></linearGradient>
+  </defs>
+</svg>
+
+<button id="pause" class="ctl" type="button" aria-label="Pause">
+  <svg class="i1" viewBox="0 0 26 26" aria-hidden="true"><rect x="5" y="4" width="6" height="18" rx="3" fill="currentColor"/><rect x="15" y="4" width="6" height="18" rx="3" fill="currentColor"/></svg>
+  <svg class="i2" viewBox="0 0 26 26" aria-hidden="true"><path d="M8 5.5v15l12-7.5Z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg>
+</button>
+<button id="sound" class="ctl" type="button" aria-label="Turn sound on" aria-pressed="false">
+  <svg class="i1" viewBox="0 0 26 26" aria-hidden="true"><path d="M3.5 10.5v5H7l5 4.5V6l-5 4.5Z" fill="#ff7f95" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M16 9.5q3 3.5 0 7M19.5 6.5q5.5 6.5 0 13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+  <svg class="i2" viewBox="0 0 26 26" aria-hidden="true"><path d="M3.5 10.5v5H7l5 4.5V6l-5 4.5Z" fill="#ff7f95" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="m17 10 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+  <span id="hint" class="hint"></span><span id="hint2" class="hint"></span>
+</button>
+</main>
+
+<script>
+{
+'use strict';
+/*
+   SNOOZE CAT       a 60-second portrait loop in one file
+
+   A chubby orange cat tries to wake up and puts its alarm clock to sleep.
+
+   Everything is drawn in SVG and computed from one number, the time t:
+     1  core       easing, tracks, springs
+     3  cat        4  clock      5  quilt     6  bed, lamp    the cast
+     7  stage      8  lettering  9  places   10  effects      the set
+    12  story      all the timing, act by act. Start here to change a gag
+    13  film       pose(t) and render(t)
+    14  soundtrack music, foley and voices, synthesized on load
+    15  player     sync, sound, pause, keys: space, M, R, arrows
+
+   Lettering: Bagel Fat One, by the Bagel Fat Project Authors, SIL Open Font License 1.1.
+   Lullaby: Johannes Brahms, Wiegenlied op. 49 no. 4 (1868).
+*/
+
+/* ══════════════════════════════════════════════════════════════════
+   1. CORE: maths, easing, and a timeline that is a pure function of t
+   Every frame is computed from t alone, so the film can be scrubbed,
+   never drifts from the sound, and frame 60.000 is frame 0.000.
+   ══════════════════════════════════════════════════════════════════ */
+const LOOP = 60, BEAT = 0.625, TAU = Math.PI * 2;          // 96 bpm, 24 bars
+
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const mix = (a, b, k) => a + (b - a) * k;
+const mod = (x, n = LOOP) => ((x % n) + n) % n;
+const inv = (a, b, x) => clamp((x - a) / (b - a));
+const smooth = (a, b, x) => { const k = inv(a, b, x); return k * k * (3 - 2 * k); };
+const bump = (a, b, x) => x <= a || x >= b ? 0 : Math.sin((x - a) / (b - a) * Math.PI);
+const { sin, cos, abs, min, max, exp, PI, round, hypot, atan2, floor } = Math;
+
+/* seeded noise so "random" things land in the same place on every loop */
+const rnd = (i, s = 0) => { const x = sin(i * 127.1 + s * 311.7 + 1.7) * 43758.5453; return x - floor(x); };
+
+const E = {
+  lin: k => k,
+  in: k => k * k,
+  in3: k => k * k * k,
+  out: k => 1 - (1 - k) * (1 - k),
+  out3: k => 1 - (1 - k) ** 3,
+  io: k => k * k * (3 - 2 * k),
+  back: k => 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2,
+  back2: k => 1 + 4.2 * (k - 1) ** 3 + 3.2 * (k - 1) ** 2,
+  inBack: k => 2.7 * k * k * k - 1.7 * k * k,
+  spring: k => 1 - exp(-6 * k) * cos(TAU * 2.2 * k) * (1 - k),
+  jelly: k => 1 - exp(-4 * k) * cos(TAU * 3.5 * k) * (1 - k),
+  bounce: k => {
+    const n = 7.5625, d = 2.75;
+    if (k < 1 / d) return n * k * k;
+    if (k < 2 / d) return n * (k -= 1.5 / d) * k + .75;
+    if (k < 2.5 / d) return n * (k -= 2.25 / d) * k + .9375;
+    return n * (k -= 2.625 / d) * k + .984375;
+  }
+};
+
+/* damped wobble that starts at t0; wraps across the loop seam */
+const wob = (t, t0, amp, hz, damp) => { const d = mod(t - t0); return d > 12 ? 0 : amp * exp(-damp * d) * sin(TAU * hz * d); };
+/* same, but starts at full displacement (for squash on impact) */
+const hit = (t, t0, amp, hz, damp) => { const d = mod(t - t0); return d > 12 ? 0 : amp * exp(-damp * d) * cos(TAU * hz * d); };
+
+/* ── tracks ──  to(when, duration, {name: value}, ease) */
+const tracks = {};
+const start = o => { for (const k in o) tracks[k] = { v0: o[k], m: [] }; };
+const to = (a, d, o, e = E.io) => {
+  for (const k in o) {
+    if (!tracks[k]) throw new Error('unknown track ' + k);
+    tracks[k].m.push({ a, b: a + d, to: o[k], e });
+  }
+};
+const set = (a, o) => to(a, 1e-6, o, E.lin);
+/* ballistic hop: parabola of height h on top of a straight line */
+const hop = (a, d, k, v, h) => tracks[k].m.push({ a, b: a + d, to: v, h, e: E.lin });
+const readTrack = (T, t) => {
+  const m = T.m; let lo = 0, hi = m.length;
+  while (lo < hi) { const c = (lo + hi) >> 1; if (m[c].a > t) hi = c; else lo = c + 1; }
+  if (!lo) return T.v0;
+  const s = m[lo - 1];
+  if (t >= s.b) return s.to;
+  const k = (t - s.a) / (s.b - s.a);
+  return s.from + (s.to - s.from) * s.e(k) - (s.h ? 4 * s.h * k * (1 - k) : 0);
+};
+/* resolve where each move starts from, once, in order */
+const compile = () => {
+  for (const k in tracks) {
+    const T = tracks[k], all = T.m.sort((p, q) => p.a - q.a);
+    T.m = [];
+    for (const s of all) { s.from = readTrack(T, s.a); T.m.push(s); }
+  }
+};
+const read = (t, out = {}) => { for (const k in tracks) out[k] = readTrack(tracks[k], t); return out; };
+
+/* ── follow-through ──
+   Springs chase a moving target. They are simulated over two loops at
+   start-up and the second loop is kept, so ears, cheeks and pom-poms
+   overlap naturally and still meet themselves at the seam. */
+const HZ = 60, N = LOOP * HZ, SUB = 4;
+const lags = {};
+const follow = (name, hz, z, target) => { lags[name] = { target, w: TAU * hz, z, g: new Float32Array(N + 1), d: new Float32Array(N + 1) }; };
+const bake = poseAt => {
+  const list = Object.values(lags), dt = 1 / HZ, h = dt / SUB;
+  let q = poseAt(LOOP - dt);
+  for (let i = 0; i < N; i++) { const p = poseAt(i * dt); for (const b of list) b.g[i] = b.target(p, q, dt); q = p; }
+  for (const b of list) {
+    let x = b.g[0], v = 0; b.g[N] = b.g[0];
+    for (let i = 0; i < N * 2; i++) {
+      const j = i % N; if (i >= N) b.d[j] = x;
+      for (let s = 0; s < SUB; s++) { const g = mix(b.g[j], b.g[j + 1], s / SUB); v += (b.w * b.w * (g - x) - 2 * b.z * b.w * v) * h; x += v * h; }
+    }
+    b.d[N] = b.d[0];
+  }
+};
+const lag = (name, t) => { const f = mod(t) * HZ, i = floor(f), d = lags[name].d; return mix(d[i], d[i + 1], f - i); };
+
+/* ══════════════════════════════════════════════════════════════════
+   2. SVG helpers
+   ══════════════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const f1 = v => round(v * 10) / 10;
+const f3 = v => round(v * 1000) / 1000;
+const el = (parent, tag, attrs = {}) => {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  parent.appendChild(n);
+  return n;
+};
+/* write an attribute only when it actually changed */
+const at = (n, k, v) => { const c = n._c || (n._c = {}); if (c[k] !== v) { c[k] = v; n.setAttribute(k, v); } };
+const show = (n, on) => at(n, 'display', on ? 'inline' : 'none');
+const fade = (n, o) => { o = f3(clamp(o)); show(n, o > .004); at(n, 'opacity', o); };
+const tf = (n, x, y, r = 0, sx = 1, sy = sx) => at(n, 'transform', `translate(${f1(x)} ${f1(y)})${r ? ` rotate(${f1(r)})` : ''}${sx !== 1 || sy !== 1 ? ` scale(${f3(sx)} ${f3(sy)})` : ''}`);
+const P = (x, y) => f1(x) + ' ' + f1(y);
+
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const tint = (a, b, k) => { const p = rgb(a), q = rgb(b); return `rgb(${p.map((v, i) => round(mix(v, q[i], clamp(k)))).join(' ')})`; };
+
+const INK = '#5b2a52';                                     // plum, never black
+const FUR = '#ffa953', FUR_LINE = '#c8622f', FUR_LO = '#f8923f', STRIPE = '#ef7f36';
+const CREAM = '#fff4e2', BEAN = '#ff9db0';
+
+/* rubber-hose curve between two points; bend pushes the elbow sideways */
+const hose = (x0, y0, x1, y1, bend) => {
+  const dx = x1 - x0, dy = y1 - y0, l = hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+  return `M${P(x0, y0)}C${P(x0 + dx * .28 + nx * bend, y0 + dy * .28 + ny * bend)} ${P(x0 + dx * .72 + nx * bend, y0 + dy * .72 + ny * bend)} ${P(x1, y1)}`;
+};
+/* ── one eye ── shared by the cat, the clock and the moon.
+   open 0..1, happy bends the closed lid upward, squeeze swaps in > < */
+let clipN = 0;
+class Eye {
+  constructor(parent, side, w, h, o = {}) {
+    Object.assign(this, { side, w, h, lash: o.lash || 11 });
+    const id = 'eye' + clipN++, ink = o.ink || INK;
+    this.g = el(parent, 'g');
+    this.clip = el(el(this.g, 'clipPath', { id }), 'path');
+    this.lid = el(this.g, 'path', { fill: o.lid || FUR_LO });
+    this.in = el(this.g, 'g', { 'clip-path': `url(#${id})` });
+    this.white = el(this.in, 'path', { fill: '#fffdf8' });
+    this.pg = el(this.in, 'g');
+    el(this.pg, 'ellipse', { rx: w * .7, ry: h * .76, fill: 'url(#pupil)' });
+    this.hi = el(this.pg, 'g');
+    el(this.hi, 'circle', { cx: -w * .24, cy: -h * .3, r: w * .25, fill: '#fff' });
+    el(this.hi, 'circle', { cx: w * .24, cy: h * .28, r: w * .12, fill: '#fff', opacity: .9 });
+    this.star = el(this.in, 'path', { d: 'M0-30C3-30 7-13 10-10 13-7 30-7 30-3 30 1 17 8 16 12 15 16 21 28 18 30 15 32 4 22 0 22-4 22-15 32-18 30-21 28-15 16-16 12-17 8-30 1-30-3-30-7-13-7-10-10-7-13-3-30 0-30Z', fill: '#ffd84d', stroke: '#e8903a', 'stroke-width': 5, 'stroke-linejoin': 'round' });
+    this.shade = el(this.in, 'path', { fill: '#b9a2e8', opacity: .32 });
+    this.top = el(this.g, 'path', { fill: 'none', stroke: ink, 'stroke-width': this.lash, 'stroke-linecap': 'round' });
+    this.sq = el(this.g, 'path', { d: `M${-w * .62 * side * -1} ${-h * .42}L${w * .5 * side * -1} 0L${-w * .62 * side * -1} ${h * .42}`, fill: 'none', stroke: ink, 'stroke-width': this.lash * 1.15, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  }
+  draw(x, y, { open = 1, happy = 0, tilt = 0, gx = 0, gy = 0, pupil = 1, star = 0, squeeze = 0, r = 0, sx = 1, sy = 1, lidUp = 0 }) {
+    const { w, h, side: s } = this;
+    tf(this.g, x, y, r, sx, sy);
+    const sq = squeeze > .5;
+    show(this.sq, sq); show(this.in, !sq && open > .02); show(this.top, !sq); show(this.lid, !sq && open > .02 && open < .97);
+    if (sq) return;
+    const o = clamp(open, 0, 1.4);
+    const lo = mix(mix(h * .34, h, min(o, 1)), -h * .5, happy);
+    const up = mix(-lo, h, o) + lidUp;
+    const c = mix(.6, 1, min(o, 1));
+    /* tilt drops the inner corner of the lid for a cross look */
+    const inn = -up * 1.333 + tilt * h, out = -up * 1.333 - tilt * h * .25;
+    const a = s < 0 ? out : inn, b = s < 0 ? inn : out;
+    const lid = `C${P(-w * c, a)} ${P(w * c, b)} ${P(w, 0)}`;
+    const d = `M${P(-w, 0)}${lid}C${P(w * c, lo * 1.333)} ${P(-w * c, lo * 1.333)} ${P(-w, 0)}Z`;
+    at(this.top, 'd', `M${P(-w, 0)}${lid}`);
+    if (o > .02) {
+      at(this.clip, 'd', d); at(this.white, 'd', d);
+      at(this.lid, 'd', `M${P(-w - 2, 2)}C${P(-w, -h * 1.36 - lidUp)} ${P(w, -h * 1.36 - lidUp)} ${P(w + 2, 2)}Z`);
+      at(this.shade, 'd', `M${P(-w, 0)}${lid}C${P(w * c, b + h * .42)} ${P(-w * c, a + h * .42)} ${P(-w, 0)}Z`);
+      tf(this.pg, gx * w * .5, gy * h * .5 + (lo - h) * .2, 0, pupil);
+      show(this.star, star > .02); if (star > .02) tf(this.star, gx * w * .4, gy * h * .4 + 2, (star - 1) * 90, star * w / 36);
+      show(this.pg, star < .6);
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   3. THE CAT
+   ══════════════════════════════════════════════════════════════════ */
+const headPath = (puff, jaw, jx, jy) => {
+  const L = -266 - puff + jx, R = 266 + puff + jx, y = 62 + jy, b = 196 + jaw;
+  return `M0-182C95-182 178-150 218-78C243-33 ${P(R - 4, y - 44)} ${P(R, y)}C${P(R + 5, y + 68 + jaw * .3)} ${P(205, b)} ${P(0, b)}C${P(-205, b)} ${P(L - 5, y + 68 + jaw * .3)} ${P(L, y)}C${P(L + 4, y - 44)} -243-33 -218-78C-178-150 -95-182 0-182Z`;
+};
+const EAR = 'M-88-14C-74-72-22-134 24-150C46-157 62-146 66-124C76-72 84-10 78 52Z';
+const EAR_IN = 'M-50-22C-38-62-6-100 20-112C32-116 40-108 42-96C48-62 54-24 50 16Z';
+const FRIZZ = (() => {            // the bottle-brush silhouette for shocks
+  const p = []; const n = 34;
+  for (let i = 0; i < n * 2; i++) {
+    const a = i / (n * 2) * TAU, k = i % 2 ? 1.0 : 1.2 + rnd(i, 4) * .1;
+    p.push(`${f1(cos(a) * 262 * k)} ${f1(sin(a) * 190 * k + 8)}`);
+  }
+  return 'M' + p.join('L') + 'Z';
+})();
+const bodyPath = (w, u, d, n) =>
+  `M${P(0, -u)}C${P(n, -u)} ${P(w * .84, -u * .6)} ${P(w, d * .2)}C${P(w * 1.09, d * .78)} ${P(w * .64, d)} ${P(0, d)}C${P(-w * .64, d)} ${P(-w * 1.09, d * .78)} ${P(-w, d * .2)}C${P(-w * .84, -u * .6)} ${P(-n, -u)} ${P(0, -u)}Z`;
+
+const line = (w, c = FUR_LINE) => ({ fill: 'none', stroke: c, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+const WHITE = w => ({ fill: '#fff', stroke: '#fff', 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+
+const Cat = {
+  build(white, back, slots) {
+    this.slots = slots;
+    /* white die-cut edge: one copy of every silhouette, under everything */
+    this.wTail = el(white, 'path', { ...line(100, '#fff') });
+    this.wBody = el(white, 'path', WHITE(42));
+    this.wFeet = [0, 1].map(() => el(white, 'ellipse', { rx: 72, ry: 80, ...WHITE(42) }));
+    this.wHead = el(white, 'g');
+    this.wFrizz = el(this.wHead, 'path', { d: FRIZZ, ...WHITE(36) });
+    this.wEar = [0, 1].map(() => el(this.wHead, 'path', { d: EAR, ...WHITE(42) }));
+    this.wFace = el(this.wHead, 'path', WHITE(42));
+
+    /* tail */
+    this.tail = el(back, 'g');
+    this.tLine = el(this.tail, 'path', line(72));
+    this.tFill = el(this.tail, 'path', line(52, FUR));
+    this.tBand = el(this.tail, 'path', { ...line(52, STRIPE), 'stroke-linecap': 'butt', 'stroke-dasharray': '22 44' });
+    this.tTip = el(this.tail, 'circle', { r: 26, fill: CREAM });
+
+    /* body */
+    this.body = el(back, 'g');
+    this.bShape = el(this.body, 'path', { fill: 'url(#furbody)' });
+    this.bBelly = el(this.body, 'ellipse', { fill: 'url(#belly)' });
+    this.bMarks = el(this.body, 'g', line(24, STRIPE));
+    this.bMark = [-1, 1].flatMap(s => [0, 1, 2].map(i => ({ s, i, n: el(this.bMarks, 'path') })));
+    this.bLine = el(this.body, 'path', line(11));
+
+    /* feet: soles towards us when lying down, tops when standing */
+    this.feet = [-1, 1].map(s => {
+      const g = el(back, 'g');
+      const sole = el(g, 'g');
+      el(sole, 'ellipse', { rx: 70, ry: 78, fill: CREAM, stroke: FUR_LINE, 'stroke-width': 11 });
+      el(sole, 'path', { d: 'M0 46C-34 46-42 26-30 8C-22-4-10-10 0-10C10-10 22-4 30 8C42 26 34 46 0 46Z', fill: BEAN });
+      [[-42, -16, -24], [-16, -40, -8], [16, -40, 8], [42, -16, 24]].forEach(([x, y, r]) => el(sole, 'ellipse', { cx: x, cy: y, rx: 13, ry: 16.5, transform: `rotate(${r} ${x} ${y})`, fill: BEAN }));
+      const top = el(g, 'g');
+      el(top, 'path', { d: 'M-78 34C-84-8-52-40 0-40C52-40 84-8 78 34C76 48 60 52 0 52C-60 52-76 48-78 34Z', fill: CREAM, stroke: FUR_LINE, 'stroke-width': 11, 'stroke-linejoin': 'round' });
+      el(top, 'path', { d: 'M-26 14V44M26 14V44', ...line(8) });
+      return { g, sole, top };
+    });
+
+    /* head */
+    this.head = el(back, 'g');
+    this.frizz = el(this.head, 'path', { d: FRIZZ, fill: FUR, stroke: FUR_LINE, 'stroke-width': 11, 'stroke-linejoin': 'round' });
+    this.ear = [-1, 1].map(() => {
+      const g = el(this.head, 'g');
+      el(g, 'path', { d: EAR, fill: FUR, stroke: FUR_LINE, 'stroke-width': 11, 'stroke-linejoin': 'round' });
+      el(g, 'path', { d: EAR_IN, fill: BEAN });
+      return g;
+    });
+    this.face = el(this.head, 'path', { fill: 'url(#fur)' });
+    this.hClip = el(el(this.head, 'clipPath', { id: 'headClip' }), 'path');
+    const inside = el(this.head, 'g', { 'clip-path': 'url(#headClip)' });
+    this.shade = el(inside, 'path', { fill: FUR_LO, opacity: .55 });
+    el(inside, 'path', { d: 'M0-190V-120M-50-184L-42-128M50-184L42-128', ...line(23, STRIPE) });
+    this.chev = [-1, 1].map(s => el(inside, 'path', { d: `M${s * 284} 34L${s * 222} 44M${s * 288} 82L${s * 230} 84M${s * 282} 128L${s * 232} 122`, ...line(17, STRIPE) }));
+    this.muzzle = el(inside, 'path', { fill: CREAM });
+    this.blush = [-1, 1].map(() => el(inside, 'ellipse', { rx: 46, ry: 28, fill: '#ff7d86' }));
+    el(inside, 'ellipse', { cx: -118, cy: -122, rx: 58, ry: 20, transform: 'rotate(-30 -118 -122)', fill: '#fff', opacity: .38 });
+    this.hLine = el(this.head, 'path', line(11));
+    this.whisk = [-1, 1].map(s => el(this.head, 'path', { d: `M${s * 196} 92Q${s * 262} 78 ${s * 330} 84M${s * 194} 114Q${s * 262} 116 ${s * 326} 134`, ...line(6, INK), opacity: .7 }));
+    this.brow = [-1, 1].map(() => el(this.head, 'path', { d: 'M-34 6Q0-12 34 6', ...line(14, INK) }));
+    this.eye = [-1, 1].map(s => new Eye(this.head, s, 52, 58, { lash: 12 }));
+
+    /* mouth */
+    this.mClip = el(el(this.head, 'clipPath', { id: 'catMouth' }), 'path');
+    this.mouth = el(this.head, 'g');
+    this.mHole = el(this.mouth, 'path', { fill: '#7a2347', stroke: INK, 'stroke-width': 9, 'stroke-linejoin': 'round' });
+    const mi = el(this.mouth, 'g', { 'clip-path': 'url(#catMouth)' });
+    this.tongue = el(mi, 'ellipse', { fill: '#ff8ba0' });
+    this.fang = [-1, 1].map(() => el(mi, 'path', { d: 'M-13-6H13L2 22Q0 26-2 22Z', fill: '#fff' }));
+    this.lip = el(this.head, 'path', line(10, INK));
+    this.nose = el(this.head, 'path', { d: 'M-24-12C-16-18 16-18 24-12C28-6 8 14 0 14C-8 14-28-6-24-12Z', fill: '#ff7f95', stroke: INK, 'stroke-width': 7, 'stroke-linejoin': 'round' });
+    el(this.head, 'ellipse', { cx: -8, cy: 47, rx: 7, ry: 3.5, fill: '#fff', opacity: .8 });
+    this.tear = [-1, 1].map(() => el(this.head, 'path', { d: 'M0-20C10-4 14 2 14 9A14 14 0 0 1-14 9C-14 2-10-4 0-20Z', fill: '#a9dcff', stroke: '#6aa9e6', 'stroke-width': 4 }));
+    this.bubble = el(this.head, 'g');
+    el(this.bubble, 'circle', { r: 50, fill: 'url(#bubble)', stroke: '#8bb9ee', 'stroke-width': 5 });
+    el(this.bubble, 'path', { d: 'M-30-14A34 34 0 0 1-8-34', ...line(8, '#fff') });
+
+    /* arms live in whichever slot the shot needs: behind the quilt or in front */
+    this.arm = [-1, 1].map(s => {
+      const g = el(slots.back, 'g');
+      const a = { s, g, slot: 'back', ub: el(white, 'path', line(122, '#fff')), up: el(white, 'ellipse', { rx: 50, ry: 44, ...WHITE(42) }) };
+      a.w = el(g, 'path', line(122, '#fff'));
+      a.wp = el(g, 'ellipse', { rx: 50, ry: 44, ...WHITE(42) });
+      a.l = el(g, 'path', line(92));
+      a.f = el(g, 'path', line(72, FUR));
+      a.b = el(g, 'path', { ...line(72, STRIPE), 'stroke-linecap': 'butt', 'stroke-dasharray': '18 54' });
+      a.cap = el(g, 'circle', { r: 47, fill: FUR });
+      a.p = el(g, 'g');
+      el(a.p, 'ellipse', { rx: 52, ry: 45, fill: CREAM, stroke: FUR_LINE, 'stroke-width': 11 });
+      a.toes = el(a.p, 'path', { d: 'M-17 18V38M17 18V38', ...line(8) });
+      a.palm = el(a.p, 'g');
+      el(a.palm, 'path', { d: 'M0-24C-20-24-25-12-18 0C-13 7-6 10 0 10C6 10 13 7 18 0C25-12 20-24 0-24Z', fill: BEAN });
+      [[-28, 12], [-10, 25], [10, 25], [28, 12]].forEach(([x, y]) => el(a.palm, 'ellipse', { cx: x, cy: y, rx: 8, ry: 9.5, fill: BEAN }));
+      return a;
+    });
+  },
+
+  draw(p) {
+    /* head */
+    const hd = headPath(p.puff, p.jaw, p.cheekX, p.cheekY);
+    for (const g of [this.wHead, this.head]) tf(g, p.hx, p.hy, p.hr, p.hsx, p.hsy);
+    for (const n of [this.wFace, this.face, this.hClip, this.hLine]) at(n, 'd', hd);
+    at(this.shade, 'd', `M-320 260H320V-40C300 120 190 ${f1(150 + p.jaw)} -10 ${f1(158 + p.jaw)}C-180 ${f1(156 + p.jaw)}-250 120-290 20L-320 40Z`);
+    at(this.muzzle, 'd', `M0 62C40 44 104 62 110 108C114 ${f1(150 + p.jaw)} 60 ${f1(188 + p.jaw)} 0 ${f1(188 + p.jaw)}C-60 ${f1(188 + p.jaw)}-114 ${f1(150 + p.jaw)}-110 108C-104 62-40 44 0 62Z`);
+    for (const n of [this.wFrizz, this.frizz]) { show(n, p.spike > .02); if (p.spike > .02) tf(n, 0, 4, 0, mix(.9, 1, p.spike)); }
+    [-1, 1].forEach((s, i) => {
+      const r = (i ? p.earR : p.earL) + p.earLag * (i ? 1 : -1) + p.earSway;
+      const t = `translate(${s * 152} -112) rotate(${f1(r)}) scale(${s} ${f3(p.earS)})`;
+      at(this.wEar[i], 'transform', t); at(this.ear[i], 'transform', t);
+      tf(this.chev[i], p.cheekX + s * p.puff, p.cheekY);
+      tf(this.blush[i], s * (186 + p.puff * .6) + p.cheekX * 1.2, 100 + p.cheekY * 1.3, 0, 1 + p.puff / 160);
+      fade(this.blush[i], p.blush);
+      tf(this.whisk[i], p.cheekX * 1.2 + s * p.puff, p.cheekY * 1.2, s * p.whisk);
+      show(this.brow[i], p.brO > .02);
+      if (p.brO > .02) { tf(this.brow[i], s * 104, -84 - p.brY, s * p.brA); fade(this.brow[i], p.brO); }
+      this.eye[i].draw(s * 108 + p.lookX * 5, 6 + p.lookY * 4, {
+        open: i ? p.eR : p.eL, happy: p.happy, tilt: p.eTilt, gx: p.lookX, gy: p.lookY,
+        pupil: p.pupil, star: p.star, squeeze: p.squeeze, lidUp: i ? 0 : p.lidUp
+      });
+      show(this.tear[i], p.tear > .03);
+      if (p.tear > .03) tf(this.tear[i], s * (150 + p.tear * 14), 34 + p.tear * 26, s * -18, p.tear);
+    });
+
+    /* mouth: a little w that opens into anything from a coo to a yawn */
+    const o = p.mo, w = p.mw, H = o * 118, my = 88, sm = p.ms;
+    show(this.mouth, o > .03);
+    if (o > .03) {
+      const d = `M${P(-w, my - 2)}Q${P(-w * .5, my + 12)} ${P(0, my)}Q${P(w * .5, my + 12)} ${P(w, my - 2)}C${P(w * 1.12, my + H * .9)} ${P(w * .66, my + H * 1.3)} ${P(0, my + H * 1.3)}C${P(-w * .66, my + H * 1.3)} ${P(-w * 1.12, my + H * .9)} ${P(-w, my - 2)}Z`;
+      at(this.mHole, 'd', d); at(this.mClip, 'd', d);
+      tf(this.tongue, 0, my + H * 1.16); at(this.tongue, 'rx', f1(w * .66)); at(this.tongue, 'ry', f1(H * .52));
+      this.fang.forEach((n, i) => tf(n, (i ? 1 : -1) * w * .62, my + 4, 0, min(1, .3 + o)));
+    }
+    if (p.mz > .02) {
+      let d = `M-46 ${my + 8}`; for (let i = 1; i <= 6; i++) d += `L${f1(-46 + i * 92 / 6)} ${f1(my + 8 + (i % 2 ? -1 : 1) * 9 * p.mz)}`;
+      at(this.lip, 'd', d);
+    } else at(this.lip, 'd', `M0 74V${my}M${P(-w * .92, my - 4 * sm)}Q${P(-w * .5, my + 20 * sm)} ${P(0, my)}Q${P(w * .5, my + 20 * sm)} ${P(w * .92, my - 4 * sm)}`);
+    tf(this.nose, 0, 58);
+    show(this.bubble, p.bub > .02);
+    if (p.bub > .02) tf(this.bubble, 16 + p.bub * 46, 74 + p.bub * 8, 0, p.bub);
+
+    /* body */
+    const bOn = p.bodyOn > .5;
+    show(this.body, bOn); show(this.wBody, bOn);
+    if (bOn) {
+      const { bw: W, bu: U, bd: D } = p, d = bodyPath(W, U, D, p.bn);
+      for (const n of [this.body, this.wBody]) tf(n, p.bx, p.by, p.br);
+      for (const n of [this.bShape, this.bLine, this.wBody]) at(n, 'd', d);
+      at(this.bBelly, 'cy', f1(D * .22)); at(this.bBelly, 'rx', f1(W * .66)); at(this.bBelly, 'ry', f1((U + D) * .42));
+      this.bMark.forEach(({ s, i, n }) => at(n, 'd', `M${P(s * W * [.9, .985, 1][i], D * [-.12, .2, .52][i])}L${P(s * W * [.72, .77, .8][i], D * [-.08, .22, .5][i])}`));
+    }
+
+    /* feet */
+    this.feet.forEach((n, i) => {
+      const s = i ? 1 : -1, on = p.sole > .5 || p.stand > .5;
+      const x = p.fx + s * p.fgap, y = p.fy + (i ? p.fkR : p.fkL), r = s * p.fr + (i ? p.fwR : p.fwL);
+      show(n.g, on); show(this.wFeet[i], on);
+      show(n.sole, p.stand < .5); show(n.top, p.stand > .5);
+      tf(n.g, x, y, r, p.fsx, p.fsy);
+      tf(this.wFeet[i], x, p.stand > .5 ? y + 6 : y, r, p.fsx * (p.stand > .5 ? 1.1 : 1), p.fsy * (p.stand > .5 ? .62 : 1));
+    });
+
+    /* tail */
+    show(this.tail, p.tailOn > .5); show(this.wTail, p.tailOn > .5);
+    if (p.tailOn > .5) {
+      const d = `M${P(p.t0x, p.t0y)}C${P(p.t1x, p.t1y)} ${P(p.t2x, p.t2y)} ${P(p.t3x, p.t3y)}`;
+      for (const n of [this.wTail, this.tLine, this.tFill, this.tBand]) at(n, 'd', d);
+      at(this.tTip, 'cx', f1(p.t3x)); at(this.tTip, 'cy', f1(p.t3y));
+      const fat = 1 + p.spike * .5;
+      at(this.tLine, 'stroke-width', f1(72 * fat)); at(this.tFill, 'stroke-width', f1(52 * fat)); at(this.tBand, 'stroke-width', f1(52 * fat));
+    }
+
+    /* arms */
+    this.arm.forEach((a, i) => {
+      const q = i ? 'R' : 'L', on = p['a' + q + 'on'], slot = p['a' + q + 'slot'];
+      const under = on > .6 && (slot === 'front' || p.armEdge < .5); show(a.ub, under); show(a.up, under);
+      show(a.g, on > .02);
+      if (on <= .02) return;
+      if (a.slot !== slot) { this.slots[slot].appendChild(a.g); a.slot = slot; }
+      const x0 = p['a' + q + 'x0'], y0 = p['a' + q + 'y0'], x = p['a' + q + 'x'], y = p['a' + q + 'y'], r = p['a' + q + 'r'];
+      const limb = on > .6, free = slot === 'rest' || (slot === 'back' && p.armEdge > .5);
+      const d = limb ? hose(x0, y0, x, y, p['a' + q + 'b']) : '';
+      for (const n of [a.w, a.l, a.f, a.b, a.cap]) show(n, limb);
+      show(a.w, limb && free); show(a.wp, free);
+      if (limb) { for (const n of [a.w, a.l, a.f, a.b, a.ub]) at(n, 'd', d); at(a.cap, 'cx', f1(x0)); at(a.cap, 'cy', f1(y0)); show(a.cap, p.capOn > .5); }
+      tf(a.p, x, y, r, p['a' + q + 's'], p['a' + q + 's'] * p['a' + q + 'q']);
+      for (const n of [a.wp, a.up]) tf(n, x, y, r, p['a' + q + 's'], p['a' + q + 's'] * p['a' + q + 'q']);
+      show(a.palm, p['a' + q + 'palm'] > .5); show(a.toes, p['a' + q + 'palm'] <= .5);
+    });
+  }
+};
+
+/* ══════════════════════════════════════════════════════════════════
+   4. THE ALARM CLOCK      origin between its feet, about 320 tall
+   ══════════════════════════════════════════════════════════════════ */
+const TEAL = '#7fdccd', TEAL_LINE = '#2f8d88', BELL = '#ffd263', BELL_LINE = '#d28a2c', RAGE = '#ff6b78';
+const DOME = 'M-54 16C-58-40-28-58 0-58C28-58 58-40 54 16C54 22-54 22-54 16Z';
+
+const Clock = {
+  build(slots) {
+    this.slots = slots; this.slot = 'night';
+    this.shadow = el(slots.night, 'ellipse', { cy: 1196, ry: 9, fill: '#a23a6b' });
+    this.root = el(slots.night, 'g');
+    this.sink = el(el(this.root, 'clipPath', { id: 'sink' }), 'path');
+    this.wrap = el(this.root, 'g');
+    const g = this.g = el(this.wrap, 'g');
+
+    const w = el(g, 'g', WHITE(38));
+    this.wBell = [-1, 1].map(() => el(w, 'path', { d: DOME }));
+    this.wHam = el(w, 'circle', { r: 16 });
+    el(w, 'circle', { cy: -142, r: 116 });
+    this.wLeg = [-1, 1].map(() => el(w, 'ellipse', { rx: 32, ry: 15 }));
+    this.wHand = [-1, 1].map(() => el(w, 'path', { fill: 'none', 'stroke-width': 54 }));
+    this.wCap = el(w, 'path'); this.wPom = el(w, 'circle', { r: 21 });
+    this.wBlan = el(w, 'path');
+
+    this.leg = [-1, 1].map(() => { const n = el(g, 'g'); return { n, l: el(n, 'path', line(20, TEAL_LINE)), f: el(n, 'ellipse', { rx: 31, ry: 14, fill: '#ff9db0', stroke: '#c2527a', 'stroke-width': 8 }) }; });
+    this.ham = el(g, 'g');
+    el(this.ham, 'path', { d: 'M0 46V0', ...line(9, BELL_LINE) });
+    el(this.ham, 'circle', { r: 14, fill: '#ff9db0', stroke: '#c2527a', 'stroke-width': 7 });
+    this.bell = [-1, 1].map(s => {
+      const b = el(g, 'g');
+      el(b, 'path', { d: 'M0 16V44', ...line(12, BELL_LINE) });
+      el(b, 'path', { d: DOME, fill: 'url(#bell)', stroke: BELL_LINE, 'stroke-width': 9 });
+      el(b, 'path', { d: 'M-30-6C-30-28-18-38-4-41', ...line(10, '#fff6d4') });
+      el(b, 'circle', { cy: -64, r: 9, fill: BELL, stroke: BELL_LINE, 'stroke-width': 7 });
+      return b;
+    });
+    this.backArm = [-1, 1].map(() => el(g, 'path', line(17, TEAL_LINE)));
+    this.case = el(g, 'circle', { cy: -142, r: 112, stroke: TEAL_LINE, 'stroke-width': 10 });
+    el(g, 'path', { d: 'M-86-190A98 98 0 0 1-30-236', ...line(12, '#d9fff4') });
+    this.dial = el(g, 'circle', { cy: -142, r: 89, fill: '#fffaf0', stroke: TEAL_LINE, 'stroke-width': 6 });
+    el(g, 'path', { d: 'M-80-104A89 89 0 0 0 80-104A110 110 0 0 1-80-104Z', fill: '#ffe3cf', opacity: .8 });
+    const dots = el(g, 'g', { fill: '#ffb7c5' });
+    for (let i = 0; i < 12; i++) el(dots, 'circle', { cx: f1(sin(i * TAU / 12) * 76), cy: f1(-142 - cos(i * TAU / 12) * 76), r: i % 3 ? 3.2 : 6 });
+    this.hour = el(g, 'path', { d: 'M0 6V-34', ...line(13, '#ff7f95') });
+    this.min = el(g, 'path', { d: 'M0 6V-58', ...line(9, '#ff7f95') });
+    this.blush = [-1, 1].map(s => el(g, 'ellipse', { cx: s * 60, cy: -116, rx: 17, ry: 10, fill: '#ff8f9b' }));
+    this.face = el(g, 'g');
+    this.brow = [-1, 1].map(() => el(this.face, 'path', { d: 'M-19 0Q0-6 19 0', ...line(10, INK) }));
+    this.eye = [-1, 1].map(s => new Eye(this.face, s, 26, 30, { lid: '#bfeee2', lash: 7.5 }));
+    this.mClip = el(el(this.face, 'clipPath', { id: 'clockMouth' }), 'path');
+    this.hole = el(this.face, 'path', { fill: '#7a2347', stroke: INK, 'stroke-width': 7, 'stroke-linejoin': 'round' });
+    const mi = el(this.face, 'g', { 'clip-path': 'url(#clockMouth)' });
+    this.tongue = el(mi, 'ellipse', { fill: '#ff8ba0' });
+    this.teeth = el(mi, 'rect', { x: -40, width: 80, height: 13, rx: 4, fill: '#fff' });
+    this.lip = el(this.face, 'path', line(8, INK));
+    this.lick = el(this.face, 'path', { d: 'M-13 0H13V16A13 13 0 0 1-13 16Z', fill: '#ff8ba0', stroke: INK, 'stroke-width': 6, 'stroke-linejoin': 'round' });
+    this.prop = [-1, 1].map(s => { const n = el(this.face, 'g'); el(n, 'path', { d: 'M0-27V27', ...line(19, '#fffaf0') }); el(n, 'path', { d: 'M0-27V27', ...line(11, '#ff7f95') }); return n; });
+    this.sweat = el(this.face, 'path', { d: 'M0-18C9-4 12 2 12 8A12 12 0 0 1-12 8C-12 2-9-4 0-18Z', fill: '#a9dcff', stroke: '#6aa9e6', 'stroke-width': 4 });
+
+    /* a scrap of quilt, tucked in by a certain someone */
+    this.blan = el(g, 'g');
+    this.blanF = el(this.blan, 'path', { fill: 'url(#gingham)', stroke: '#c2527a', 'stroke-width': 9, 'stroke-linejoin': 'round' });
+    this.blanH = el(this.blan, 'path', line(34, '#c2527a')); this.blanI = el(this.blan, 'path', line(20, '#fff4e2'));
+    this.cap = el(g, 'g');
+    this.capF = el(this.cap, 'path', { fill: 'url(#capstripe)', stroke: '#7a5fc9', 'stroke-width': 9, 'stroke-linejoin': 'round' });
+    el(this.cap, 'path', { d: 'M-62-240Q0-256 62-240', ...line(34, '#7a5fc9') });
+    el(this.cap, 'path', { d: 'M-62-240Q0-256 62-240', ...line(20, '#fff4e2') });
+    this.pom = el(this.cap, 'circle', { r: 21, fill: '#fff4e2', stroke: '#7a5fc9', 'stroke-width': 8 });
+    this.hand = [-1, 1].map(() => { const n = el(g, 'g'); return { n, l: el(n, 'path', line(17, TEAL_LINE)), h: el(n, 'circle', { r: 17, fill: '#fff4e2', stroke: TEAL_LINE, 'stroke-width': 8 }) }; });
+  },
+
+  draw(p) {
+    show(this.root, p.kOn > .5); if (p.kOn <= .5) return;
+    if (p.kSlot !== this.slot) { this.slots[p.kSlot].appendChild(this.root); this.slot = p.kSlot; }
+    /* half swallowed by the quilt: cut the sticker along the rim of the dent */
+    if (p.sinkY != null) {
+      const { sinkX: x, sinkY: y } = p;
+      at(this.sink, 'd', `M${x - 700} ${y - 2400}H${x + 700}V${y - 60}C${P(x + 260, y - 60)} ${P(x + 190, y + 4)} ${P(x, y + 6)}C${P(x - 190, y + 4)} ${P(x - 260, y - 60)} ${P(x - 700, y - 60)}Z`);
+      at(this.wrap, 'clip-path', 'url(#sink)');
+    } else at(this.wrap, 'clip-path', 'none');
+
+    /* a shadow on the nightstand sells the hops */
+    const air = 1190 - p.ky, near = p.kx > 800 && p.kx < 1100 && air > -20 && air < 520 && p.dream < .5;
+    fade(this.shadow, near ? .34 * (1 - air / 560) : 0); if (near) { at(this.shadow, 'cx', f1(p.kx)); at(this.shadow, 'rx', f1(min(132, 92 * p.ksx * (1 - air / 900)))); }
+
+    const jx = p.kJit * (rnd(floor(p.t * 60), 1) - .5) * 14, jr = p.kJit * (rnd(floor(p.t * 60), 2) - .5) * 9;
+    tf(this.g, p.kx + jx, p.ky, p.kr + jr, p.ksx * p.kS, p.ksy * p.kS);
+    /* keep the eyes round when the rest of the clock is a pancake */
+    const fl = smooth(.6, .24, p.ksy), ex = mix(1, 1 / p.ksx, fl), ey = mix(1, .78 / max(p.ksy, .04), fl);
+
+    [-1, 1].forEach((s, i) => {
+      const br = s * (33 + p.kBell * (i ? 1 : .8)) + p.kJit * s * sin(p.t * 105) * 9 + p.bellLag * .6;
+      const t = `translate(${s * 68} -236) rotate(${f1(br)})`;
+      at(this.bell[i], 'transform', t); at(this.wBell[i], 'transform', t);
+      const run = p.kRun, a = p.t * TAU * 5 + i * PI;
+      const fx = s * 52 + run * cos(a) * 46, fy = -13 - run * max(0, sin(a)) * 44 + (i ? p.kFootR : p.kFootL);
+      at(this.leg[i].l, 'd', `M${s * 44} -56L${f1(fx)} ${f1(fy - 4)}`);
+      tf(this.leg[i].f, fx + s * 6, fy); tf(this.wLeg[i], fx + s * 6, fy); show(this.leg[i].n, p.sinkOn < .5); show(this.wLeg[i], p.sinkOn < .5);
+      const q = i ? 'R' : 'L', x = p['h' + q + 'x'], y = p['h' + q + 'y'], d = hose(s * 98, -132, x, y, s * p['h' + q + 'b']);
+      const on = p.kArms > .5;
+      show(this.hand[i].n, on); show(this.wHand[i], on);
+      if (on) { at(this.hand[i].l, 'd', d); at(this.wHand[i], 'd', d); at(this.hand[i].h, 'cx', f1(x)); at(this.hand[i].h, 'cy', f1(y)); }
+      this.eye[i].draw(s * 38, -156, { open: i ? p.kER : p.kEL, happy: p.kHap, tilt: p.kTilt, gx: p.kGx, gy: p.kGy, pupil: p.kPup, squeeze: p.kSq, sx: ex, sy: ey, star: 0 });
+      show(this.brow[i], p.kBrO > .02);
+      if (p.kBrO > .02) { tf(this.brow[i], s * 38, -200 - p.kBrY, s * p.kBrA, ex, ey); fade(this.brow[i], p.kBrO); }
+      show(this.prop[i], p.kProp > .02); if (p.kProp > .02) tf(this.prop[i], s * 38 + s * 13, -156, s * 6, 1, p.kProp);
+      fade(this.blush[i], p.kBlush);
+    });
+    const hr = p.kJit > .02 ? sin(p.t * 105) * 42 : p.kHam;
+    at(this.ham, 'transform', `translate(0 -226) rotate(${f1(hr)}) translate(0 -46)`); at(this.wHam, 'transform', `translate(0 -226) rotate(${f1(hr)}) translate(0 -46)`);
+    at(this.case, 'fill', p.kRage > .01 ? tint(TEAL, RAGE, p.kRage) : 'url(#teal)'); at(this.dial, 'fill', p.kRage > .01 ? tint('#fffaf0', '#ffb1a8', p.kRage) : '#fffaf0');
+    show(this.hour, p.kProp < .3); show(this.min, p.kProp < .3);
+    at(this.hour, 'transform', `translate(0 -138) rotate(${f1(p.kHour)})`);
+    at(this.min, 'transform', `translate(0 -138) rotate(${f1(p.kMin)})`);
+
+    /* mouth */
+    const w = p.kMw, H = p.kMo * 66, my = -112 - max(0, p.kMo - .9) * 34, sm = p.kMs;
+    const open = p.kMo > .04;
+    show(this.hole, open); show(this.tongue, open); show(this.teeth, open && p.kTeeth > .5); show(this.lip, !open);
+    if (open) {
+      const d = `M${P(-w, my - 4 * sm)}Q${P(0, my + 10 * sm)} ${P(w, my - 4 * sm)}C${P(w * 1.12, my + H * .8)} ${P(w * .66, my + H * 1.25)} ${P(0, my + H * 1.25)}C${P(-w * .66, my + H * 1.25)} ${P(-w * 1.12, my + H * .8)} ${P(-w, my - 4 * sm)}Z`;
+      at(this.hole, 'd', d); at(this.mClip, 'd', d);
+      tf(this.tongue, 0, my + H * 1.12); at(this.tongue, 'rx', f1(w * .68)); at(this.tongue, 'ry', f1(H * .5));
+      at(this.teeth, 'y', my - 4);
+    } else at(this.lip, 'd', p.kZig > .02
+      ? `M-24 ${my + 4}Q-18 ${my + 4 - 12 * p.kZig}-12 ${my + 4}T0 ${my + 4}T12 ${my + 4}T24 ${my + 4}`
+      : `M${P(-w * .8, my - 6 * sm + 2)}Q${P(0, my + 22 * sm + 2)} ${P(w * .8, my - 6 * sm + 2)}`);
+    show(this.lick, p.kLick > .02); if (p.kLick > .02) tf(this.lick, 6, my + 8, sin(p.t * 26) * 14, 1, p.kLick);
+    show(this.sweat, p.kSweat > .02); if (p.kSweat > .02) tf(this.sweat, 88, -214 + p.kSweat * 34, -18, min(1, p.kSweat * 3));
+
+    /* nightcap */
+    const cap = p.kCap > .02; show(this.cap, cap); show(this.wCap, cap); show(this.wPom, cap);
+    if (cap) {
+      const x = 104 + p.capLagX, y = -276 + p.capLagY;
+      const d = `M-62-240C${P(-52, -330)} ${P(x * .3, -372 + p.capLagY * .4)} ${P(x, y)}C${P(x * .66, y - 26)} ${P(50, -292)} ${P(62, -240)}Q0-256-62-240Z`;
+      at(this.capF, 'd', d); at(this.wCap, 'd', d);
+      for (const n of [this.pom, this.wPom]) tf(n, x + 6, y + 10);
+      const t = `translate(${f1(p.kCapX)} ${f1(p.kCapY)}) rotate(${f1(p.kCapR)} 0 -260)`;
+      for (const n of [this.cap, this.wCap]) at(n, 'transform', t);
+      if (p.kCapX || p.kCapY) at(this.wPom, 'transform', `${t} translate(${f1(x + 6)} ${f1(y + 10)})`);
+    }
+    /* tiny blanket */
+    const bl = p.kBlan; show(this.blan, bl > .02); show(this.wBlan, bl > .02);
+    if (bl > .02) {
+      const y = mix(20, -74, bl), top = `M-124 ${f1(y)}Q0 ${f1(y + 24)} 124 ${f1(y)}`;
+      const d = `${top}C146 ${f1(y * .5)} 150-10 146 6Q0 26-146 6C-150-10-146 ${f1(y * .5)}-124 ${f1(y)}Z`;
+      at(this.blanF, 'd', d); at(this.wBlan, 'd', d); at(this.blanH, 'd', top); at(this.blanI, 'd', top);
+    }
+  }
+};
+
+/* ══════════════════════════════════════════════════════════════════
+   5. THE QUILT      a soft surface: every patch is re-cut each frame, so
+   breathing, dents and shock ripples bend the patchwork itself
+   ══════════════════════════════════════════════════════════════════ */
+const MOTIF = {
+  fish: 'M-34 0C-22-20 4-20 16-3L32-15V15L16 3C4 20-22 20-34 0ZM-20-3A3 3 0 1 0-20 3 3 3 0 0 0-20-3Z',
+  heart: 'M0 26C-44-4-26-34 0-14C26-34 44-4 0 26Z',
+  star: 'M0-30 8-10 30-8 13 6 19 27 0 15-19 27-13 6-30-8-8-10Z',
+  paw: 'M0 26C-24 26-24 8-10 0-4-4 4-4 10 0 24 8 24 26 0 26ZM-26-2A7 9 0 1 1-25-2ZM-10-16A7 9 0 1 1-9-16ZM12-16A7 9 0 1 1 13-16ZM27-2A7 9 0 1 1 28-2Z',
+  dots: 'M-22-18a6 6 0 1 0 .1 0ZM16-24a6 6 0 1 0 .1 0ZM0-4a6 6 0 1 0 .1 0ZM-18 14a6 6 0 1 0 .1 0ZM20 10a6 6 0 1 0 .1 0Z'
+};
+const Quilt = {
+  C: 6, R: 5,
+  build(white, parent, over) {
+    const col = ['#ffc2d6', '#ffe49a', '#b9eedd', '#b9daff', '#d8c6ff', '#ffd0ac'];
+    const plan = ['012345', '345012', '120453', '453120', '204531'], kinds = ['fish', 'dots', 'heart', 'star', 'paw'];
+    this.w = el(white, 'path', WHITE(40));
+    this.g = el(parent, 'g');
+    this.patch = []; this.motif = [];
+    for (let r = 0; r < this.R; r++) for (let c = 0; c < this.C; c++) {
+      this.patch.push(el(this.g, 'path', { fill: col[+plan[r][c]], stroke: '#fff', 'stroke-width': 4.5, 'stroke-dasharray': '11 8', 'stroke-linecap': 'round' }));
+    }
+    for (let r = 0; r < this.R; r++) for (let c = 0; c < this.C; c++) {
+      if ((r + c) % 2) { this.motif.push(null); continue; }
+      this.motif.push(el(this.g, 'path', { d: MOTIF[kinds[(r * 2 + c) % 5]], fill: '#fff', opacity: .8 }));
+    }
+    this.sh = el(this.g, 'path', { fill: 'url(#quiltshade)' });
+    this.dent = el(this.g, 'ellipse', { fill: '#7c4c9c' });
+    this.ol = el(this.g, 'path', line(11, '#a05aa8'));
+    const hem = g => ({ g, a: el(g, 'path', line(72, '#a05aa8')), b: el(g, 'path', line(52, '#fff8ea')), c: el(g, 'path', { ...line(4, '#f3b9cf'), 'stroke-dasharray': '12 10' }) });
+    this.hem = hem(this.g);
+    this.flap = hem(el(over, 'g'));                       // the same hem again, over the arms, when paws reach out from under it
+  },
+  node(p, u, v) {
+    const s = sin(PI * v), w = v < .5 ? mix(p.qwT, p.qwM, s) : mix(p.qwB, p.qwM, s);
+    let x = p.qx + u * w, y = mix(p.qTop + p.qArcT * u * u, p.qBot - p.qArcB * u * u, v);
+    const cy = mix(p.qTop, p.qBot, .45), ry = (p.qBot - p.qTop) * .56;
+    const r2 = ((x - p.qx) / p.qwM) ** 2 + ((y - cy) / ry) ** 2, m = 1 + p.qInf * exp(-r2 * 1.15);
+    x = p.qx + (x - p.qx) * m; y = cy + (y - cy) * m;
+    if (abs(p.dD) > .5) {
+      const dx = (x - p.dX) / p.dR, dy = (y - p.dY) / (p.dR * .85), g = exp(-(dx * dx + dy * dy)) * mix(.2, 1, smooth(0, .4, v)) * mix(1, .45, smooth(.7, 1, v));
+      y += p.dD * g; x += (p.dX - x) * g * min(.42, p.dD * .0016);
+    }
+    if (p.rip > .4) { const d = hypot(x - p.dX, y - p.dY); y += p.rip * sin(d * .026 - p.ripT * 24) * exp(-d / 520); }
+    if (p.qSway) x += p.qSway * sin(PI * v) * (1 - u * u);
+    if (p.qFly > .002) {               // off the bed: a loose cloth with air under it
+      const a = p.t * 9, fx = p.qFx + u * p.qFw * cos(p.qFr) - (v - .5) * p.qFh * sin(p.qFr);
+      const fy = p.qFy + u * p.qFw * sin(p.qFr) + (v - .5) * p.qFh * cos(p.qFr) + p.qFb * (u * u - .4) + sin(u * 3.4 + a) * 20 + sin(v * 5 - a * .8 + u) * 15;
+      x = mix(x, fx, p.qFly); y = mix(y, fy, p.qFly);
+    }
+    return [x, y];
+  },
+  draw(p) {
+    const on = p.qOn > .5; show(this.g, on); show(this.w, on);
+    show(this.flap.g, on && p.flap > .5);
+    if (!on) return;
+    const { C, R } = this, W = 2 * C + 1, n = [];
+    for (let j = 0; j <= 2 * R; j++) for (let i = 0; i < W; i++) n.push(this.node(p, i / C - 1, j / (2 * R)));
+    const q = (i, j) => n[j * W + i];
+    /* quadratic through the mid node */
+    const curve = (a, m, b) => `Q${P(2 * m[0] - (a[0] + b[0]) / 2, 2 * m[1] - (a[1] + b[1]) / 2)} ${P(b[0], b[1])}`;
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+      const i = c * 2, j = r * 2, a = q(i, j), b = q(i + 2, j), d = q(i + 2, j + 2), e = q(i, j + 2), k = r * C + c;
+      at(this.patch[k], 'd', `M${P(...a)}${curve(a, q(i + 1, j), b)}${curve(b, q(i + 2, j + 1), d)}${curve(d, q(i + 1, j + 2), e)}${curve(e, q(i, j + 1), a)}Z`);
+      if (this.motif[k]) {
+        const m = q(i + 1, j + 1), l = q(i, j + 1), o = q(i + 2, j + 1), t = q(i + 1, j), s = q(i + 1, j + 2), z = 1 / 128;
+        at(this.motif[k], 'transform', `matrix(${f3((o[0] - l[0]) * z)} ${f3((o[1] - l[1]) * z)} ${f3((s[0] - t[0]) * z)} ${f3((s[1] - t[1]) * z)} ${P(m[0], m[1])})`);
+      }
+    }
+    let top = `M${P(...q(0, 0))}`, o = '';
+    for (let c = 0; c < C; c++) top += curve(q(c * 2, 0), q(c * 2 + 1, 0), q(c * 2 + 2, 0));
+    o = top;
+    for (let r = 0; r < R; r++) o += curve(q(2 * C, r * 2), q(2 * C, r * 2 + 1), q(2 * C, r * 2 + 2));
+    for (let c = C; c > 0; c--) o += curve(q(c * 2, 2 * R), q(c * 2 - 1, 2 * R), q(c * 2 - 2, 2 * R));
+    for (let r = R; r > 0; r--) o += curve(q(0, r * 2), q(0, r * 2 - 1), q(0, r * 2 - 2));
+    o += 'Z';
+    at(this.w, 'd', o); at(this.ol, 'd', o); at(this.sh, 'd', o);
+    show(this.dent, p.dSh > .02);
+    if (p.dSh > .02) { at(this.dent, 'cx', f1(p.dX)); at(this.dent, 'cy', f1(p.dSy)); at(this.dent, 'rx', f1(p.dSr)); at(this.dent, 'ry', f1(p.dSr * .3)); at(this.dent, 'opacity', f3(p.dSh)); }
+    /* folded hem, following the top edge a little way in */
+    const h = []; for (let i = 0; i < W; i++) { const a = q(i, 0), b = q(i, 1), l = hypot(b[0] - a[0], b[1] - a[1]) || 1; h.push([a[0] + (b[0] - a[0]) / l * 24, a[1] + (b[1] - a[1]) / l * 24]); }
+    const run = (i0, i1) => { let d = `M${P(...h[i0])}`; for (let i = i0; i < i1; i += 2) d += curve(h[i], h[i + 1], h[i + 2]); return d; };
+    const full = run(0, 2 * C);
+    for (const k of 'abc') at(this.hem[k], 'd', full);
+    if (p.flap > .5) for (const k of 'abc') at(this.flap[k], 'd', full);
+  }
+};
+
+/* ══════════════════════════════════════════════════════════════════
+   6. BED, NIGHTSTAND, LAMP
+   ══════════════════════════════════════════════════════════════════ */
+const BLUE_LINE = '#5a7fd0';
+const Bed = {
+  build(white, back, stand) {
+    const cat = 'M20 1500V742C14 640 44 596 66 594C88 594 142 646 176 664C300 626 500 626 624 664C658 646 712 594 734 594C756 596 786 640 780 742V1500Z';
+    el(white, 'path', { d: cat, ...WHITE(42) });
+    el(white, 'rect', { x: 14, y: 1560, width: 772, height: 214, rx: 46, ...WHITE(42) });
+    el(white, 'path', { d: 'M62 1760V1846M738 1760V1846', ...line(76, '#fff') });
+    el(back, 'path', { d: 'M62 1740V1846M738 1740V1846', ...line(46, BLUE_LINE) });
+    el(back, 'path', { d: 'M62 1740V1846M738 1740V1846', ...line(26, '#8db3f5') });
+    el(back, 'path', { d: cat, fill: 'url(#board)', stroke: BLUE_LINE, 'stroke-width': 11, 'stroke-linejoin': 'round' });
+    el(back, 'path', { d: 'M70 1500V760C68 700 88 690 118 702C270 668 530 668 682 702C712 690 732 700 730 760V1500Z', fill: '#c3dbff' });
+    el(back, 'path', { d: 'M48 742C44 672 56 636 70 632M190 684C300 654 420 650 520 660', ...line(12, '#dcebff') });
+    this.pillow = el(back, 'g');
+    this.pil = el(this.pillow, 'path', { fill: 'url(#pillow)', stroke: '#a996e0', 'stroke-width': 11, 'stroke-linejoin': 'round' });
+    this.crease = el(this.pillow, 'path', line(8, '#cbbdf0'));
+    this.mat = el(back, 'g');
+    el(this.mat, 'rect', { x: 14, y: 1500, width: 772, height: 200, rx: 60, fill: '#fffaf2', stroke: '#a996e0', 'stroke-width': 11 });
+    el(this.mat, 'rect', { x: 14, y: 1660, width: 772, height: 114, rx: 44, fill: 'url(#board)', stroke: BLUE_LINE, 'stroke-width': 11 });
+    el(this.mat, 'path', { d: 'M60 1692H620', ...line(11, '#dcebff') });
+
+    /* nightstand */
+    const N = stand;
+    el(N, 'path', { d: 'M850 1690V1836M1040 1690V1836M812 1206H1078M832 1240H1058V1700H832Z', ...line(84, '#fff') });
+    el(N, 'path', { d: 'M852 1700V1836M1038 1700V1836', ...line(42, '#c2527a') });
+    el(N, 'path', { d: 'M852 1700V1836M1038 1700V1836', ...line(22, '#ff9dbb') });
+    el(N, 'rect', { x: 820, y: 1216, width: 250, height: 520, rx: 34, fill: 'url(#pinkwood)', stroke: '#c2527a', 'stroke-width': 11 });
+    el(N, 'rect', { x: 848, y: 1496, width: 194, height: 200, rx: 22, fill: '#ff9dbb' });
+    el(N, 'path', { d: 'M862 1696V1560C862 1500 1028 1500 1028 1560V1696Z', fill: '#8d3f77' });
+    el(N, 'path', { d: 'M880 1690V1604H914V1690M920 1690V1590H948V1690M954 1690V1612H990V1690', fill: '#ffd98a', stroke: '#c2527a', 'stroke-width': 6 });
+    el(N, 'path', { d: 'M954 1690V1612H990V1690Z', fill: '#9fe6d6', stroke: '#c2527a', 'stroke-width': 6 });
+    el(N, 'path', { d: 'M920 1690V1590H948V1690Z', fill: '#ffc2d6', stroke: '#c2527a', 'stroke-width': 6 });
+    this.drawer = el(N, 'g');
+    el(this.drawer, 'rect', { x: 846, y: 1272, width: 198, height: 176, rx: 24, fill: '#ffd0de', stroke: '#c2527a', 'stroke-width': 9 });
+    el(this.drawer, 'path', { d: MOTIF.fish, transform: 'translate(948 1362) scale(1.25)', fill: '#fff6e0', stroke: '#c2527a', 'stroke-width': 6, 'stroke-linejoin': 'round' });
+    el(N, 'rect', { x: 796, y: 1186, width: 298, height: 48, rx: 24, fill: '#ffc3d5', stroke: '#c2527a', 'stroke-width': 11 });
+    el(N, 'path', { d: 'M826 1202H1030', ...line(9, '#fff0f4') });
+  },
+  draw(p) {
+    const s = p.pilS, y = 965 + p.pilY;
+    at(this.pil, 'd', `M${P(96, y - 150 + s * .4)}C${P(180, y - 196 + s)} ${P(300, y - 178 + s * 1.5)} ${P(400, y - 176 + s * 1.6)}C${P(500, y - 178 + s * 1.5)} ${P(620, y - 196 + s)} ${P(704, y - 150 + s * .4)}C${P(770 + s * .3, y - 96)} ${P(752 + s * .4, y + 120)} ${P(712, y + 170)}H88C${P(48 - s * .4, y + 120)} ${P(30 - s * .3, y - 96)} ${P(96, y - 150 + s * .4)}Z`);
+    at(this.crease, 'd', `M${P(104, y - 118 + s * .4)}q34 34 46 78M${P(696, y - 118 + s * .4)}q-34 34-46 78`);
+    tf(this.mat, 0, p.matY);
+    tf(this.drawer, 945 - 945 * (1 + p.drawer * .16), 1360 - 1360 * (1 + p.drawer * .16) + p.drawer * 26, 0, 1 + p.drawer * .16);
+  }
+};
+const Lamp = {
+  build(parent) {
+    this.glow = el(parent, 'ellipse', { cx: 945, cy: 700, rx: 330, ry: 330, fill: 'url(#glow)' });
+    this.g = el(parent, 'g');
+    el(this.g, 'path', { d: 'M0-900V0', ...line(10, '#a05aa8') });
+    const w = 'M-104 78C-104-24-54-66 0-66C54-66 104-24 104 78C104 94-104 94-104 78Z';
+    el(this.g, 'path', { d: w, ...WHITE(38) });
+    this.cone = el(this.g, 'path', { d: 'M-92 84L-250 640H250L92 84Z', fill: 'url(#cone)' });
+    this.bulb = el(this.g, 'circle', { cy: 88, r: 30, stroke: BELL_LINE, 'stroke-width': 8 });
+    el(this.g, 'path', { d: w, fill: 'url(#shade)', stroke: '#2f8d88', 'stroke-width': 10, 'stroke-linejoin': 'round' });
+    el(this.g, 'path', { d: 'M-74 50C-72-4-46-32-20-38', ...line(12, '#e2fff6') });
+    el(this.g, 'path', { d: 'M-22-66C-22-88 22-88 22-66Z', fill: '#5bbfb2', stroke: '#2f8d88', 'stroke-width': 9, 'stroke-linejoin': 'round' });
+  },
+  draw(p) {
+    at(this.g, 'transform', `translate(945 -330) rotate(${f1(p.lampR)}) translate(0 850)${p.lampSq ? ` scale(${f3(1 + p.lampSq)} ${f3(1 - p.lampSq)})` : ''}`);
+    fade(this.cone, p.lampOn * .75); fade(this.glow, p.lampOn * .7);
+    at(this.bulb, 'fill', p.lampOn > .5 ? '#fff6c9' : '#efe4d2');
+    const a = p.lampR * PI / 180; at(this.glow, 'cx', f1(945 - sin(a) * 930)); at(this.glow, 'cy', f1(-330 + cos(a) * 930 + 60));
+  }
+};
+
+/* ══════════════════════════════════════════════════════════════════
+   7. STAGE: layers, camera
+   ══════════════════════════════════════════════════════════════════ */
+const main = $('main'), wall = $('wall'), stage = $('stage');
+const view = { over: 0, u: .5, q: 1, px: 0, py: 0, tx: 0, ty: 0 };  // height beyond 9:16, px per unit, drawing resolution, mouse lean
+const L = {};                                               // named layers, back to front
+L.dim = el(main, 'rect', { x: -200, y: -500, width: 1480, height: 2920, fill: '#3f3796' });
+L.dream = el(main, 'g');
+L.world = el(main, 'g');
+for (const k of ['burst', 'cheer', 'lamp', 'bedW', 'bed', 'catW', 'stand', 'cat', 'night', 'back', 'quilt', 'cradle', 'taffy', 'belly', 'front', 'flap', 'rest', 'veil', 'fx']) L[k] = el(L.world, 'g');
+L.dreamFront = el(main, 'g');
+L.words = el(main, 'g');
+el(L.veil, 'rect', { x: -1500, y: -1500, width: 4100, height: 4900, fill: '#5a48b8' });
+
+/* world point (cx, cy) sits in the middle of the frame at zoom cz */
+const camera = p => {
+  view.px += (view.tx - view.px) * .07; view.py += (view.ty - view.py) * .07;
+  const { cz, cr } = p, cx = p.cx - view.px * 15, cy = p.cy - view.py * 11;
+  at(L.words, 'transform', `translate(${f1(view.px * 24)} ${f1(view.py * 17)})`);
+  at(L.world, 'transform', `translate(540 960) rotate(${f3(cr)}) scale(${f3(cz)}) translate(${f1(-cx)} ${f1(-cy)})`);
+  /* the wall sits further away, so it moves a little less */
+  const d = .9, z = 1 + (cz - 1) * d, x = 540 + (p.cx - 540) * d - view.px * 4, y = 960 + (p.cy - 960) * d - view.py * 3, u = view.u;
+  const px = (540 + z * (-400 - x)) * u, py = (view.over + 960 + z * (-700 - y)) * u;
+  wall.style.transform = `translate(${f1(px)}px,${f1(py)}px) scale(${f3(z)})` + (cr ? ` rotate(${f3(cr)}deg)` : '');
+};
+const layout = () => {
+  const W = innerWidth, H = innerHeight, a = H / W;
+  let w = W, h = H;                                           // phones: fill the glass, trimming or adding a little room
+  if (a > 2.35) h = W * 2.35;
+  else if (a < (W < 600 ? 1.6 : 1.76)) { h = H - max(18, H * .03) * 2; w = min(h * 9 / 16, W - 36); h = w * 16 / 9; }
+  stage.classList.toggle('card', w < W - 1 || h < H - 1);
+  view.u = w / 1080; view.over = (h / view.u - 1920) / 2;
+  stage.style.width = w + 'px'; stage.style.height = h + 'px'; stage.style.setProperty('--u', view.u + 'px');
+  for (const n of [main, far]) {
+    n.setAttribute('viewBox', `0 ${f1(-view.over)} 1080 ${f1(1920 + view.over * 2)}`);
+    n.style.width = w * view.q + 'px'; n.style.height = h * view.q + 'px'; n.style.transform = view.q < 1 ? `scale(${1 / view.q})` : ''; n.style.willChange = view.q < 1 ? 'transform' : '';
+  }
+  wall.style.width = 1880 * view.u + 'px'; wall.style.height = 3300 * view.u + 'px';
+};
+
+/* ══════════════════════════════════════════════════════════════════
+   8. LETTERING     Bagel Fat One (SIL Open Font License), as outlines,
+   so every letter is its own rubbery object: [advance, x0, y0, x1, y1, path]
+   ══════════════════════════════════════════════════════════════════ */
+const GLYPH = {
+  "!": [432,80,-760,354,19,"M80 -622Q79 -658 92 -690Q106 -721 137 -740Q168 -760 217 -760Q267 -760 298 -740Q328 -721 342 -690Q355 -658 354 -622Q353 -589 344 -560Q335 -531 323 -500Q311 -470 301 -434Q291 -397 288 -350Q285 -311 266 -292Q247 -274 217 -274Q186 -274 167 -292Q148 -310 146 -350Q143 -397 133 -434Q123 -470 111 -500Q99 -531 90 -560Q81 -589 80 -622ZM217 19Q158 19 125 -12Q92 -44 92 -96Q92 -149 126 -182Q159 -215 217 -215Q273 -215 306 -182Q339 -150 339 -97Q339 -45 307 -13Q275 19 217 19Z"],
+  "'": [270,49,-793,223,-496,"M137 -496Q95 -496 72 -518Q49 -539 49 -573V-713Q49 -748 71 -770Q93 -793 137 -793Q178 -793 200 -770Q223 -748 223 -713V-573Q223 -539 201 -518Q179 -496 137 -496Z"],
+  "?": [522,23,-769,492,19,"M230 -274Q184 -274 156 -295Q127 -316 127 -356Q127 -437 194 -487Q244 -523 292 -548Q339 -574 374 -613Q391 -630 393 -648Q395 -667 382 -677Q370 -687 352 -684Q334 -680 317 -663Q298 -647 286 -631Q274 -615 261 -595Q240 -564 208 -536Q175 -507 134 -507Q82 -507 52 -536Q23 -564 23 -613Q23 -654 52 -690Q82 -725 136 -747Q189 -769 260 -769Q383 -769 438 -722Q492 -674 492 -601Q492 -545 468 -510Q444 -474 386 -437Q357 -418 344 -400Q332 -381 332 -356Q332 -316 304 -295Q276 -274 230 -274ZM104 -96Q104 -149 138 -182Q172 -215 230 -215Q286 -215 319 -182Q352 -150 352 -97Q352 -45 320 -13Q288 19 230 19Q170 19 137 -12Q104 -44 104 -96Z"],
+  "B": [644,23,-728,629,0,"M248 -1Q202 -3 162 -14Q123 -25 93 -52Q63 -78 46 -125Q30 -172 30 -245Q30 -316 50 -368Q69 -420 96 -451Q123 -482 145 -489L140 -508H123Q77 -508 50 -538Q24 -567 23 -617Q22 -667 50 -698Q77 -728 123 -728H398Q506 -728 554 -676Q602 -625 602 -543Q602 -477 572 -433Q541 -389 480 -380V-365Q546 -362 588 -320Q629 -277 629 -194Q629 -104 577 -52Q525 1 406 0ZM221 -450Q221 -428 229 -421Q237 -414 259 -414H351Q389 -414 409 -426Q429 -437 429 -471Q429 -506 409 -517Q389 -528 351 -528H259Q237 -528 229 -522Q221 -516 221 -493ZM221 -249Q221 -227 230 -219Q238 -211 261 -211H364Q403 -211 424 -225Q445 -239 445 -275Q445 -311 424 -324Q403 -338 364 -338H261Q238 -338 230 -331Q221 -324 221 -302Z"],
+  "E": [614,23,-726,605,-2,"M276 -2Q227 -2 182 -11Q138 -20 104 -46Q71 -71 52 -120Q32 -168 32 -247Q32 -318 51 -369Q70 -420 96 -450Q123 -480 145 -487L140 -506H123Q77 -506 50 -536Q24 -565 23 -616Q22 -666 50 -696Q77 -726 123 -726H482Q589 -726 589 -626Q589 -581 563 -554Q537 -527 482 -527H275Q238 -527 238 -484V-409Q288 -420 342 -435Q397 -450 446 -450Q493 -450 516 -430Q540 -409 540 -374Q540 -338 516 -318Q493 -297 446 -296Q397 -295 342 -310Q287 -325 237 -336V-205Q237 -186 248 -178Q258 -171 281 -184Q331 -213 379 -230Q427 -248 473 -248Q538 -248 572 -214Q605 -180 605 -125Q605 -66 570 -34Q534 -2 455 -2Z"],
+  "G": [707,24,-740,689,6,"M286 6Q206 6 147 -40Q88 -87 56 -168Q24 -250 24 -353Q24 -449 52 -522Q81 -594 130 -642Q180 -691 246 -716Q311 -740 384 -740Q518 -740 582 -702Q647 -665 647 -606Q647 -560 624 -525Q600 -490 553 -490Q521 -490 492 -496Q464 -502 434 -508Q405 -513 369 -513Q290 -513 256 -468Q221 -423 221 -355Q221 -300 244 -265Q266 -230 304 -214Q341 -197 387 -197Q425 -197 458 -214Q491 -231 500 -277H451Q416 -277 397 -298Q378 -320 378 -354Q378 -388 397 -409Q416 -430 451 -430H571Q636 -430 662 -396Q689 -361 689 -293V-106Q689 -54 661 -27Q633 0 587 0Q538 0 510 -27Q482 -54 482 -106V-168H464Q464 -77 418 -36Q372 6 295 6Z"],
+  "I": [275,32,-730,243,2,"M136 2Q90 2 61 -26Q32 -54 32 -97V-626Q32 -670 60 -700Q89 -730 136 -730Q186 -730 214 -700Q243 -671 243 -628V-97Q243 -54 212 -26Q182 2 136 2Z"],
+  "M": [830,32,-728,798,0,"M134 0Q82 0 57 -31Q32 -62 32 -114V-580Q32 -656 74 -692Q115 -728 173 -728Q228 -728 266 -692Q305 -656 323 -578L401 -239H427L505 -578Q523 -656 562 -692Q602 -728 657 -728Q715 -728 756 -692Q798 -656 798 -580V-114Q798 -62 772 -31Q747 0 695 0Q645 0 618 -31Q591 -62 591 -114V-383Q591 -393 588 -402Q586 -410 575 -410Q566 -410 562 -402Q558 -393 556 -383L518 -131Q511 -90 502 -60Q492 -31 472 -16Q452 0 414 0Q377 0 356 -16Q336 -31 326 -60Q317 -90 311 -131L272 -383Q271 -393 267 -402Q263 -410 253 -410Q243 -410 240 -402Q237 -393 237 -383V-114Q237 -62 210 -31Q184 0 134 0Z"],
+  "N": [686,32,-730,654,2,"M134 0Q84 0 58 -31Q32 -62 32 -114V-583Q32 -635 52 -668Q71 -700 102 -715Q134 -730 171 -730Q226 -730 264 -701Q302 -672 323 -599L431 -230H447V-614Q447 -667 474 -698Q501 -728 551 -728Q603 -728 628 -698Q654 -667 654 -614V-162Q654 -78 617 -38Q580 2 513 2Q445 2 407 -34Q369 -70 349 -140L278 -383Q276 -393 270 -402Q265 -410 256 -410Q245 -410 241 -402Q237 -393 237 -383V-114Q237 -62 211 -31Q185 0 134 0Z"],
+  "O": [706,24,-734,685,3,"M355 3Q248 3 174 -44Q100 -91 62 -174Q24 -257 24 -365Q24 -472 62 -556Q100 -639 174 -686Q248 -734 355 -734Q462 -734 536 -686Q609 -639 647 -556Q685 -472 685 -365Q685 -257 647 -174Q609 -91 536 -44Q462 3 355 3ZM150 -381Q150 -350 165 -322Q180 -295 224 -278Q268 -262 355 -262Q442 -262 486 -278Q529 -295 544 -322Q559 -350 559 -381Q559 -413 544 -438Q529 -464 486 -480Q442 -495 355 -495Q268 -495 224 -480Q180 -464 165 -438Q150 -413 150 -381Z"],
+  "P": [629,23,-728,614,0,"M239 -231V-106Q239 -54 212 -27Q184 0 139 0H138Q89 0 60 -27Q32 -54 32 -106V-247Q32 -353 64 -408Q96 -463 145 -487L140 -506H123Q77 -506 50 -536Q24 -565 23 -616Q22 -666 50 -697Q77 -728 123 -728H386Q487 -728 550 -668Q614 -607 614 -477Q614 -383 581 -329Q548 -275 494 -253Q440 -231 377 -231ZM226 -424Q226 -402 234 -395Q243 -388 265 -388H358Q400 -388 419 -408Q438 -427 438 -463Q438 -499 419 -518Q400 -537 358 -537H265Q243 -537 234 -531Q226 -525 226 -502Z"],
+  "R": [643,27,-728,629,0,"M519 0Q469 0 440 -30Q411 -61 409 -110Q405 -195 366 -230Q328 -266 264 -266H244V-106Q244 -54 216 -27Q188 0 142 0Q93 0 65 -27Q37 -54 37 -106V-247Q37 -353 68 -408Q100 -463 149 -487L144 -506H128Q82 -506 56 -536Q29 -565 27 -616Q26 -666 54 -697Q82 -728 128 -728H383Q490 -728 556 -676Q622 -624 622 -510Q622 -451 602 -412Q582 -372 551 -351Q520 -330 486 -326V-313Q548 -298 588 -247Q629 -196 629 -110Q629 -55 600 -28Q570 0 519 0ZM239 -419Q239 -397 247 -390Q255 -383 277 -383H371Q413 -383 432 -402Q451 -421 451 -455Q451 -490 432 -509Q413 -528 371 -528H277Q255 -528 247 -522Q239 -516 239 -493Z"],
+  "S": [644,18,-733,626,3,"M340 3Q284 3 228 -8Q171 -20 124 -42Q76 -65 47 -98Q18 -130 18 -173Q18 -228 53 -261Q88 -294 135 -292Q172 -291 209 -276Q246 -262 284 -248Q323 -234 362 -234Q401 -234 416 -244Q431 -254 431 -271Q431 -291 410 -304Q389 -317 357 -324L308 -336Q232 -354 172 -376Q112 -399 78 -436Q43 -474 43 -537Q43 -606 81 -650Q119 -693 184 -713Q249 -733 329 -733Q411 -733 473 -716Q535 -699 570 -667Q604 -635 604 -589Q604 -540 578 -512Q551 -485 507 -485Q478 -485 446 -495Q415 -505 380 -514Q346 -524 307 -524Q272 -524 254 -514Q236 -503 236 -486Q236 -465 260 -455Q284 -445 339 -431L395 -418Q464 -401 516 -377Q568 -353 597 -314Q626 -275 626 -212Q626 -136 590 -88Q554 -41 490 -19Q426 3 340 3Z"],
+  "T": [675,9,-726,666,0,"M122 -506Q72 -506 40 -535Q9 -564 9 -615Q9 -665 38 -696Q66 -726 122 -726H553Q609 -726 638 -696Q666 -665 666 -615Q666 -564 634 -535Q603 -506 553 -506Q519 -506 498 -514Q478 -521 465 -532Q452 -542 440 -550Q428 -557 410 -557L401 -539Q405 -530 415 -514Q425 -497 434 -466Q443 -436 443 -384V-95Q443 -54 412 -27Q382 0 338 0Q293 0 262 -27Q232 -54 232 -95V-384Q232 -436 241 -466Q250 -497 260 -514Q271 -530 275 -539L265 -557Q247 -557 235 -550Q223 -542 210 -532Q197 -521 177 -514Q157 -506 122 -506Z"],
+  "U": [664,32,-728,633,3,"M336 3Q276 2 222 -13Q167 -28 124 -62Q81 -96 56 -153Q32 -210 32 -294V-633Q32 -681 64 -704Q95 -728 137 -728Q178 -728 210 -704Q242 -681 242 -633V-341Q242 -270 276 -237Q309 -204 362 -207Q418 -211 442 -250Q467 -289 456 -354Q449 -398 440 -428Q432 -458 424 -482Q415 -505 409 -528Q403 -552 400 -584Q394 -651 428 -690Q461 -728 516 -728Q571 -728 602 -691Q633 -654 633 -579V-294Q633 -210 610 -152Q586 -95 544 -60Q503 -26 450 -12Q396 3 336 3Z"],
+  "Z": [617,18,-726,599,-2,"M141 -2Q81 -2 50 -36Q18 -69 18 -122Q18 -153 30 -176Q43 -199 61 -217Q79 -235 96 -251L337 -487L331 -506H131Q85 -506 56 -534Q26 -563 24 -614Q23 -664 54 -695Q85 -726 131 -726H464Q521 -726 549 -697Q577 -668 577 -615Q577 -577 556 -544Q535 -510 509 -485L253 -233Q241 -221 242 -208Q243 -194 254 -187Q266 -180 284 -187Q317 -201 346 -216Q375 -231 404 -242Q432 -252 463 -252Q531 -252 565 -216Q599 -179 599 -126Q599 -73 565 -38Q531 -2 463 -2Z"],
+  "a": [551,18,-526,526,0,"M175 0Q101 0 60 -40Q18 -80 18 -152Q18 -224 66 -256Q114 -289 189 -289Q233 -289 269 -283Q305 -277 334 -266H337V-281Q337 -304 320 -318Q303 -331 277 -330Q252 -330 234 -327Q217 -324 191 -317Q143 -305 108 -319Q73 -333 60 -374Q48 -417 66 -446Q83 -475 119 -491Q150 -506 188 -516Q227 -526 272 -526Q403 -526 464 -462Q526 -399 526 -250V-95Q526 -54 501 -27Q476 0 432 0Q384 0 360 -27Q337 -54 337 -93V-116H317Q317 -90 308 -63Q298 -36 268 -18Q239 0 175 0ZM185 -219Q185 -202 198 -195Q210 -188 252 -188Q290 -188 305 -195Q320 -202 320 -219Q320 -235 305 -242Q290 -248 252 -248Q210 -248 198 -242Q185 -235 185 -219Z"],
+  "c": [518,18,-530,505,3,"M284 3Q206 3 146 -30Q86 -62 52 -122Q18 -182 18 -263Q18 -344 52 -404Q86 -464 146 -497Q207 -530 286 -530Q348 -530 396 -517Q443 -504 470 -478Q498 -452 498 -413Q498 -366 474 -340Q450 -313 405 -313Q375 -313 346 -322Q316 -331 270 -331Q232 -331 206 -319Q180 -307 180 -275Q180 -242 206 -228Q232 -213 270 -213Q301 -213 322 -219Q343 -225 362 -231Q381 -237 405 -237Q456 -237 480 -208Q505 -178 505 -132Q505 -93 476 -62Q447 -32 397 -14Q347 3 284 3Z"],
+  "d": [581,23,-771,560,1,"M205 0Q23 0 23 -268Q23 -384 68 -454Q113 -523 203 -523Q252 -523 282 -503Q313 -483 330 -448Q348 -414 356 -369L359 -370V-673Q359 -714 384 -742Q408 -771 455 -771Q501 -771 524 -742Q546 -714 546 -671V-221Q546 -187 552 -158Q557 -130 560 -102Q563 -64 544 -36Q526 -9 479 -1Q418 9 388 -22Q359 -53 359 -114V-151H340Q340 -78 304 -39Q267 0 205 0ZM190 -277Q190 -246 209 -231Q228 -216 277 -216Q327 -216 346 -231Q365 -246 365 -277Q365 -309 346 -324Q328 -338 278 -338Q228 -338 209 -324Q190 -309 190 -277Z"],
+  "e": [526,23,-527,508,3,"M23 -260Q23 -339 54 -399Q86 -459 144 -493Q203 -527 284 -527Q347 -527 398 -504Q448 -481 477 -442Q506 -404 506 -358Q506 -310 478 -290Q450 -270 395 -270H185Q185 -244 206 -227Q226 -210 275 -210Q300 -210 322 -215Q343 -220 366 -224Q388 -229 416 -229Q456 -229 482 -200Q508 -172 508 -122Q508 -63 448 -30Q387 3 289 3Q220 3 160 -24Q99 -51 61 -110Q23 -168 23 -260ZM347 -303Q362 -303 357 -317Q353 -331 333 -346Q313 -361 275 -361Q231 -361 210 -342Q188 -323 188 -303Z"],
+  "f": [440,3,-778,431,0,"M191 0Q149 0 122 -26Q96 -53 96 -93V-316Q70 -310 49 -323Q28 -336 16 -362Q3 -388 3 -419Q3 -450 16 -476Q29 -503 50 -517Q72 -531 98 -523Q103 -597 122 -654Q141 -712 180 -745Q220 -778 284 -778Q339 -778 372 -756Q405 -733 418 -700Q432 -667 427 -633Q422 -600 400 -576Q378 -551 335 -551Q305 -551 285 -563Q265 -575 252 -592Q238 -610 228 -626Q203 -666 177 -653Q164 -646 163 -630Q162 -615 173 -595L195 -557Q212 -529 231 -520Q250 -512 279 -516L327 -523Q373 -530 402 -498Q431 -466 431 -419Q431 -370 402 -340Q372 -311 329 -316L287 -321V-93Q287 -53 261 -26Q235 0 191 0Z"],
+  "g": [554,18,-523,530,206,"M260 206Q199 206 156 193Q114 180 75 153Q41 129 27 86Q13 43 41 -1Q59 -28 82 -38Q104 -48 126 -46Q147 -45 163 -37Q198 -20 218 -12Q237 -5 262 -5Q299 -5 324 -31Q350 -57 350 -104V-185H332Q325 -132 292 -102Q258 -71 200 -71Q156 -71 114 -93Q72 -115 45 -163Q18 -211 18 -290Q18 -406 69 -463Q120 -520 201 -520Q257 -520 297 -482Q337 -445 337 -378L340 -379V-435Q340 -470 362 -496Q385 -523 433 -523Q484 -523 506 -496Q529 -470 529 -435L530 -120Q531 -16 504 57Q478 130 418 168Q359 206 260 206ZM186 -307Q186 -253 258 -253Q305 -253 324 -266Q343 -279 343 -307Q343 -336 324 -347Q304 -358 257 -358Q223 -358 204 -347Q186 -336 186 -307Z"],
+  "h": [547,27,-771,522,0,"M122 0Q78 0 52 -26Q27 -53 27 -92V-671Q27 -713 52 -742Q78 -771 125 -771Q171 -771 194 -742Q218 -713 218 -670V-371H236Q236 -428 256 -461Q277 -494 310 -508Q342 -523 376 -523Q436 -523 468 -494Q499 -464 510 -415Q522 -366 522 -308V-92Q522 -51 496 -26Q469 0 425 0Q380 0 354 -26Q328 -51 328 -92V-269Q328 -305 314 -325Q300 -345 273 -345Q246 -345 232 -323Q218 -301 218 -267V-92Q218 -53 192 -26Q167 0 122 0Z"],
+  "i": [245,23,-735,222,0,"M23 -639Q23 -682 50 -708Q76 -735 123 -735Q173 -735 198 -709Q222 -683 222 -640Q222 -598 198 -572Q173 -547 123 -547Q74 -547 48 -572Q23 -598 23 -639ZM123 0Q76 0 53 -26Q30 -52 30 -91V-433Q30 -476 53 -501Q76 -526 123 -526Q170 -526 194 -501Q217 -476 217 -435V-91Q217 -52 192 -26Q168 0 123 0Z"],
+  "k": [596,27,-771,582,2,"M123 0Q79 0 53 -26Q27 -53 27 -92V-671Q27 -713 52 -742Q78 -771 125 -771Q171 -771 194 -742Q218 -713 218 -670V-367L221 -366Q226 -408 247 -444Q268 -479 306 -501Q344 -523 399 -523Q473 -523 518 -482Q563 -441 563 -370Q563 -321 544 -292Q524 -264 491 -253Q458 -242 418 -243V-226Q507 -226 544 -190Q582 -155 582 -101Q582 -51 552 -24Q522 3 480 2Q434 1 404 -25Q374 -51 354 -95L311 -186Q298 -213 278 -225Q257 -237 218 -234V-92Q218 -53 192 -26Q167 0 123 0ZM239 -302Q239 -288 254 -282Q268 -275 314 -275Q359 -275 374 -281Q389 -287 389 -302Q389 -316 374 -323Q359 -330 315 -330Q268 -330 254 -323Q239 -316 239 -302Z"],
+  "l": [236,23,-771,213,0,"M121 0Q72 0 48 -26Q23 -52 23 -91V-671Q23 -714 48 -742Q72 -771 121 -771Q165 -771 189 -742Q213 -714 213 -673V-91Q213 -52 189 -26Q165 0 121 0Z"],
+  "m": [804,23,-523,779,0,"M121 0Q76 0 50 -26Q23 -53 23 -92V-423Q23 -465 48 -494Q74 -523 121 -523Q167 -523 190 -494Q213 -465 213 -421V-371H231Q231 -456 267 -490Q303 -523 356 -523Q424 -523 456 -481Q488 -439 488 -371H506Q506 -428 525 -461Q544 -494 574 -508Q603 -523 635 -523Q700 -523 730 -492Q761 -461 770 -409Q779 -357 779 -292V-92Q779 -53 752 -26Q726 0 682 0Q638 0 611 -26Q584 -53 584 -92V-269Q584 -305 575 -325Q566 -345 539 -345Q510 -345 502 -323Q493 -301 493 -267V-92Q493 -53 468 -26Q443 0 399 0Q354 0 328 -26Q301 -53 301 -92V-269Q301 -305 292 -325Q283 -345 257 -345Q228 -345 220 -323Q213 -301 213 -267V-92Q213 -53 189 -26Q165 0 121 0Z"],
+  "n": [547,27,-523,522,0,"M124 0Q80 0 54 -26Q27 -53 27 -92V-423Q27 -465 52 -494Q77 -523 124 -523Q170 -523 194 -494Q218 -465 218 -421V-371H236Q236 -428 256 -461Q277 -494 309 -508Q341 -523 373 -523Q450 -523 486 -468Q522 -412 522 -310V-92Q522 -53 496 -26Q470 0 426 0Q381 0 354 -26Q328 -53 328 -92V-269Q328 -305 314 -325Q301 -345 275 -345Q245 -345 232 -323Q218 -301 218 -267V-92Q218 -53 193 -26Q168 0 124 0Z"],
+  "o": [558,23,-527,536,2,"M279 2Q162 2 92 -68Q23 -137 23 -264Q23 -342 55 -401Q87 -460 144 -494Q202 -527 279 -527Q365 -527 422 -494Q479 -460 508 -401Q536 -342 536 -264Q536 -137 472 -68Q409 2 279 2ZM142 -281Q142 -250 173 -238Q204 -225 279 -225Q354 -225 385 -238Q416 -250 416 -281Q416 -311 385 -323Q354 -335 279 -335Q204 -335 173 -323Q142 -311 142 -281Z"],
+  "p": [586,27,-524,563,206,"M381 0Q326 0 290 -34Q253 -68 243 -122H225V108Q225 149 202 178Q179 206 132 206Q87 206 62 178Q38 149 38 106V-268Q38 -318 34 -352Q31 -387 28 -415Q24 -457 45 -486Q66 -516 113 -522Q174 -530 200 -500Q225 -471 225 -409V-361L229 -360Q234 -399 252 -436Q271 -474 305 -498Q339 -523 391 -523Q478 -523 520 -454Q563 -384 563 -268Q563 0 381 0ZM221 -270Q221 -254 225 -245Q231 -226 250 -218Q270 -209 309 -209Q359 -209 378 -224Q396 -239 396 -270Q396 -302 378 -316Q360 -331 310 -331Q270 -331 250 -322Q231 -314 225 -295Q221 -286 221 -270Z"],
+  "r": [482,27,-525,473,0,"M126 0Q79 0 53 -27Q27 -54 27 -95V-423Q27 -466 53 -494Q79 -523 126 -523Q173 -523 198 -494Q223 -466 223 -425V-404H242Q246 -457 282 -491Q318 -525 367 -525Q416 -525 444 -495Q473 -465 473 -415Q473 -368 446 -337Q419 -306 377 -306Q342 -306 318 -322Q295 -339 284 -361Q252 -365 238 -354Q223 -344 223 -313V-95Q223 -54 198 -27Q173 0 126 0Z"],
+  "s": [540,23,-535,518,13,"M279 13Q210 13 152 0Q93 -14 58 -44Q23 -73 23 -122Q23 -165 49 -193Q75 -221 118 -221Q145 -221 172 -212Q200 -204 231 -196Q262 -188 298 -188Q330 -188 341 -192Q352 -195 352 -205Q352 -217 338 -221Q325 -225 293 -231L221 -245Q176 -254 134 -268Q91 -283 64 -312Q36 -341 36 -391Q36 -459 96 -497Q157 -535 272 -535Q338 -535 390 -522Q443 -509 474 -484Q505 -458 505 -420Q506 -379 483 -354Q460 -329 425 -329Q400 -329 374 -336Q349 -342 320 -350Q290 -357 252 -358Q225 -360 208 -355Q191 -350 191 -339Q191 -327 211 -322Q231 -318 271 -311L342 -298Q407 -287 446 -270Q484 -254 501 -225Q518 -196 518 -145Q518 -92 488 -56Q457 -21 403 -4Q349 13 279 13Z"],
+  "t": [519,18,-682,501,3,"M317 3Q264 3 222 -21Q179 -45 155 -90Q131 -134 131 -194V-370L94 -365Q64 -361 41 -386Q18 -411 18 -449Q18 -487 41 -512Q64 -536 94 -532L131 -527L130 -595Q129 -635 153 -658Q177 -682 223 -682Q269 -682 294 -658Q319 -635 317 -595L315 -527L368 -534Q422 -542 450 -514Q478 -487 478 -449Q478 -411 450 -384Q423 -356 371 -363L315 -370V-221Q315 -208 324 -198Q333 -187 346 -191Q361 -195 378 -208Q394 -221 420 -221Q459 -221 480 -193Q501 -165 501 -124Q501 -92 478 -62Q456 -33 415 -15Q374 3 317 3Z"],
+  "u": [548,27,-525,523,0,"M187 0Q117 0 73 -53Q29 -106 28 -202L27 -433Q27 -476 54 -500Q80 -525 126 -525Q170 -525 197 -500Q224 -476 224 -433V-224Q224 -149 283 -149Q312 -149 322 -170Q332 -192 332 -226V-433Q332 -472 359 -498Q386 -525 429 -525Q474 -525 498 -498Q523 -472 523 -433V-105Q523 -57 502 -28Q480 0 432 0Q385 0 358 -28Q332 -57 332 -105V-122H314Q314 -64 280 -32Q245 0 187 0Z"],
+  "y": [554,14,-528,540,206,"M221 206Q154 206 112 184Q69 162 45 126Q25 95 22 61Q20 27 35 -2Q50 -32 80 -48Q111 -65 142 -62Q173 -58 199 -38Q225 -19 239 12Q254 45 270 60Q285 76 310 67Q334 59 328 23Q321 -13 301 -62H264Q221 -62 178 -93Q135 -124 106 -191L24 -381Q5 -426 20 -464Q36 -502 77 -519Q115 -536 152 -521Q189 -506 210 -457L286 -280Q305 -237 328 -218Q350 -199 375 -212Q397 -224 399 -246Q401 -267 378 -298Q368 -312 354 -329Q341 -346 330 -368Q320 -391 320 -419Q320 -466 352 -496Q384 -527 436 -527Q483 -527 512 -497Q540 -467 540 -419Q540 -385 532 -344Q524 -303 514 -268L442 -5Q426 54 400 102Q374 150 331 178Q288 206 221 206Z"],
+  "z": [526,14,-523,511,0,"M155 0Q92 0 53 -31Q14 -62 14 -116Q14 -171 42 -198Q70 -225 103 -237L334 -323V-327H131Q86 -327 56 -352Q27 -376 27 -425Q27 -475 56 -499Q86 -523 131 -523H376Q424 -523 458 -500Q491 -477 491 -418Q491 -373 464 -342Q436 -311 384 -291L194 -219V-215H398Q447 -215 479 -188Q511 -161 511 -107Q511 -52 479 -26Q447 0 398 0Z"]
+};
+const INKS = {                                             // light, base, edge: each voice keeps its colour
+  cat: ['#ffc37d', '#ff9440', '#b9512b'], clock: ['#ffe98f', '#ffcb3d', '#b8662a'], pop: ['#ff9fc0', '#ff6f9d', '#a8326c'],
+  mint: ['#a9f2e0', '#6fd9c6', '#227f7c'], sky: ['#bcdcff', '#83b6fb', '#3f63bd'], lilac: ['#dccbff', '#b497f7', '#6a46b8'], milk: ['#fff', '#fff1d6', '#6a46b8']
+};
+for (const k in INKS) {
+  const g = el(main.querySelector('defs'), 'linearGradient', { id: 'ink-' + k, x1: 0, y1: 0, x2: 0, y2: 1 });
+  el(g, 'stop', { offset: .1, 'stop-color': INKS[k][0] }); el(g, 'stop', { offset: .75, 'stop-color': INKS[k][1] });
+}
+class Word {
+  constructor(parent, text, size, ink, gap = 26) {
+    this.k = size / 1000; this.n = 0;
+    this.g = el(parent, 'g', { display: 'none' });
+    const layer = [0, 1, 2, 3].map(() => el(this.g, 'g')), edge = INKS[ink][2];
+    at(layer[0], 'opacity', .16);
+    let x = 0; this.c = [];
+    for (const ch of text) {
+      if (ch === ' ') { x += 270; continue; }
+      const [adv, x0, y0, x1, y1, d] = GLYPH[ch], mid = (x0 + x1) / 2, j = { 'stroke-linejoin': 'round', d };
+      this.c.push({
+        ch, x: x + mid, mid, w: x1 - x0, h: -y0, on: true, p: [
+          el(layer[0], 'path', { ...j, fill: '#3a1050', stroke: '#3a1050', 'stroke-width': 150 }),
+          el(layer[1], 'path', { ...j, fill: '#fff', stroke: '#fff', 'stroke-width': 150 }),
+          el(layer[2], 'path', { ...j, fill: edge, stroke: edge, 'stroke-width': 58 }),
+          el(layer[3], 'path', { ...j, fill: `url(#ink-${ink})`, stroke: edge, 'stroke-width': 58, 'paint-order': 'stroke' })]
+      });
+      x += adv + gap;
+    }
+    this.w = x - gap; this.c.forEach(c => { c.x = (c.x - this.w / 2) * this.k; });
+  }
+  /* place(i, letter) returns {x, y, r, sx, sy} on top of the resting layout, or null to hide */
+  draw(on, place) {
+    show(this.g, on); if (!on) return;
+    const k = this.k;
+    this.c.forEach((c, i) => {
+      const s = place(i, c), vis = !!s && (s.sx === undefined || abs(s.sx) > .01);
+      if (vis !== c.on) { c.on = vis; c.p.forEach(n => show(n, vis)); }
+      if (!vis) return;
+      const { x = 0, y = 0, r = 0, sx = 1, sy = sx, free } = s, X = (free ? 0 : c.x) + x;
+      const t = (dx, dy) => `translate(${f1(X + dx)} ${f1(y + dy)}) rotate(${f1(r)}) scale(${(k * sx).toFixed(4)} ${(k * sy).toFixed(4)}) translate(${-c.mid} 0)`;
+      const h = 34 * k;
+      at(c.p[0], 'transform', t(0, 60 * k)); at(c.p[1], 'transform', t(0, h * .5)); at(c.p[2], 'transform', t(0, h)); at(c.p[3], 'transform', t(0, 0));
+    });
+  }
+  reshape(i, d) { this.c[i].p.forEach(n => at(n, 'd', d)); }
+}
+/* pull the top of a glyph upward like taffy: points above y0 slide by dy */
+const taffy = (ch, y0, dy) => {
+  let out = '', last = '', n = 0;
+  for (const [tok] of GLYPH[ch][5].matchAll(/[A-Z]|-?\d+/g)) {
+    if (/[A-Z]/.test(tok)) { out += tok; last = tok; n = 0; continue; }
+    const isY = last === 'V' || (last !== 'H' && n % 2 === 1); n++;
+    const v = +tok; out += (isY && v < y0 ? round(v - dy) : v) + ' ';
+  }
+  return out;
+};
+/* stock entrances */
+const popIn = (t, t0, d = .26) => t < t0 ? 0 : E.back2(inv(t0, t0 + d, t));
+const squish = (t, t0, a = .3, hz = 4.5, damp = 7) => { const w = hit(t, t0, a, hz, damp) * (mod(t - t0) < 3 ? 1 : 0); return { sx: 1 + w, sy: 1 - w }; };
+
+/* ══════════════════════════════════════════════════════════════════
+   9. OTHER PLACES: hero backdrops, the way up to space, the lullaby,
+   and the cloud bank that carries us in and out of it
+   ══════════════════════════════════════════════════════════════════ */
+const CLOUD = 'M-150 40C-196 40-204-22-150-28C-146-78-82-92-54-58C-26-112 62-108 76-52C120-74 168-38 150 4C176 18 166 40 140 40Z';
+const SPARK = 'M0-30C4-8 8-4 30 0C8 4 4 8 0 30C-4 8-8 4-30 0C-8-4-4-8 0-30Z';
+
+/* a disc of sun rays that bursts open behind a character */
+const Burst = {
+  build(parent) {
+    this.b = [['#ff9dbd', '#ffb7cf'], ['#ffd873', '#ffe9a6']].map(([a, b]) => {
+      const g = el(parent, 'g', { display: 'none' });
+      el(g, 'circle', { r: 1700, fill: a });
+      const rays = el(g, 'g', { fill: b }); let d = '';
+      for (let i = 0; i < 16; i++) { const p = i * TAU / 16, q = p + TAU / 32; d += `M0 0L${P(cos(p) * 1700, sin(p) * 1700)}A1700 1700 0 0 1 ${P(cos(q) * 1700, sin(q) * 1700)}Z`; }
+      el(rays, 'path', { d });
+      el(g, 'circle', { r: 1700, fill: 'none', stroke: '#fff', 'stroke-width': 60 });
+      return { g, rays };
+    });
+  },
+  draw(p) {
+    [[p.bu1, p.bu1x, p.bu1y], [p.bu2, p.bu2x, p.bu2y]].forEach(([s, x, y], i) => {
+      const { g, rays } = this.b[i]; show(g, s > .002); if (s <= .002) return;
+      tf(g, x, y, 0, s); tf(rays, 0, 0, p.t * 14);
+    });
+  }
+};
+
+/* sky: what is above the wallpaper if you bounce high enough */
+const far = $('far');
+const Sky = {
+  build() {
+    this.stars = Array.from({ length: 54 }, (_, i) => ({ x: rnd(i, 1) * 1120 - 20, y: -4700 - rnd(i, 2) * 4900, d: .55 + rnd(i, 3) * .3, s: .34 + rnd(i, 5) ** 3 * 1.0, n: el(far, 'path', { d: SPARK, fill: i % 4 ? '#fff' : '#ffe9a0' }) }));
+    this.moon = el(far, 'g');
+    el(this.moon, 'circle', { r: 196, ...WHITE(44) });
+    el(this.moon, 'path', { d: 'M-120-150C-110-300 60-330 250-196C190-214 130-190 118-150Z', ...WHITE(44) });
+    el(this.moon, 'circle', { cx: 262, cy: -180, r: 34, ...WHITE(36) });
+    el(this.moon, 'circle', { r: 196, fill: '#ffe9a0', stroke: '#d99a3a', 'stroke-width': 12 });
+    el(this.moon, 'path', { d: 'M-20 190A196 196 0 0 0 150-122A230 230 0 0 1-20 190Z', fill: '#ffd268', opacity: .75 });
+    [[-120, 84, 26], [96, 118, 20], [-70, 142, 14], [138, 40, 13]].forEach(([cx, cy, r]) => el(this.moon, 'circle', { cx, cy, r, fill: '#ffd268' }));
+    [-1, 1].forEach(s => el(this.moon, 'ellipse', { cx: s * 108 - 10, cy: 40, rx: 30, ry: 18, fill: '#ff9f8f', opacity: .7 }));
+    this.eye = [-1, 1].map(s => new Eye(this.moon, s, 36, 38, { lid: '#ffd97a', lash: 10 }));
+    this.lip = el(this.moon, 'path', line(10, INK));
+    this.o = el(this.moon, 'ellipse', { cx: -10, cy: 70, fill: '#7a2347', stroke: INK, 'stroke-width': 8 });
+    el(this.moon, 'path', { d: 'M-124-150C-110-300 60-330 250-196C190-214 140-190 124-150Q0-196-124-150Z', fill: 'url(#capstripe)', stroke: '#7a5fc9', 'stroke-width': 11, 'stroke-linejoin': 'round' });
+    el(this.moon, 'path', { d: 'M-130-146Q0-196 130-146', ...line(46, '#7a5fc9') });
+    el(this.moon, 'path', { d: 'M-130-146Q0-196 130-146', ...line(28, CREAM) });
+    this.pom = el(this.moon, 'circle', { cx: 262, cy: -180, r: 34, fill: CREAM, stroke: '#7a5fc9', 'stroke-width': 10 });
+    const tone = ['#fff', '#ffe3ef', '#efe6ff', '#fff'];
+    this.clouds = [[180, -1000, .8, 1.5], [930, -1500, 1.05, 1.9], [420, -2050, .7, 1.1], [80, -2500, 1.1, 2.1], [820, -2950, .8, 1.4], [330, -3500, 1, 1.8], [980, -3900, .75, 1.2], [160, -4400, .9, 1.5], [720, -4900, .7, 1]]
+      .map(([x, y, d, s], i) => ({ x, y, d, s, n: el(far, 'path', { d: CLOUD, fill: tone[i % 4], stroke: '#fff', 'stroke-width': 18, 'stroke-linejoin': 'round' }) }));
+    this.at = c => (c.y - this.cy) * c.d + 960;
+  },
+  draw(p) {
+    const on = p.cy < 200, h = clamp((900 - p.cy) / 8200);
+    show(far, on); $('sky').style.visibility = on ? 'visible' : 'hidden';
+    if (!on) return;
+    this.cy = p.cy;
+    const three = (a, b, c) => h < .5 ? tint(a, b, h * 2) : tint(b, c, h * 2 - 1);
+    at($('sky0'), 'stop-color', three('#8fd0ff', '#8aa4f4', '#5a50b8')); at($('sky1'), 'stop-color', three('#e8f6ff', '#d3c4ff', '#b18be4'));
+    for (const c of this.clouds) { const y = this.at(c), v = y > -500 && y < 2500; show(c.n, v); if (v) tf(c.n, c.x + sin(p.t * .7 + c.y) * 14, y, 0, c.s); }
+    this.stars.forEach((c, i) => { const y = this.at(c), v = y > -400 && y < 2400; show(c.n, v); if (v) tf(c.n, c.x, y, 0, c.s * (.75 + .35 * sin(p.t * 3 + i * 2.4))); });
+    const m = { y: -7560, d: 1 }, y = this.at(m), v = y > -800 && y < 2700; show(this.moon, v);
+    if (v) {
+      tf(this.moon, 706, y + sin(p.t * 1.4) * 10, 7 + p.moonR, 1.34 * (1 + p.moonS), 1.34 * (1 - p.moonS));
+      this.eye[0].draw(-84, -34, { open: p.moonE, gx: -.5, gy: .7, tilt: .35, pupil: .8 });
+      this.eye[1].draw(64, -34, { open: p.moonE * .5, gx: -.5, gy: .7, tilt: .35, pupil: .8 });
+      const o = p.moonO; show(this.o, o > .05); show(this.lip, o <= .05);
+      at(this.o, 'rx', f1(12 + o * 8)); at(this.o, 'ry', f1(4 + o * 20)); at(this.lip, 'd', 'M-34 66Q-10 84 14 66');
+    }
+  }
+};
+
+/* the lullaby: a crescent moon makes an excellent cradle */
+const Dream = {
+  build(back, cradle, front) {
+    this.g = back;
+    el(back, 'rect', { x: -200, y: -500, width: 1480, height: 2920, fill: 'url(#nightfall)' });
+    this.st = Array.from({ length: 46 }, (_, i) => ({ x: rnd(i, 7) * 1080, y: -240 + rnd(i, 8) * 1500, s: .26 + rnd(i, 9) ** 3 * .75, n: el(back, 'path', { d: SPARK, fill: i % 3 ? '#fff' : '#ffeaa6' }) }));
+    this.hang = [[104, 590, 'star', '#ffe28a', '#d99a3a', 1.5], [300, 6, 'fish', '#a9d4ff', '#5a7fd0', 1.35], [800, 14, 'heart', '#ffb0c8', '#c2527a', 1.4], [974, 640, 'star', '#ffe28a', '#d99a3a', 1.7]].map(([x, y, k, f, s, z], i) => {
+      const g = el(back, 'g'); el(g, 'path', { d: `M0-1200V${y}`, ...line(5, '#fff'), opacity: .55 });
+      const m = el(g, 'g', { transform: `translate(0 ${y + 34}) scale(${z})` });
+      el(m, 'path', { d: MOTIF[k], ...WHITE(24) }); el(m, 'path', { d: MOTIF[k], fill: f, stroke: s, 'stroke-width': 6, 'stroke-linejoin': 'round' });
+      return { g, x, i };
+    });
+    const puff = (x, y, s, f) => ({ x, y, s, n: el(back, 'path', { d: CLOUD, fill: f }) });
+    this.cl = [puff(150, 1290, 1.9, '#cdb2f4'), puff(930, 1240, 2.1, '#cdb2f4'), puff(540, 1500, 3.4, '#dabdf5'), puff(60, 1640, 2.6, '#efcdf0'), puff(1010, 1620, 2.8, '#efcdf0'), puff(520, 1800, 4.6, '#f9dcec')];
+    this.floor = el(back, 'rect', { x: -200, y: 1880, width: 1480, height: 700, fill: '#f9dcec' });
+
+    this.moon = cradle;
+    const d = 'M-400-158A430 430 0 1 0 400-158A400 400 0 1 1-400-158Z';
+    const m = el(cradle, 'g', { transform: 'translate(540 1030)' });
+    el(m, 'path', { d, ...WHITE(52) });
+    el(m, 'path', { d, fill: 'url(#moonfill)', stroke: '#d99a3a', 'stroke-width': 13, 'stroke-linejoin': 'round' });
+    el(m, 'path', { d: 'M-396-96C-376 160-176 330 40 352', ...line(15, '#fffbe0') });
+    [[-236, 270, 26], [-150, 340, 15], [214, 318, 30], [300, 190, 17], [70, 384, 13]].forEach(([cx, cy, r]) => el(m, 'ellipse', { cx, cy, rx: r, ry: r * .8, fill: '#ffcf62' }));
+
+    this.fg = front;
+    this.fc = [[60, 1950, 2.7], [1000, 1990, 3], [520, 2060, 3.6]].map(([x, y, s]) => ({ x, y, s, n: el(front, 'path', { d: CLOUD, fill: '#fff' }) }));
+  },
+  draw(p) {
+    const on = p.dream > .5; show(this.g, on); show(this.moon, on); show(this.fg, on);
+    for (const k of ['lamp', 'bedW', 'bed', 'stand', 'burst', 'cheer']) show(L[k], !on);
+    if (!on) return;
+    const t = p.t - 40;
+    this.st.forEach((c, i) => tf(c.n, c.x, c.y, 0, c.s * (.7 + .4 * sin(t * 2.2 + i * 1.9))));
+    this.hang.forEach(c => at(c.g, 'transform', `translate(${c.x} 0) rotate(${f1(sin(t * TAU / 3.75 + c.i * 1.1) * 1.5)} 0 -900)`));
+    this.cl.forEach((c, i) => tf(c.n, c.x + sin(t * .5 + i) * 26, c.y + sin(t * .8 + i * 2) * 8, 0, c.s));
+    this.fc.forEach((c, i) => tf(c.n, c.x + sin(t * .6 + i * 2) * 34, c.y + view.over * .8, 0, c.s));
+  }
+};
+
+/* three banks of cloud sweep across; the scene changes while they cover us */
+const Wipe = {
+  build(parent) {
+    const edge = (dir, seed) => {                            // a row of puffs along one side
+      let d = '', x = dir > 0 ? -160 : 1240, i = 0;
+      while (dir > 0 ? x < 1240 : x > -160) { const r = 74 + rnd(i++, seed) * 62; d += `a${f1(r)} ${f1(r * .92)} 0 0 1 ${f1(dir * r * 1.7)} ${f1((rnd(i, seed + 3) - .5) * 24)}`; x += dir * r * 1.7; }
+      return d;
+    };
+    this.b = [['#c9b3f7', 1], ['#ffcfe2', 2], ['#fffaf3', 3]].map(([fill, s]) => {
+      const g = el(parent, 'g', { display: 'none' });
+      const p = el(g, 'path', { fill, stroke: '#fff', 'stroke-width': s === 3 ? 0 : 14 });
+      return { g, p, top: edge(1, s), foot: edge(-1, s + 9) };
+    });
+    /* the front bank is a cloud, and clouds are sleepy too */
+    const f = this.face = el(this.b[2].g, 'g');
+    el(f, 'path', { d: 'M-470-420a92 92 0 0 1 168-26M250-520a104 104 0 0 1 190 20M-430 520a96 96 0 0 0 176 22M196 470a110 110 0 0 0 200 8M-90-700a90 90 0 0 1 160-10M-120 760a88 88 0 0 0 160 4', ...line(18, '#efe2f8'), transform: 'scale(.62)' });
+    [-1, 1].forEach(s => { el(f, 'path', { d: `M${s * 150 - 74} 0Q${s * 150} 62 ${s * 150 + 74} 0`, ...line(24, '#8f74cf') }); el(f, 'ellipse', { cx: s * 262, cy: 86, rx: 66, ry: 38, fill: '#ffb9cd' }); });
+    el(f, 'path', { d: 'M-46 84Q0 132 46 84', ...line(22, '#8f74cf') });
+  },
+  /* k: 0 below the frame, .5 covering, 1 gone past */
+  draw(k, down) {
+    const on = k > .001 && k < .999, H = 2340 + view.over * 2;
+    this.b.forEach(({ g, p, top, foot }, i) => {
+      show(g, on); if (!on) return;
+      at(p, 'd', `M-160 0${top}L1240 ${f1(H)}${foot}Z`);
+      const q = clamp(k * 1.2 - i * .1), y = mix(2100 + view.over, -H - 180 - view.over, q);
+      at(g, 'transform', down ? `translate(0 ${f1(1920 - y)}) scale(1 -1)` : `translate(0 ${f1(y)})`);
+      if (i === 2) tf(this.face, 540, H / 2, sin(k * 9) * 5, 1.6, down ? -1.6 : 1.6);
+    });
+  }
+};
+
+/* ══════════════════════════════════════════════════════════════════
+   10. EFFECTS     each one is a little cast of nodes with a start time,
+   a length, and a rule for where piece i is, s seconds in
+   ══════════════════════════════════════════════════════════════════ */
+const fx = [];
+const effect = (parent, t0, dur, n, make, move) => {
+  const g = el(parent, 'g', { display: 'none' });
+  fx.push({ g, t0, dur, move, k: Array.from({ length: n }, (_, i) => make(g, i)) });
+};
+const drawFx = p => {
+  for (const f of fx) {
+    const s = mod(p.t - f.t0), on = s < f.dur; show(f.g, on);
+    if (on) f.k.forEach((n, i) => f.move(n, i, s, p, s / f.dur));
+  }
+};
+
+const ring = (t, x, y, r, c = '#fff', d = .5, w = 26, layer = L.cheer) => effect(layer, t, d, 1, g => el(g, 'circle', { cx: x, cy: y, fill: 'none', stroke: c }), (n, i, s, p, k) => { at(n, 'r', f1(E.out3(k) * r + 10)); at(n, 'stroke-width', f1(w * (1 - k) + .5)); at(n, 'opacity', f3(1 - k * k)); });
+const stars = (t, x, y, n, r, d = .7, size = 1) => effect(L.fx, t, d, n, (g, i) => el(g, 'path', { d: MOTIF.star, fill: ['#ffe06a', '#fff', '#ff9dbb'][i % 3], stroke: ['#d99a3a', '#a996e0', '#c2527a'][i % 3], 'stroke-width': 6, 'stroke-linejoin': 'round' }), (m, i, s, p, k) => {
+  const a = -PI / 2 + (i - (n - 1) / 2) / n * TAU * .92 + (rnd(i, t) - .5) * .5, q = E.out3(k) * r * (.7 + rnd(i, t + 1) * .5);
+  tf(m, x + cos(a) * q, y + sin(a) * q * .85 + k * k * 160, i * 40 + s * 420 * (i % 2 ? 1 : -1), size * (.6 + rnd(i, 3) * .7) * E.back(min(1, k * 5)) * (1 - inv(.6, 1, k)));
+});
+/* dust kicks out from both sides of whatever just landed; gap is half its width */
+const dust = (t, x, y, n, r, d = .8, size = 1, gap = 60) => effect(L.fx, t, d, n, g => el(g, 'circle', { r: 40, fill: '#fff', stroke: '#d8c9fa', 'stroke-width': 5 }), (m, i, s, p, k) => {
+  const side = i % 2 ? 1 : -1, far = (floor(i / 2) + .6) / (n / 2), q = E.out3(k);
+  tf(m, x + side * (gap + r * far * q), y - (12 + rnd(i, t) * r * .2 * (1.2 - far)) * q - k * 26, 0, size * (1.15 - far * .5 + rnd(i, t + 2) * .25) * E.out(min(1, k * 7)) * (1 - inv(.3, 1, k)));
+});
+/* a small cloud of drowsiness: it leaves one yawner and enters the next */
+const YAWN = 'M-62 30C-94 30-98-10-64-14C-62-48-22-56-10-30C6-60 46-54 50-20C82-26 96 26 60 30Z';
+const yawnPuff = (t, d, path) => effect(L.fx, t, d, 1, g => {
+  const m = el(g, 'g'); el(m, 'path', { d: YAWN, ...WHITE(38) }); el(m, 'path', { d: YAWN, fill: '#d9c9ff', stroke: '#8b6fd6', 'stroke-width': 9, 'stroke-linejoin': 'round' });
+  el(m, 'path', { d: GLYPH.z[5], transform: 'translate(-34 20) scale(.062)', fill: '#fff', stroke: '#8b6fd6', 'stroke-width': 60, 'paint-order': 'stroke', 'stroke-linejoin': 'round' });
+  el(m, 'path', { d: GLYPH.z[5], transform: 'translate(6 8) scale(.05)', fill: '#fff', stroke: '#8b6fd6', 'stroke-width': 60, 'paint-order': 'stroke', 'stroke-linejoin': 'round' });
+  return m;
+}, (m, i, s, p, k) => { const [x, y] = path(E.io(k), s), z = 1.2 * min(E.back2(min(1, s / .3)), k > .84 ? 1 - E.in(inv(.84, 1, k)) : 1); tf(m, x, y, sin(s * 6) * 5, z * (1 + sin(s * 9) * .04), z * (1 - sin(s * 9) * .04)); });
+
+/* z z z */
+const zees = (t, dur, from, dir, size, ink) => {
+  const w = new Word(L.fx, 'z', size, ink);
+  fx.push({ g: w.g, t0: t, dur, k: [w], move: (n, i, s, p, k) => { const [x, y] = from(p); n.draw(true, () => ({ x: x + dir * (k * 170 + sin(s * 3.2) * 22), y: y - k * 430, r: dir * 14 + sin(s * 3.2) * 16, sx: E.back2(min(1, s / .35)) * (k > .8 ? 1 - E.in(inv(.8, 1, k)) : 1) * (.7 + k * .5) })); } });
+};
+
+const buildFx = () => {
+  const cat = p => [p.hx + 120, p.hy - 170], clock = p => [p.kx + 40, p.ky - 300 * p.kS];
+  for (let i = 0; i < 6; i++) zees(mod(58.96 + i * 2.5 / 3), 2.3, cat, 1, [104, 132, 160][i % 3], 'cat');
+  for (const t of [.45, 1.7, 54.9, 56.7, 58.2, 59.2]) zees(t, 1.9, clock, 1, 84, 'clock');
+
+  /* the ring: circles pulse off the bells, twice a beat */
+  for (let i = 0; i < 8; i++) ring(5 + i * BEAT / 2, 945, 1010, 520, i % 2 ? '#fff' : '#ffe06a', .55, 60);
+  stars(5, 945, 940, 10, 460, .9, 1.5);
+  ring(5, 470, 1010, 120, '#8bb9ee', .28, 14, L.fx);                       // the snore bubble bursts
+
+  /* swats: a swoosh hangs in the air where the paw came down */
+  for (const [t, x, h] of [[10.625, 850, 290], [11.25, 1010, 280], [11.875, 930, 280], [15, 930, 440]]) effect(L.back, t - .05, .3, 1, g => el(g, 'path', { fill: '#fff' }), (m, i, s, p, k) => { const w = 62 * (1 - k), top = 1120 - h * (1 - E.in(k)); at(m, 'd', `M${f1(x - w)} 1130C${P(x - w, 1130 - h * .4)} ${P(x - 60, top + 40)} ${P(x - 90, top)}C${P(x + w * .4, top + 60)} ${P(x + w, 1130 - h * .4)} ${f1(x + w)} 1130Z`); at(m, 'opacity', f3(.75 * (1 - k))); });
+  for (const [t, x] of [[10.625, 850], [11.25, 1010], [11.875, 930]]) { stars(t, x, 1170, 6, 230, .55, .8); dust(t, x, 1178, 6, 150, .55, .7, 70); }
+  stars(15, 945, 1130, 13, 520, 1, 1.5); ring(15, 945, 1140, 620, '#fff', .5, 60); dust(15, 945, 1176, 10, 300, .8, 1.15, 130);
+  ring(16.25, 945, 1080, 260, '#7fdccd', .4, 20);
+  /* a kettle, basically */
+  for (let j = 0; j < 4; j++) for (const s of [-1, 1]) effect(L.fx, 16.9 + j * .15, .62, 3, g => el(g, 'circle', { r: 38, fill: '#fff', stroke: '#ffb3c2', 'stroke-width': 6 }), (m, i, q, p, k) => tf(m, p.kx + s * (96 + E.out3(k) * (80 + i * 42)), p.ky - 262 - E.out(k) * (60 + i * 34) - i * 8, 0, (.55 + i * .34) * E.out(min(1, k * 4)) * (1 - inv(.5, 1, k))));
+  dust(18.75, 975, 1180, 8, 190, .8, 1.15, 40);
+
+  /* boing, boing, BOING */
+  for (const [t, n, r] of [[20, 7, 330], [21.25, 9, 420], [22.8125, 12, 620]]) { stars(t, 400, 1330, n, r, .7, 1.1); ring(t, 400, 1350, r * 1.1, '#fff', .45, 34); }
+  dust(28.125, 400, 1420, 12, 360, 1.1, 1.6, 150); ring(28.125, 400, 1360, 900, '#fff', .6, 70); stars(28.125, 400, 1300, 12, 620, 1, 1.3);
+  effect(L.fx, 28.14, 2.7, 10, (g, i) => { const m = el(g, 'g'); el(m, 'path', { d: 'M-66 20L-44 8M-46 10C-44-26 6-46 58-26C66-22 64-12 56-8C40 0 48 4 36 12C12 30-26 30-46 10Z', fill: '#fff', stroke: '#cbbdf0', 'stroke-width': 7, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }); el(m, 'path', { d: 'M-40 8Q0-6 34-14', ...line(5, '#dcd2f8') }); return m; }, (m, i, s) => {
+    const side = i % 2 ? 1 : -1, v = side * (1100 + rnd(i, 21) * 1300), up = 1900 + rnd(i, 22) * 1500, q = (1 - exp(-3.4 * s)) / 3.4, x = 400 + v * q + sin(s * 2.8 + i) * 50 * min(1, s), y = 1320 - up * q + 210 * s + 40 * s * s;
+    tf(m, x, y, side * 20 + sin(s * 2.8 + i + 1) * 38, min(1, s * 8) * (.95 + rnd(i, 24) * .5) * (1 - inv(2.2, 2.7, s)));
+  });
+
+  /* purring is contagious, and so is this */
+  for (let i = 0; i < 5; i++) effect(L.fx, 31.9 + i * .72, 1.5, 1, g => { const m = el(g, 'g'); el(m, 'path', { d: MOTIF.heart, ...WHITE(26) }); el(m, 'path', { d: MOTIF.heart, fill: '#ff8fb0', stroke: '#c2527a', 'stroke-width': 7, 'stroke-linejoin': 'round' }); return m; }, (m, _, s, p, k) => { const d = i % 2 ? 1 : -1; tf(m, 400 + d * (214 + k * 60), 1330 - k * 330, d * 12 + sin(s * 6) * 10, (.9 + i % 3 * .25) * E.back2(min(1, s / .25)) * (1 - inv(.75, 1, k))); });
+  yawnPuff(36.45, 1.0, k => [400 + sin(k * PI) * 170, mix(985, 1402, k)]);
+
+  /* kiss goodnight */
+  effect(L.fx, 51.9, 1.1, 3, g => { const m = el(g, 'g'); el(m, 'path', { d: MOTIF.heart, ...WHITE(26) }); el(m, 'path', { d: MOTIF.heart, fill: '#ff8fb0', stroke: '#c2527a', 'stroke-width': 7, 'stroke-linejoin': 'round' }); return m; }, (m, i, s, p, k) => { const q = clamp(k * 1.25 - i * .12); tf(m, 915 + (i - 1) * 84 + sin(s * 5 + i) * 14, 880 - q * 250 - (i === 1 ? 30 : 0), (i - 1) * 16, [1.4, 2.1, 1.2][i] * E.back2(min(1, q * 5)) * (1 - inv(.7, 1, q))); });
+
+  /* hooray */
+  const paper = ['#ff8fb0', '#ffd34f', '#7fdccd', '#8fb8f7', '#b99cf6', '#fff'];
+  for (const [layer, from] of [[L.cheer, 0], [L.fx, 60]]) effect(layer, 52.5, 3.4, from ? 8 : 46, (g, i) => el(g, 'path', { d: i % 5 ? (i % 2 ? 'M-18-11H18V11H-18Z' : 'M-14 0A14 14 0 1 0 14 0 14 14 0 1 0-14 0Z') : MOTIF.fish, fill: paper[i % 6], stroke: '#fff', 'stroke-width': 4 }), (m, i, s) => {
+    const j = i + from, side = i % 2 ? 1 : -1, x0 = side > 0 ? -60 : 1160, v = 2500 + rnd(j, 32) * 2300, a = -PI / 2 + side * (.1 + rnd(j, 31) * .5), q = (1 - exp(-2.3 * s)) / 2.3, z = 1.6 + rnd(j, 33) * .9;
+    tf(m, x0 + cos(a) * v * q * (from ? .2 : 1) + sin(s * 3 + i) * 30, 1900 + sin(a) * v * q * 1.15 + 260 * s + 80 * s * s, i * 50 + s * 240 * side, z, z * cos(s * (5 + i % 5) + i));
+  });
+  stars(52.5, 400, 900, 12, 760, .9, 1.7);
+  yawnPuff(55.25, 1.06, k => [mix(900, 452, k), mix(1040, 884, k) - sin(k * PI) * 130]);
+  dust(58.125, 400, 1610, 12, 330, .95, 1.6, 330); ring(58.125, 400, 1420, 800, '#fff', .5, 50); stars(58.125, 400, 1300, 9, 520, .8, 1.1);
+  dust(58.94, 400, 1640, 8, 210, .7, .95, 350);
+
+  /* streaks for the ride up and the long way down */
+  effect(L.words, 22.84, 1.35, 16, g => el(g, 'path', line(12, '#fff')), (m, i, s, p, k) => streak(m, i, p.t * 1.0, 1, bump(0, 1, k)));
+  effect(L.words, 26.3, 1.25, 18, g => el(g, 'path', line(12, '#fff')), (m, i, s, p, k) => streak(m, i, p.t * 1.0, -1, bump(0, 1, k)));
+
+  /* dust in the light, drifting in whole cycles so the loop never shows */
+  Fx.mote = Array.from({ length: 14 }, () => el(L.lamp, 'circle', { fill: '#fff' }));
+  /* the yarn ball that keeps time in the lullaby */
+  const top = el(main, 'g'); main.insertBefore(top, L.wipe);
+  Fx.thread = [el(top, 'path', line(15, '#fff')), el(top, 'path', line(7, '#ff7f9f'))];
+  Fx.yarn = el(top, 'g');
+  el(Fx.yarn, 'circle', { r: 36, ...WHITE(26) }); el(Fx.yarn, 'circle', { r: 36, fill: '#ff8fae', stroke: '#b8396e', 'stroke-width': 8 });
+  el(Fx.yarn, 'path', { d: 'M-38-20Q0-46 36-22M-44 2Q0-24 44-2M-38 24Q0 0 40 20M-20-40Q-34 0-14 42M6-44Q-8 0 10 44', transform: 'scale(.78)', ...line(6, '#ffc4d4') });
+};
+const Fx = {
+  draw(p) {
+    drawFx(p);
+    const lit = p.day * (p.dream > .5 ? 0 : 1) * (1 - clamp(p.bu1 + p.bu2));
+    Fx.mote.forEach((m, i) => { const w = 1 + i % 3, a = TAU * (p.t * w / LOOP + rnd(i, 41)); show(m, lit > .02); if (lit > .02) { at(m, 'cx', f1(330 + rnd(i, 42) * 420 + sin(a * 2) * 60)); at(m, 'cy', f1(300 + rnd(i, 43) * 900 + cos(a * 3) * 70)); at(m, 'r', f1(4 + rnd(i, 44) * 5)); at(m, 'opacity', f3(lit * (.45 + .35 * sin(a * 5)))); } });
+  }
+};
+const streak = (m, i, t, dir, a) => {
+  const x = 30 + rnd(i, 51) * 1020, v = 3600 + rnd(i, 52) * 2600, H = 2700, y = mod(rnd(i, 53) * H + dir * v * t, H) - 400, len = 200 + rnd(i, 54) * 340;
+  at(m, 'd', `M${f1(x)} ${f1(y)}V${f1(y + len)}`); at(m, 'opacity', f3(a * (.35 + rnd(i, 55) * .5)));
+};
+
+/* put everyone on stage */
+Lamp.build(L.lamp);
+Bed.build(L.bedW, L.bed, L.stand);
+Cat.build(L.catW, L.cat, { back: L.back, front: L.front, rest: L.rest });
+Clock.build({ night: L.night, belly: L.belly });
+Quilt.build(L.bedW, L.quilt, L.flap);
+Burst.build(L.burst); Sky.build(); Dream.build(L.dream, L.cradle, L.dreamFront);
+L.wipe = el(main, 'g'); Wipe.build(L.wipe);
+
+
+/* ══════════════════════════════════════════════════════════════════
+   11. THE OPENING POSE (which is also the closing pose)
+   ══════════════════════════════════════════════════════════════════ */
+start({
+  /* camera and light */
+  cx: 553, cy: 968, cz: .945, cr: 0, shake: 0, follow: 0, fOff: 0, day: 0, lampOn: 0, bed: 0, pilS: 0, pilY: 0, drawer: 0, blind: 1, pic: 0,
+  bu1: 0, bu1x: 945, bu1y: 1010, bu2: 0, bu2x: 400, bu2y: 1000, dream: 0, wipe1: 0, wipe2: 0,
+  moonE: 0, moonO: 0, moonS: 0, moonR: 0, purr: 0, catJit: 0, jmp: 0,
+  /* cat: head */
+  hx: 400, hy: 930, hr: 0, hsx: 1, hsy: 1, puff: 0, jaw: 0, spike: 0, earL: 0, earR: 0, earS: 1,
+  eL: 0, eR: 0, happy: 0, lookX: 0, lookY: 0, pupil: 1, star: 0, squeeze: 0, eTilt: 0, lidUp: 0, tear: 0,
+  brO: 0, brY: 0, brA: 0, mo: 0, mw: 34, ms: 1, mz: 0, blush: .5, whisk: 0, snore: 1, breath: 1,
+  /* cat: body, feet, tail */
+  bodyOn: 0, bx: 400, by: 1260, br: 0, bw: 270, bu: 260, bd: 250, bn: 150,
+  sole: 1, stand: 0, fx: 400, fy: 1688, fgap: 122, fr: 13, fsx: 1, fsy: 1, fkL: 0, fkR: 0, fwL: 0, fwR: 0,
+  tailOn: 0, t0x: 60, t0y: 1200, t1x: 0, t1y: 1000, t2x: 20, t2y: 900, t3x: 90, t3y: 860,
+  /* cat: arms (0 hidden, .5 paw only, 1 whole arm; slot 0 behind quilt, 1 in front, 2 over the hem) */
+  aLon: .5, aLslot: 2, aLx0: 180, aLy0: 1190, aLx: 236, aLy: 1106, aLb: 0, aLr: 6, aLs: 1, aLq: 1, aLpalm: 0,
+  aRon: .5, aRslot: 2, aRx0: 620, aRy0: 1190, aRx: 564, aRy: 1106, aRb: 0, aRr: -6, aRs: 1, aRq: 1, aRpalm: 0,
+  capOn: 0, armEdge: 1, flap: 0,
+  /* quilt */
+  qOn: 1, qx: 400, qTop: 1092, qBot: 1650, qwT: 318, qwM: 384, qwB: 352, qArcT: 64, qArcB: 46, qInf: .17, qSway: 0,
+  qFly: 0, qFx: 400, qFy: 400, qFw: 380, qFh: 560, qFr: 0, qFb: 60,
+  dX: 400, dY: 1360, dR: 170, dD: 0, dSh: 0, dSy: 1400, dSr: 150, rip: 0, ripT: 0,
+  /* clock */
+  kOn: 1, kSlot: 0, kx: 945, ky: 1190, kr: 0, ksx: 1, ksy: 1, kS: .92, kJit: 0, kRun: 0, kFootL: 0, kFootR: 0,
+  kEL: 0, kER: 0, kHap: 0, kGx: 0, kGy: 0, kPup: 1, kTilt: 0, kSq: 0, kBrO: 0, kBrY: 0, kBrA: 0,
+  kMo: 0, kMw: 22, kMs: .8, kTeeth: 0, kZig: 0, kLick: 0, kSweat: 0, kBlush: .8, kRage: 0, kBell: 0, kHam: 0,
+  kHour: 186, kMin: 172, kCap: 1, kCapX: 0, kCapY: 0, kCapR: 0, kBlan: 1,
+  kProp: 0, sinkOn: 0, kArms: 0, hLx: -128, hLy: -86, hLb: 10, hRx: 128, hRy: -86, hRb: 10
+});
+
+/* ══════════════════════════════════════════════════════════════════
+   12. THE STORY       six acts of ten seconds, everything on the beat
+   ══════════════════════════════════════════════════════════════════ */
+const cam = (t, d, cx, cy, cz, e = E.io) => to(t, d, { cx, cy, cz }, e);
+const HOME = [553, 968, .945];
+const landY = 1330;                                        // where feet meet belly
+
+/* ── ACT 1: snooze ────────────────────────────────  0 to 10 s ── */
+cam(3.25, .8, 918, 1030, 1.8);
+to(3.75, .07, { kEL: .95, kMs: .2 }, E.out);                // one eye. music stops.
+to(4.0625, .07, { kER: .95 }, E.out);
+to(4.14, .08, { kGx: -1, kGy: -.1 }, E.out);
+to(4.375, .13, { kMin: 360, kHour: 210 }, E.back2);         // 7:00. click.
+to(4.4, .08, { kGx: 0, kGy: .15 }, E.out);
+to(4.42, .1, { kMs: 1.5, kMw: 30, kBrO: 1, kBrA: -15, kBrY: -8, kTilt: .3 }, E.back);
+set(4.7, { kMin: 0 });
+to(4.6, .3, { ksx: 1.14, ksy: 1.2, kMo: .3, kMw: 15, kMs: 0, kEL: 1.1, kER: 1.1, kTilt: 0, kBrY: 8 }, E.out);
+to(4.9, .1, { ksx: 1.3, ksy: .7, kBlan: 0 }, E.in);
+set(5, { kSq: 1, kArms: 1, kMo: 1.3, kMw: 45, kMs: 1, kBrA: 14, kBrY: 4, kJit: 1, hLx: -150, hLy: -235, hRx: 150, hRy: -235 });
+to(5, .07, { ksx: .84, ksy: 1.36 }, E.out); to(5.07, .8, { ksx: 1, ksy: 1 }, E.jelly);
+to(5, .75, { kCapY: -1300, kCapX: 420, kCapR: 620 }, E.out); set(5.75, { kCap: 0, kCapX: 0, kCapY: 0, kCapR: 0 });
+cam(4.96, .17, 540, 950, .87, E.out3); cam(5.13, .7, ...HOME, E.spring);
+to(5, .02, { shake: 1.25 }); to(5.1, .7, { shake: .38 }, E.out); to(7.3, .2, { shake: 0 });
+to(5, .32, { bu1: 1 }, E.out3); to(7.28, .26, { bu1: 0 }, E.inBack);
+to(5, .5, { pic: 8 }, E.spring); to(5.03, .3, { blind: .04 }, E.back2); to(5.03, .25, { day: 1 }, E.out);
+/* the cat, briefly a lightning rod */
+to(5, .05, { eL: 1.18, eR: 1.18, pupil: .26, mo: .5, mw: 30, snore: 0, breath: 0, blush: 0, catJit: 1 }, E.out);
+to(5, .12, { spike: 1, earL: -6, earR: 6, earS: 1.16 }, E.back2);
+to(5, .17, { bed: -165 }, E.out3); to(5.78, .16, { bed: 0 }, E.in); set(5.94, { catJit: 0 });
+to(5.95, .1, { spike: 0, earS: 1, earL: 0, earR: 0 }, E.out);
+to(6.05, .18, { mo: 0, mw: 34, pupil: 1 }, E.out);
+to(6.15, .4, { eL: .55, eR: .5 }, E.io); to(6.75, .5, { eL: 0, eR: 0, blush: .5 }, E.io);   // …and back to sleep, mid-alarm
+to(6.5, .1, { kSq: 0, kEL: 1.1, kER: 1.1, kGx: -1, kBrA: 16, kBrY: 12 }, E.out);
+to(7.5, .15, { kJit: .5, kMo: .5, kMw: 34 }); to(7.5, .2, { hLx: -138, hLy: -100, hRx: 138, hRy: -100 }, E.back);
+
+/* prying one eye open by hand */
+cam(7.5, .55, 400, 925, 1.62);
+to(7.68, .1, { aLs: .1 }, E.in); set(7.8, { aLs: 1, aLslot: 0, aLon: 1, aLx0: 186, aLy0: 1260, aLx: 230, aLy: 1200, aLb: -30, aLr: 0 });
+to(7.8, .22, { aLx: 282, aLy: 912, aLb: -70, aLr: 14 }, E.back);
+to(8.12, .2, { aLy: 806, aLx: 274, eL: 1, lidUp: 50 }, E.back); set(8.1, { pupil: .5, lookY: .2 });
+to(8.2, .15, { ms: -.35, mw: 26, brO: 0 }, E.out);
+to(8.62, .09, { lookX: -.8 }, E.out); to(8.86, .09, { lookX: .8 }, E.out); to(9.08, .09, { lookX: 0, lookY: 0 }, E.out);
+to(9.375, .045, { eL: 0, lidUp: 0 }, E.in); to(9.375, .16, { aLx: 214, aLy: 1230, aLb: 0 }, E.in);
+to(9.4, .2, { ms: 1, mw: 34 }, E.out); set(9.45, { pupil: 1 });
+set(9.58, { aLslot: 2, aLon: 0, aLx: 236, aLy: 1106, aLr: 6, aLs: .1 }); set(9.7, { aLon: .5 }); to(9.7, .24, { aLs: 1 }, E.back2);
+to(9.5, .3, { snore: 1, breath: 1 }); to(9.4, .06, { pilS: 26 }, E.out); to(9.46, .6, { pilS: 0 }, E.jelly);
+
+/* ── ACT 2: swat ──────────────────────────────────  10 to 20 s ── */
+cam(9.86, .5, 812, 1050, 1.36);
+to(9.92, .1, { aRs: .1 }, E.in); set(10.04, { aRslot: 0, aRon: 1, aRx0: 610, aRy0: 1270, aRx: 700, aRy: 1230, aRb: -40, aRs: 1.28, aRr: 0 });
+to(10.06, .34, { aRx: 850, aRy: 838, aRb: -150, aRr: -14 }, E.back);
+to(10.2, .1, { kGx: -.7, kGy: -.9, kEL: 1.12, kER: 1.12, kBrA: 14, kMo: .7, kMw: 36 }, E.out);
+for (const [t, x, next] of [[10.625, 850, 1010], [11.25, 1010, 930], [11.875, 930, 0]]) {
+  to(t - .065, .065, { aRy: 1136, aRx: x, aRr: 0, aRb: -120 }, E.in3);
+  to(t, .03, { aRq: .66 }, E.out); to(t + .03, .3, { aRq: 1 }, E.jelly);
+  to(t, .02, { shake: .5 }); to(t + .02, .2, { shake: 0 }, E.out);
+  if (next) to(t + .2, .22, { aRx: next, aRy: 850, aRb: -160, aRr: -14 }, E.back);
+}
+hop(10.5, .3, 'ky', 1190, 130); to(10.5, .3, { kx: 1022 }, E.lin); to(10.5, .3, { kr: 14 }, E.out); to(10.8, .3, { kr: 0 }, E.spring);
+to(10.8, .04, { ksx: 1.2, ksy: .8 }, E.out); to(10.84, .3, { ksx: 1, ksy: 1 }, E.jelly);
+hop(11.1, .34, 'ky', 1190, 300); to(11.1, .34, { kx: 858 }, E.lin); to(11.1, .34, { kr: -360 }, E.lin); set(11.45, { kr: 0 });
+to(11.44, .04, { ksx: 1.2, ksy: .8 }, E.out); to(11.48, .2, { ksx: 1, ksy: 1 }, E.jelly);
+to(11.62, .1, { ksx: 1.16, ksy: .76 }, E.out); to(11.72, .08, { ksx: .88, ksy: 1.2 }, E.out);
+to(11.72, .5, { kx: 930 }, E.lin); hop(11.72, .6, 'ky', 1096, 330); to(11.74, .56, { kr: 720 }, E.io); set(12.32, { kr: 0 });
+to(12.32, .04, { ksx: 1.26, ksy: .72 }, E.out); to(12.36, .4, { ksx: 1, ksy: 1 }, E.jelly); to(12.32, .05, { aRq: .8 }, E.out); to(12.37, .3, { aRq: 1 }, E.jelly);
+to(11.25, .01, { lampOn: 1 }); to(11.875, .01, { lampOn: 0 });
+/* king of the paw */
+to(12.45, .1, { kHap: 1, kEL: 0, kER: 0, kLick: 1, kBrO: 0, kMs: 1.6, kMo: 0, kMw: 28, hLx: -122, hLy: -205, hRx: 122, hRy: -205, kJit: .28 }, E.back);
+to(13.4375, .62, { aRy: 858, aRb: -170 }, E.io); to(13.4375, .62, { ky: 818 }, E.io);   // the lift goes up
+to(13.72, .1, { kLick: 0, kHap: 0, kEL: 1.05, kER: 1.05, kMs: .1, kMw: 20, kJit: 0, kGy: 0, kGx: 0 }, E.out);
+to(13.9, .1, { kGy: 1.1, hLx: -134, hLy: -120, hRx: 134, hRy: -120 }, E.out);
+to(14.12, .1, { kGy: 0, kZig: 1, kBrO: 1, kBrA: 18, kBrY: 10 }, E.out); to(14.12, .5, { kSweat: 1 }, E.lin);
+to(14.375, .12, { aRx: 742, aRy: 660, aRb: -60 }, E.in);                               // …and the floor leaves
+to(14.42, .08, { kGy: 1.1 }, E.out); to(14.62, .06, { kGy: 0, kPup: .55, kEL: 1.2, kER: 1.2 }, E.out);
+to(14.45, .1, { hLx: -168, hLy: -150, hRx: 168, hRy: -150 }, E.back); to(14.78, .17, { ky: 1190 }, E.in);
+to(14.78, .16, { ksy: 1.18, ksx: .9, hLy: -260, hRy: -260 }, E.out);
+to(14.84, .02, { aRx: 900, aRr: 0 }); to(14.86, .14, { aRy: 1108, aRx: 945 }, E.in3);
+/* SPLAT */
+to(14.985, .02, { ksy: .17, ksx: 1.52, kArms: 0, kSweat: 0, kZig: 0, kSq: 1, kBrO: 0 }, E.lin);
+to(15, .5, { pic: 13 }, E.spring); to(15, .02, { aRq: .6, shake: 1.3, drawer: 1, lampOn: 1 }); to(15.02, .35, { aRq: 1 }, E.jelly); to(15.02, .5, { shake: 0 }, E.out); to(15.1, .5, { drawer: 0 }, E.bounce);
+cam(14.97, .05, 850, 1070, 1.5, E.out); cam(15.05, .7, 846, 1050, 1.42, E.spring);
+for (const [t, r] of [[15.3125, 16], [15.625, -16]]) { to(t, .08, { aRr: r, aRq: .74 }, E.out); to(t + .1, .16, { aRr: 0, aRq: 1 }, E.out); }
+to(15.9, .22, { aRx: 905, aRy: 850, aRb: -150 }, E.io); set(15.95, { kSq: 0, kEL: 1, kER: 1, kPup: 1, kGy: -.6, kMs: 0 });
+to(16.03, .04, { kEL: 0, kER: 0 }); to(16.07, .04, { kEL: 1, kER: 1 }); to(16.15, .04, { kEL: 0, kER: 0, kGy: 0 }); to(16.19, .04, { kEL: 1.1, kER: 1.1 });
+to(16.25, 1.0, { ksy: 1, ksx: 1 }, k => 1 - exp(-3.6 * k) * cos(TAU * 4.6 * k) * (1 - k));
+to(16.25, .13, { aRx: 800, aRy: 700, aRr: -40 }, E.out3); to(16.4, .4, { aRx: 660, aRy: 1240, aRb: -30, aRr: 0 }, E.io); to(16.25, .01, { lampOn: 0 });
+set(16.8, { aRslot: 2, aRon: 0, aRx: 564, aRy: 1106, aRs: .1, aRr: -6, aRb: 0 }); set(16.95, { aRon: .5 }); to(16.95, .24, { aRs: 1 }, E.back2);
+/* seeing red */
+to(16.62, .3, { kRage: 1 }, E.io); to(16.62, .12, { kBrO: 1, kBrA: -22, kBrY: -10, kTilt: .55, kTeeth: 1, kMo: .42, kMw: 36, kMs: -.6, kGx: -.5, kArms: 1, hLx: -118, hLy: -70, hRx: 118, hRy: -70, hLb: 40, hRb: 40 }, E.back);
+to(16.8, .05, { kJit: .26 }); to(17.44, .05, { kJit: 0 });
+to(17.5, .15, { kRage: 0, kTeeth: 0, kMo: 0, kMw: 30, kMs: 1.7, kBrY: 2, kBrA: -14, kGx: -1.1, kGy: .1, kTilt: .3, hLb: 10, hRb: 10 }, E.back);
+to(17.52, .06, { ksx: .9, ksy: 1.14 }, E.out); to(17.58, .3, { ksx: 1, ksy: 1 }, E.jelly);
+to(17.95, .18, { kx: 986, kr: 9, kRun: 1, ksx: 1.06, ksy: .94, hLx: -150, hLy: -150, hRx: 128, hRy: -190 }, E.back);
+cam(17.6, 1, 760, 990, 1.18);
+set(18.75, { kRun: 0, kSlot: 1, kMo: .9, kMw: 40, kMs: 1.2, kHap: 0, kEL: 1.1, kER: 1.1 }); to(18.7, .06, { ksx: 1.24, ksy: .7 }, E.in);
+to(18.76, .1, { ksx: .86, ksy: 1.22 }, E.out); to(19.1, .3, { ksx: 1, ksy: 1 });
+to(18.75, 1.25, { kx: 400 }, E.lin); hop(18.75, 1.25, 'ky', landY, 760); to(18.75, 1.18, { kr: -360 }, E.io); set(19.96, { kr: 0 });
+to(18.8, .2, { hLx: -150, hLy: -240, hRx: 150, hRy: -240, kTilt: 0, kBrA: 0, kBrY: 8 }, E.back);
+cam(18.72, 1.15, 500, 940, .98);
+
+/* ── ACT 3: trampoline ────────────────────────────  20 to 30 s ── */
+set(19.9, { dR: 215, dY: landY, dX: 400 });
+const bounce = (t, deep, down, up) => {
+  to(t, down, { dD: deep, ky: landY + deep * .95, ksx: 1.3, ksy: .7 }, E.out); to(t + down, up, { dD: 0, ky: landY, ksx: .84, ksy: 1.22 }, E.in);
+  /* press the belly and the cat squeaks open, let go and it shuts again */
+  to(t, .06, { eL: 1.12, eR: 1.12, pupil: .42, mo: .5, mw: 27, puff: deep * .2, earL: 16, earR: -16, snore: 0, breath: 0, hsy: .93, hsx: 1.05 }, E.out);
+  to(t, down, { fkL: -deep * .55, fkR: -deep * .55, fwL: -14, fwR: 14 }, E.out); to(t + down + up, .55, { fkL: 0, fkR: 0, fwL: 0, fwR: 0 }, E.spring);
+  to(t + down + up + .14, .3, { eL: 0, eR: 0, mo: 0, mw: 34, puff: 0, earL: 0, earR: 0, hsy: 1, hsx: 1 }, E.io);
+  to(t, .02, { shake: .55 }); to(t + .02, .3, { shake: 0 }, E.out);
+};
+bounce(20, 125, .11, .1); hop(20.21, 1.04, 'ky', landY, 560); to(20.3, .4, { ksx: 1, ksy: 1 });
+to(20.21, .5, { kx: 652 }, E.out); to(20.71, .54, { kx: 400 }, E.in);            // past the ear, not over the face
+to(20.25, .94, { kr: 360 }, E.io); set(21.22, { kr: 0, dR: 245 });
+bounce(21.25, 180, .13, .11); hop(21.49, 1.01, 'ky', landY, 880); to(21.6, .4, { ksx: 1, ksy: 1 });
+to(21.49, .5, { kx: 150 }, E.out); to(21.99, .51, { kx: 400 }, E.in);
+to(21.55, .9, { kr: -720 }, E.io); set(22.46, { kr: 0, dR: 340 });
+cam(21.5, .5, 480, 800, .9); cam(22.05, .42, 440, 1040, 1.04, E.in);
+/* the big one: hold it… hold it… */
+to(22.5, .15, { dD: 300, ky: landY + 285, ksx: 1.42, ksy: .56, fkL: -170, fkR: -170, fwL: -16, fwR: 16, puff: 62, hsy: .88, hsx: 1.09, hy: 962 }, E.out);
+to(22.5, .06, { eL: 1.2, eR: 1.2, pupil: .22, mo: .28, mw: 20, earL: 24, earR: -24 }, E.out);
+to(22.5, .1, { kTilt: .5, kBrA: -16, kMo: .4, kMw: 38, kTeeth: 1, hLx: -140, hLy: -50, hRx: 140, hRy: -50 }, E.out);
+to(22.56, .2, { shake: .3 });
+to(22.8125, .055, { dD: -70, ky: landY - 60, ksx: .7, ksy: 1.55 }, E.in); to(22.87, .8, { dD: 0 }, E.jelly);
+set(22.8125, { kTeeth: 0, kMo: 1.3, kMw: 44, kTilt: 0, kBrA: 6, kSq: 0, hLx: -96, hLy: -330, hRx: 96, hRy: -330 });
+to(22.8125, .02, { shake: 1.2 }); to(22.84, .5, { shake: .2 }, E.out); to(24, .3, { shake: 0 });
+to(22.82, .1, { hy: 860, hsy: 1.1, hsx: .94, puff: 0, mo: .9, mw: 34, bed: -40 }, E.out); to(22.92, .7, { hy: 930, hsy: 1, hsx: 1, bed: 0 }, E.spring);
+to(22.92, .7, { fkL: 0, fkR: 0, fwL: 0, fwR: 0 }, E.spring); to(23.4, .3, { eL: 0, eR: 0, mo: 0, mw: 34, pupil: 1, earL: 0, earR: 0, snore: 1, breath: 1 });
+to(22.8675, 1.55, { ky: -7090 }, E.out3); to(22.9, 1.5, { kx: 330 }); to(23.1, 1.3, { ksx: 1, ksy: 1 });
+to(22.87, .26, { follow: 1 }, E.io); set(22.8, { fOff: 420 }); to(23, 1.4, { fOff: -230 }); cam(22.9, .3, 540, 968, 1); to(23.5, .9, { cz: 1.32 }); to(26.9, .4, { cz: 1 });
+to(24.05, .35, { hLx: -150, hLy: -170, hRx: 150, hRy: -130, kMo: .22, kMw: 13, kMs: 0, kEL: 1.1, kER: 1.1, kBrO: 0 }, E.io);
+to(22.95, 1.4, { kr: -734 }, E.out); set(24.36, { kr: -14 }); to(24.7, 1.5, { kr: 10 }); to(24.2, .01, { kPup: 1.12 });
+to(24.42, .12, { kGx: -.8, kGy: -.6 }, E.out); to(24.62, .12, { kGx: 1, kGy: -.5 }, E.out);
+/* ring? */
+to(24.72, .06, { kJit: .34, kMo: .8, kMw: 30, kMs: 1 }, E.out); to(25.0, .1, { moonE: .85 }, E.back); to(25.02, .1, { kJit: 0, kMo: .1, kMw: 16 }, E.out);
+to(25.02, .08, { kEL: 1.2, kER: 1.2 }, E.out);
+to(25.3125, .05, { moonO: 1, moonS: .05 }, E.out); to(25.36, .4, { moonS: 0 }, E.jelly); to(25.3125, .08, { moonR: -7 }, E.out); to(25.74, .1, { moonO: 0 }); to(25.85, .3, { moonE: 0, moonR: 0 });
+to(25.36, .09, { hLx: -22, hLy: -106, hRx: 22, hRy: -106, kPup: .55, ksx: .92, ksy: 1.08 }, E.back); to(25.48, .3, { ksx: 1, ksy: 1 }, E.jelly);
+/* about that gravity */
+to(25.84, .08, { kGx: 0, kGy: 0 }, E.out); to(25.97, .08, { kGy: 1.1 }, E.out); to(26.12, .06, { kGy: 0, kBrO: 1, kBrA: 18, kBrY: 12 }, E.out); set(25.9, { kMs: -.2, kMw: 18 });
+to(25.95, .2, { hLx: -134, hLy: -110, hRx: 134, hRy: -110 }); to(25.8, .4, { kSweat: 1 }, E.lin); set(26.3, { kSweat: 0 });
+to(26.25, 1.875, { ky: landY }, E.in); to(26.3, .15, { hLx: -120, hLy: -330, hRx: 120, hRy: -330, ksx: .86, ksy: 1.2, kMo: 1.35, kMw: 42, kMs: -.4, kEL: 1.25, kER: 1.25, kPup: .4 }, E.out);
+to(26.35, 1.7, { kx: 400 }); to(26.4, 1.7, { kr: 360 }, E.io); to(26.92, .5, { follow: 0 }, E.io); set(26.3, { cx: 540, cy: 968 }); cam(27.32, .75, 440, 1000, 1.08);
+to(27.0, .02, { snore: 0, breath: 0 });
+to(27.45, .67, { dSh: .42 }, E.in); set(27.4, { dSr: 50, dSy: 1330 }); to(27.45, .67, { dSr: 190 }, E.in);
+to(27.62, .1, { eR: .75, lookY: -1.1, lookX: .1 }, E.out); to(27.86, .07, { eL: 1.15, eR: 1.15, pupil: .3, earL: 22, earR: -22, mo: .16, mw: 14 }, E.out);
+/* WHUMP */
+set(28.1, { dR: 385 }); set(28.12, { kr: 0 });
+to(28.125, .07, { dD: 350, ky: landY + 330, ksx: 1.5, ksy: .5, bed: 74, hy: 1006, puff: 74, hsy: .84, hsx: 1.12, fkL: -250, fkR: -250, fwL: -26, fwR: 26, squeeze: 1, mo: .85, mw: 34, pilS: 46, sinkOn: 1, drawer: 1, dSy: 1590 }, E.out);
+to(28.125, .8, { pic: 24 }, E.spring); to(28.125, .02, { shake: 2 }); to(28.15, .75, { shake: 0 }, E.out); cam(28.125, .05, 420, 1040, 1.2, E.out); cam(28.18, .5, 400, 1070, 1.1, E.spring);
+to(28.2, .8, { bed: 0, pilS: 0, drawer: 0 }, E.spring); to(28.2, .13, { hy: 836, hsy: 1.1, hsx: .95, puff: 20 }, E.out); to(28.33, .8, { hy: 930, hsy: 1, hsx: 1, puff: 0 }, E.spring);
+to(28.2, 1.0, { fkL: 0, fkR: 0, fwL: 0, fwR: 0 }, E.spring);
+to(28.2, 1.0, { dD: 178, ky: 1524 }, E.spring); to(28.2, .7, { ksx: 1, ksy: 1 }, E.jelly); to(28.24, .12, { kMo: 0 }); set(28.3, { kSq: 1, kMw: 20, kMs: -.4, kBrO: 0, kPup: 1, kGy: 0, hLx: -150, hLy: -120, hRx: 150, hRy: -120 });
+to(28.2, .5, { dSr: 158, dSy: 1488, dSh: .34 }, E.out); to(28.3, .5, { dR: 235 });
+to(28.62, .06, { squeeze: 0 }); set(28.6, { eL: 0, eR: 0, lookX: 0, lookY: 0, pupil: 1 }); to(28.62, .2, { mo: 0, mw: 34, earL: 0, earR: 0 });   // still not awake
+cam(28.75, 1.2, 400, 1034, 1.66);
+to(28.95, .1, { kSq: 0, kEL: .5, kER: .7, kGy: 0 }, E.out); to(29.15, .06, { kEL: 0, kER: 0 }); to(29.24, .08, { kEL: 1, kER: 1, kZig: 1 }, E.out);
+to(29.42, .1, { kGx: -.9, kGy: .6 }, E.out); to(29.64, .1, { kGx: .9 }, E.out);                                                               // it's… soft?
+to(29.8, .15, { kGx: 0, kGy: -.2, kZig: 0, kMs: .6, kBlush: 1 }, E.out); to(29.3, .3, { hLx: -140, hLy: -70, hRx: 140, hRy: -70 }, E.back);
+
+/* ── ACT 4: purr ──────────────────────────────────  30 to 40 s ── */
+to(30, .04, { purr: .7 }); to(30.27, .06, { purr: 0 }); to(30.625, .04, { purr: .85 }); to(30.92, .06, { purr: 0 }); to(31.25, .12, { purr: 1 });   // cough, cough, vroom
+to(30, .12, { happy: 1, blush: 1, ms: 1.25, mw: 38 }, E.back);
+to(30, .08, { kEL: 1.15, kER: 1.15, kPup: .7, kMs: 0, kMw: 14, kGy: -.7 }, E.out); to(30.5, .1, { kPup: 1 });
+to(31.02, .1, { aLs: .1, aRs: .1 }, E.in);
+set(31.14, { flap: 1, aLslot: 1, aRslot: 1, aLon: 1, aRon: 1, aLx0: 148, aLy0: 1175, aRx0: 652, aRy0: 1175, aLx: 160, aLy: 1200, aRx: 640, aRy: 1200, aLb: 20, aRb: -20, aLr: -40, aRr: 40, aLs: 1.05, aRs: 1.05 });
+to(31.16, .62, { aLx: 262, aLy: 1452, aRx: 538, aRy: 1452, aLb: 74, aRb: -74, aLr: -52, aRr: 52 }, E.back);
+to(31.72, .1, { ksx: .88, ksy: 1.1, kEL: 1.2, kER: 1.2, kPup: .6 }, E.out); to(31.82, .5, { ksx: 1, ksy: 1 }, E.jelly); set(31.7, { kArms: 0 }); to(32.05, .2, { kPup: 1, kEL: 1.05, kER: 1.05, kGy: 0 });
+/* he still has a job to do */
+to(32.5, .06, { kJit: .75, kMo: .95, kMw: 38, kMs: 1, kBrO: 1, kBrA: -12, kBrY: 0, kTilt: .25 }, E.out); to(32.8, .4, { kJit: .12, kMo: .35, kMw: 24, kBrA: 10, kTilt: 0 });
+/* pat, pat, pat: each one closes the shop a little more */
+to(32.72, .25, { aRx: 404, aRy: 1190, aRb: -74, aRr: 0 }, E.io);
+[[33.125, .7], [33.75, .42], [34.375, .14]].forEach(([t, lid], i) => {
+  to(t - .05, .05, { aRy: 1240 }, E.in); to(t, .03, { ksy: .84, ksx: 1.1, aRq: .8 }, E.out); to(t + .03, .45, { ksy: 1, ksx: 1, aRq: 1 }, E.jelly);
+  to(t, .07, { kEL: lid, kER: lid + .03 }, E.out); to(t + .14, .22, { aRy: i < 2 ? 1190 : 1212 }, E.io);
+  if (!i) to(t, .2, { kJit: 0, kMo: 0, kMw: 20, kBrO: 0, kMs: .6 });
+});
+to(34.62, .3, { aRx: 538, aRy: 1452, aRb: -74, aRr: 52 }, E.io);
+/* no! awake! prop the shutters open with the only sticks to hand */
+to(34.98, .06, { kEL: 1.15, kER: 1.15, kPup: .7, kMs: -.3, kZig: 1 }, E.out); to(35.3, .12, { kProp: 1 }, E.back2); to(35.3, .1, { kBrO: 1, kBrA: 14, kBrY: 14, kPup: .85 }, E.back);
+to(35.5, .1, { purr: 0 });
+to(35.55, .16, { happy: 0, hr: 3, hsy: .96 }, E.out); to(35.7, .42, { mo: 1.55, mw: 72, jaw: 78, hy: 826, hsy: 1.06, hsx: .97, hr: -5, earL: -24, earR: 24, brO: 1, brY: 6, brA: -12, blush: .8 }, E.io);
+to(36.05, .3, { tear: 1 }); to(36.5, .32, { mo: 0, mw: 38, jaw: 0, hy: 930, hsy: 1, hsx: 1, hr: 0, earL: 0, earR: 0, brO: 0, happy: 1 }, E.io); to(36.8, .3, { tear: 0 });
+to(35.9, .15, { kGy: -1 }, E.out); to(36.5, .8, { kGy: .4 }); to(36.5, .4, { kGx: .7 }); to(36.95, .35, { kGx: 0 }); to(36.3, .4, { kSweat: 1 }, E.lin); set(37.3, { kSweat: 0 });
+/* do not yawn. do not yawn. do not */
+to(37.28, .1, { kZig: 0, kMs: 0, kMw: 10, ksx: 1.14, ksy: 1.04, kBlush: 1, kPup: .6 }, E.out); set(37.3, { kJit: .16 });
+to(37.5, .1, { ksx: 1.05, ksy: .92, kJit: 0 }, E.out); to(37.56, .4, { kMo: 1.6, kMw: 47, kMs: .4, ksx: .94, ksy: 1.17, kr: 7, kBrA: 20, kBrY: 16 }, E.io); to(37.56, .1, { kEL: 0, kER: 0, kProp: 0 }, E.in);
+to(38.22, .34, { kMo: 0, kMw: 22, kMs: .7, ksx: 1, ksy: 1, kr: 0, kBrO: 0 }, E.io);
+set(38.05, { kMin: 360 }); to(38.05, .7, { kMin: 172, kHour: 186 }, E.bounce); to(38.5, .2, { kEL: .4, kER: .36, kPup: 1, kGy: .2 }, E.io); to(39.1, .4, { kEL: .24, kER: .2 });
+to(37.3, .3, { purr: .75 }); to(39.7, .02, { purr: 0 });
+to(39.1, 1.14, { wipe1: 1 }, E.lin);
+
+/* ── ACT 5: lullaby ───────────────────────────────  40 to 50 s ── */
+const NIGHT = 39.76, DAY = 49.64;
+set(NIGHT, {
+  dream: 1, qOn: 0, sole: 0, flap: 0, bodyOn: 1, sinkOn: 0, dD: 0, dSh: 0, capOn: 1, cx: 540, cy: 872, cz: 1, day: 1,
+  hx: 540, hy: 720, hr: 0, happy: 0, ms: 1, mw: 30, blush: .9, bx: 540, by: 1080, bw: 238, bu: 240, bd: 250, bn: 150,
+  aLx0: 392, aLy0: 1002, aLx: 402, aLy: 1218, aLb: -62, aLr: -46, aRx0: 688, aRy0: 1002, aRx: 678, aRy: 1218, aRb: 62, aRr: 46, aLs: 1, aRs: 1,
+  kx: 540, ky: 1296, kS: 1.02, kCap: 1, kBlan: 1, kGx: 0, kGy: -.8, kEL: .52, kER: .48, kMs: .8, kMw: 20, kBlush: 1,
+  tailOn: 1, t0x: 640, t0y: 1290, t1x: 800, t1y: 1480, t2x: 640, t2y: 1580, t3x: 716, t3y: 1690
+});
+to(44.375, .3, { kEL: 0 }, E.io); to(46.25, .4, { kER: 0 }, E.io); to(46.4, .3, { kMs: 1 });
+to(48.12, .3, { aRx: 560, aRy: 852, aRb: 110, aRr: 176, eR: .8, lookX: 0, lookY: .1 }, E.back); to(48.98, .3, { aRx: 678, aRy: 1218, aRb: 62, aRr: 46, eR: 0 });
+to(42.6, 3.4, { cz: 1.08, cy: 892 });
+to(48.98, 1.14, { wipe2: 1 }, E.lin);
+
+/* ── ACT 6: up! ───────────────────────────────────  50 to 60 s ── */
+set(DAY, {
+  dream: 0, qOn: 1, sole: 1, tailOn: 0, cx: 585, cy: 1000, cz: 1.1,
+  qTop: 1262, qwT: 330, qInf: .12, qArcT: 34, hx: 400, hy: 752, bx: 400, by: 1128, bw: 240, bu: 240, bd: 262,
+  aLx0: 250, aLy0: 1036, aLx: 300, aLy: 1210, aRx0: 550, aRy0: 1036, aRx: 500, aRy: 1210,
+  kx: 400, ky: 1296, kS: .92, kBlan: 0
+});
+/* set him down like a sleeping bomb */
+to(50.2, .72, { kx: 945 }, E.io); hop(50.2, .72, 'ky', 1190, 150);
+to(50.2, .72, { aLx: 838, aRx: 1052, aLb: -150, aRb: 60, br: 7, hx: 470, hr: 7, hy: 770 }, E.io); hop(50.2, .72, 'aLy', 1096, 150); hop(50.2, .72, 'aRy', 1096, 150);
+to(50.92, .06, { ksx: 1.05, ksy: .95 }, E.out); to(50.98, .4, { ksx: 1, ksy: 1 }, E.jelly);
+to(51.06, .16, { aLx: 800, aLy: 1040, aRx: 1000, aRy: 1040 }, E.io); to(51.2, .1, { aRx: 960, aRy: 1168, aRr: 20 }, E.io); to(51.26, .3, { kBlan: 1 }, E.back); to(51.3, .24, { aRy: 1112 }, E.io);
+to(51.2, .45, { aLx: 300, aLy: 1220, aLb: -70, aLr: -50 }, E.io); to(51.54, .16, { aRx: 960, aRy: 1000 }, E.out); to(51.7, .3, { aRx: 520, aRy: 1220, aRb: 60, aRr: 40 }, E.io);
+to(51.45, .4, { hx: 690, hy: 846, hr: 15, br: 12, bx: 430 }, E.io); to(51.6, .15, { happy: 1, blush: 1, ms: 1.3 });       // cheek to cheek, as cats do
+to(51.8, .1, { kr: 9, kx: 958 }, E.out); to(51.9, .5, { kr: 0, kx: 945 }, E.jelly); to(51.86, .06, { puff: 14 }, E.out); to(51.92, .2, { puff: 0 });
+to(51.98, .24, { hx: 400, hy: 752, hr: 0, br: 0, bx: 400, happy: 0 }, E.io);
+/* wait. */
+to(52.2, .05, { eL: 1.15, eR: 1.15, pupil: .6, ms: 0, mw: 22, earS: 1.1 }, E.out);
+cam(52.0, .3, 500, 960, 1.06); to(52.4, .1, { hy: 790, hsy: .9, hsx: 1.07, by: 1150 }, E.out);
+/* I'M UP! */
+set(52.5, { stand: 1, sole: 0, star: 1, pupil: 1, mo: .85, mw: 56, ms: 1, blush: 1, fy: 1500, fgap: 112, fr: 0, bw: 250, bu: 270, bd: 262, aLpalm: 1, aRpalm: 1, tailOn: 1, t0x: 560, t0y: 1420, t1x: 720, t1y: 1470, t2x: 790, t2y: 1260, t3x: 690, t3y: 1130, qFr: 0 });
+to(52.5, .16, { hy: 800, hsy: 1.12, hsx: .93, by: 1228, aLx: 84, aLy: 690, aRx: 716, aRy: 690, aLx0: 226, aLy0: 1136, aRx0: 574, aRy0: 1136, aLb: -46, aRb: 46, aLr: 172, aRr: 188 }, E.back2);
+to(52.66, .5, { hsy: 1, hsx: 1 }, E.jelly); to(52.5, .3, { bu2: 1 }, E.out3); cam(52.48, .16, 540, 930, .84, E.out3); cam(52.64, .7, 540, 948, .92, E.spring);
+to(52.5, .02, { shake: 1 }); to(52.55, .5, { shake: 0 }, E.out);
+set(52.5, { qFx: 400, qFy: 1440, qFb: 60, qFw: 380, qFh: 420 }); to(52.5, .06, { qFly: 1 }); to(52.5, .62, { qFx: -560, qFy: 160, qFr: -2.6 }, E.out); set(53.14, { qOn: 0 });
+hop(52.5, .5, 'jmp', 0, 190);
+for (const t of [53.125, 53.75, 54.375]) { to(t - .06, .06, { hsy: .9, hsx: 1.06 }, E.out); to(t, .1, { hsy: 1.07, hsx: .96 }, E.out); to(t + .1, .4, { hsy: 1, hsx: 1 }, E.jelly); hop(t, .52, 'jmp', 0, 120); }
+/* …silence */
+to(55, .16, { bu2: 0 }, E.in); to(55.02, .1, { star: 0 }); set(55.02, { pupil: .8, eL: 1.12, eR: 1.12 }); cam(55, .5, 560, 968, .96);
+to(55.2, .08, { lookX: 1, lookY: .25 }, E.out); to(55.34, .16, { mo: .1, mw: 26, ms: 0 }, E.out); to(55.5, .5, { lookX: .7, lookY: .1 });
+to(55.55, .1, { mo: 0, mz: 1, earL: 18, earR: -18, brO: 1, brA: 16, brY: 8, blush: .4 }, E.out);
+to(55.95, .22, { lookX: .08, lookY: .75, pupil: .55 }, E.io); to(56.16, .07, { mz: 0, hsx: 1.06, puff: 26, eL: 1.25, eR: 1.25 }, E.out); to(56.3, .2, { puff: 0, hsx: 1, brO: 0 });
+/* and there it goes */
+to(56.36, .24, { eL: .45, eR: .5, lookX: 0, lookY: .1, pupil: 1, earL: 0, earR: 0 }, E.io); to(56.62, .1, { eL: 0, eR: 0 });
+to(56.6, .4, { mo: 1.6, mw: 72, jaw: 78, hy: 760, hr: 5, hsy: 1.07, hsx: .97, earL: -24, earR: 24, brO: 1, brY: 6, brA: -12, blush: .8 }, E.io); to(56.95, .3, { tear: 1 });
+to(56.6, .9, { aLx: 150, aLy: 1010, aRx: 650, aRy: 1010, aLr: 120, aRr: 240, aLb: -50, aRb: 50 }, E.io);
+to(57.34, .26, { mo: 0, mw: 38, jaw: 0, hy: 800, hr: 0, hsy: 1, hsx: 1, earL: 0, earR: 0, brO: 0, happy: 0, ms: 1.2 }, E.io); to(57.5, .2, { tear: 0 });
+to(57.5, .28, { hr: -5, hy: 788, by: 1222 }, E.io); cam(57.2, .7, ...HOME);
+/* tim-berrr */
+to(57.8, .325, { hy: 936, hr: 0, by: 1400, bw: 332, bu: 340, bd: 236, bn: 250, aLx: 60, aLy: 1150, aRx: 740, aRy: 1150, aLx0: 232, aLy0: 1236, aRx0: 568, aRy0: 1236, aLb: -20, aRb: 20, aLr: 70, aRr: 290 }, E.in3);
+to(57.8, .2, { hsx: .95, hsy: 1.08 }, E.in); set(57.98, { stand: 0, sole: 1, tailOn: 0, fy: 1440, fsx: 1.2, fsy: 1.2, fr: 13, fgap: 122 });
+to(57.98, .147, { fy: 1520 }, E.in); set(58.12, { aLslot: 0, aRslot: 0, armEdge: 0 }); set(59.05, { armEdge: 1 });
+to(58.125, .06, { bed: 70, hsy: .84, hsx: 1.1, pilS: 60, puff: 40, bu: 306, bw: 372, drawer: .7 }, E.out); to(58.125, .02, { shake: 1.7 }); to(58.15, .6, { shake: 0 }, E.out);
+to(58.125, .7, { pic: 0 }, E.spring);                          // knocks the picture straight again
+to(58.185, .85, { bed: 0, pilS: 0, drawer: 0 }, E.spring); to(58.185, .8, { hsy: 1, hsx: 1, puff: 0, hy: 930, bu: 340, bw: 332 }, E.jelly); to(58.14, .5, { fy: 1688, fsx: 1, fsy: 1 }, E.spring);
+/* the quilt comes home */
+set(58.3, { qOn: 1, qFly: 1, qFx: 400, qFy: -420, qFw: 392, qFh: 560, qFr: 0, qFb: -150, qTop: 1092, qwT: 318, qInf: .17, qArcT: 64 });
+to(58.3, .62, { qFy: 1340 }, k => k * (1.25 - .25 * k)); to(58.3, .62, { qFb: 90 }, E.in); to(58.78, .16, { qFly: 0 }, E.in);
+set(58.98, { bodyOn: 0, aLslot: 2, aRslot: 2, aLon: 0, aRon: 0, capOn: 0, aLpalm: 0, aRpalm: 0 });
+set(59.1, { aLon: .5, aRon: .5, aLs: .1, aRs: .1, aLx0: 180, aLy0: 1190, aRx0: 620, aRy0: 1190, aLx: 236, aLy: 1106, aRx: 564, aRy: 1106, aLb: 0, aRb: 0, aLr: 6, aRr: -6 }); to(59.1, .24, { aLs: 1, aRs: 1 }, E.back2);
+/* a tail with excellent manners gets the blind */
+set(58.86, { tailOn: 1, t0x: 90, t0y: 1330, t1x: -30, t1y: 1150, t2x: 0, t2y: 1000, t3x: 60, t3y: 1000 });
+to(58.88, .34, { t1x: -60, t1y: 900, t2x: 60, t2y: 330, t3x: 332, t3y: 262 }, E.back); to(59.27, .13, { t1y: 1000, t2x: 20, t2y: 640, t3y: 690 }, E.in); to(59.27, .13, { blind: 1 }, E.in);
+to(59.3, .13, { day: 0 }, E.io); to(59.44, .3, { t1x: -30, t1y: 1180, t2x: 0, t2y: 1050, t3x: 50, t3y: 1130 }, E.io); set(59.76, { tailOn: 0, t0x: 60, t0y: 1200, t1x: 0, t1y: 1000, t2x: 20, t2y: 900, t3x: 90, t3y: 860 });
+to(59.3, .5, { snore: 1, breath: 1, blush: .5, ms: 1, mw: 34 });
+/* loose ends, put back while nobody is looking */
+set(57, { dR: 170, dY: 1360, dSy: 1400, dSr: 150, wipe1: 0, wipe2: 0, fOff: 0, kPup: 1, kGx: 0, kGy: 0, kMw: 22, kMs: .8, kBlush: .8, kSlot: 0, kZig: 0, kTilt: 0, kBrA: 0, kBrY: 0, hLx: -128, hLy: -86, hLb: 10, hRx: 128, hRy: -86, hRb: 10, kMo: 0 });
+to(56.4, .3, { earS: 1 }); set(57.7, { lookX: 0, lookY: 0, pupil: 1, brA: 0, brY: 0 });
+set(59.05, { qFx: 400, qFy: 400, qFw: 380, qFh: 560, qFb: 60, qArcT: 64, by: 1260, bw: 270, bu: 260, bd: 250, bn: 150 });
+
+/* ══════════════════════════════════════════════════════════════════
+   13. THE FILM      pose(t) → every number on screen; render(t) → pixels
+   ══════════════════════════════════════════════════════════════════ */
+const STEADY = !matchMedia('(prefers-reduced-motion: reduce)').matches;        // no camera shake if asked
+const lungs = t => .5 - .5 * cos(TAU * t / 2.5);
+const frameNoise = (t, s) => rnd(floor(t * 60), s) - .5;
+
+/* the lullaby: when, how many beats, pitch (midi), which row, which letters.
+   Tune: Brahms, Wiegenlied, 1868. Words: one sleepy cat. */
+const SONG = [
+  [40, .5, 69, 0, 0, 2], [40.3125, .5, 69, 0, 2, 4], [40.625, 1.5, 72, 0, 4, 9],
+  [41.5625, .5, 69, 1, 0, 3], [41.875, 1, 69, 1, 3, 6], [42.5, 1.9, 72, 1, 6, 11],
+  [43.75, .5, 69, 2, 0, 2], [44.0625, .5, 72, 2, 2, 6], [44.375, 1, 77, 2, 6, 10],
+  [45, 1.5, 76, 3, 0, 2], [45.9375, .5, 74, 3, 2, 6], [46.25, 1, 74, 3, 6, 10], [46.875, 1.9, 72, 3, 6, 10]
+];
+const sung = t => { for (const [a, b] of SONG) { const s = t - a, d = b * BEAT; if (s >= 0 && s < d) return min(1, s / .07) * (1 - smooth(d * .62, d, s)); } return 0; };
+
+const PLOP = i => .35 + i * .12;                            // title letters land on the belly
+const poseOf = t => {
+  const p = read(t); p.t = t; if (!STEADY) p.shake = 0;
+  const br = p.breath * lungs(t), pv = p.purr * sin(TAU * 24 * t);
+  let jig = wob(t, 5.94, .1, 3.4, 4) + wob(t, 15, .02, 4, 5) + wob(t, 20.21, .09, 4, 5) + wob(t, 21.49, .12, 4, 5) + wob(t, 22.87, .2, 3.4, 3.2) + wob(t, 28.3, .13, 3, 2.6) + wob(t, 58.94, .09, 3.6, 4);
+  for (let i = 0; i < 6; i++) jig += wob(t, PLOP(i) + .38, -.035, 4, 7);
+  for (const b of [33.125, 33.75, 34.375]) jig += wob(t, b, -.03, 5, 7);
+  p.qInf += br * .075 + jig; p.qTop -= br * 15 - pv * 2; p.hy -= br * 5 + pv * 1.3; p.hsx *= 1 + br * .012;
+  p.bub = p.snore * (.22 + .78 * (1 - lungs(t)));
+  p.ksy *= 1 + .02 * lungs(t); p.kx += pv * 1.5; p.ky += pv * 2;
+  p.hx += p.catJit * frameNoise(t, 5) * 20; p.hy += p.catJit * frameNoise(t, 6) * 14; p.hr += p.catJit * frameNoise(t, 7) * 5;
+
+  /* sag and jump carry the whole cat along */
+  const b = p.bed, j = p.jmp;
+  p.hy += b + j; p.qTop += b; p.qBot += b; p.by += b + j; p.fy += b + j; p.pilY = max(0, b) * .7; p.matY = max(0, b) * .55; p.dY += b; p.dSy += b;
+  for (const q of ['L', 'R']) { if (p['a' + q + 'slot'] > 1.5) p['a' + q + 'y'] += b - br * 12 + pv; else if (j) { p['a' + q + 'y'] += j * 1.12; p['a' + q + 'y0'] += j; } }
+  if (p.stand > .5) {
+    p.t0y += j; p.t1y += j; p.t2y += j; p.t3y += j;
+    const on = 1 - smooth(55, 55.15, t), w = sin(TAU * t / BEAT) * on; p.t2x += w * 46; p.t3x += w * 70; p.hr += sin(TAU * t / (BEAT * 2)) * 4 * on;
+    if (t > 55.5 && t < 56.1) p.hr += sin((t - 55.5) * 34) * 3.4 * bump(55.5, 56.1, t);      // no no no no
+  }
+  if (p.aLon > .6 && t > 9.05 && t < 9.375) p.aLy += sin(t * 130) * 3.5;
+  if (t > 22.52 && t < 22.82) { p.kx += sin(t * 190) * 5; p.dD += sin(t * 170) * 5; }
+  if (t > 35.3 && t < 37.56) { p.kEL += sin(t * 60) * .04; p.kER += sin(t * 66) * .04; }
+  /* taunting is a full-body activity */
+  if (t > 12.45 && t < 13.75) { const a = bump(12.4, 13.8, t); p.kr += sin(TAU * t / BEAT) * 11 * a; p.hLy += sin(t * 30) * 20 * a; p.hRy -= sin(t * 30) * 20 * a; p.ksy *= 1 + abs(sin(TAU * t / BEAT)) * .07; }
+  if (t > 14.4 && t < 14.8) { p.kFootL = sin(t * 40) * 12; p.kFootR = -p.kFootL; }
+  if (p.kRun) { p.kx += sin(t * 60) * 3; p.ky -= abs(sin(t * 31)) * 8; }
+  if (t > 24.3 && t < 26.3) p.ky += sin((t - 24.3) * 3.1) * 16;
+  if (t > 26.4 && t < 28.1) { p.hLx += sin(t * 34) * 26; p.hRx += cos(t * 34) * 26; }
+  /* making biscuits */
+  if (t > 31.95 && t < 35.5) { const a = bump(31.9, 35.6, t) ** .3, w = sin(TAU * t / (BEAT * 2)); p.aLy += w * 13 * a; if (t < 32.7 || t > 34.92) p.aRy -= w * 13 * a; p.kr += w * 2.4 * a; }
+  if (p.dream > .5) {
+    const k = TAU * (t - 40.625) / 3.75, rock = sin(k) * 6.5; p.cr += rock; p.hr += -rock * .5 + sin(k - .8) * 3; p.kr += sin(k - 1) * 3.5; p.hx += sin(k - .5) * 8;
+    p.t2x += sin(k - 1.2) * 60; p.t3x += sin(k - 1.8) * 90; p.cz += .015 * sin(k * .5);
+    const v = sung(t); if (v > 0) { p.mo = v * .58; p.mw = 26 + v * 6; p.hy -= v * 7; }
+  }
+  if (p.sinkOn > .01) { p.sinkX = p.kx; p.sinkY = p.ky - 34 * p.sinkOn; } else p.sinkY = null;
+
+  p.lampR = 1.1 * sin(TAU * t / 5); for (const [a, k] of [[5, 6], [10.625, 3], [11.25, 6], [11.875, -5], [15, 10], [28.125, 13], [52.5, 4], [58.125, -9]]) p.lampR += wob(t, a, k, .56, .6);
+  p.lampSq = 0;
+
+  p.cy = mix(p.cy, p.ky + p.fOff, p.follow);
+  p.cx += sin(TAU * t / 15) * 3 + p.shake * (sin(t * 97) + sin(t * 61 + 1)) * 9; p.cy += cos(TAU * t / 12) * 3 + p.shake * (sin(t * 83 + 2) + sin(t * 71)) * 11; p.cr += p.shake * sin(t * 77) * .55;
+  return p;
+};
+
+/* parts that arrive late */
+const lim = (v, m) => clamp(v, -m, m);
+follow('ear', 4.6, .26, (p, q, dt) => lim((p.hy - q.hy) / dt * .017, 28) - lim(abs(p.hx - q.hx) / dt * .01, 9));
+follow('sway', 3.4, .24, (p, q, dt) => lim(-(p.hx - q.hx) / dt * .012 - (p.hr - q.hr) / dt * .04, 12));
+follow('cheekX', 5, .2, (p, q, dt) => lim(-(p.hx - q.hx) / dt * .02, 18));
+follow('cheekY', 5.4, .19, (p, q, dt) => lim(-(p.hy - q.hy) / dt * .02, 24));
+follow('capX', 2.4, .2, (p, q, dt) => lim(-(p.kx - q.kx) / dt * .06, 60) - p.kr * .8);
+follow('capY', 2.8, .22, (p, q, dt) => lim(-(p.ky - q.ky) / dt * .05, 60) + (p.kCapY ? 90 : 0));
+follow('bell', 6.5, .13, (p, q, dt) => lim((p.kx - q.kx) / dt * .02 + (p.ky - q.ky) / dt * .016, 26));
+
+const film = t => {
+  const p = poseOf(t);
+  p.earLag = lag('ear', t); p.earSway = lag('sway', t); p.cheekX = lag('cheekX', t); p.cheekY = lag('cheekY', t);
+  p.capLagX = lag('capX', t); p.capLagY = lag('capY', t); p.bellLag = lag('bell', t); p.whisk = p.cheekY * .5;
+  return p;
+};
+
+/* ── words that act ── */
+const W = {};
+const buildWords = () => {
+  const w = (k, parent, text, size, ink, gap) => W[k] = new Word(parent, text, size, ink, gap);
+  w('title', L.fx, 'SNOOZE', 152, 'cat', 34);
+  w('ring', L.words, 'RING!', 325, 'clock');
+  w('imup', L.fx, "i'm up", 104, 'cat');
+  w('miss1', L.fx, 'miss', 112, 'mint'); w('miss2', L.fx, 'miss', 128, 'sky'); w('miss3', L.fx, 'miss', 144, 'lilac');
+  w('bop', L.words, 'BOP!', 350, 'pop');
+  w('idea', L.fx, '!', 230, 'clock');
+  w('up1', L.words, 'UP!', 210, 'clock'); w('up2', L.words, 'UP!', 275, 'clock'); w('up3', L.taffy, 'UP!', 330, 'clock');
+  w('ask', L.words, 'ring?', 112, 'clock'); w('shh', L.words, 'shh!', 190, 'milk');
+  w('oof', L.fx, 'oof', 240, 'cat');
+  w('purr', L.fx, 'purrrrr', 142, 'cat');
+  w('limp', L.fx, 'ring', 100, 'clock');
+  W.row = [['go to sleep', 256], ['little clock', 460], ['no more tick', 256], ['no more tock', 460]].map(([s, y]) => Object.assign(new Word(L.words, s, 148, 'milk'), { y }));
+  w('hush', L.words, 'shhh', 118, 'milk');
+  w('hero', L.words, "I'M UP!", 268, 'pop');
+};
+/* letters that get knocked loose */
+const fling = (s, vx, vy, spin, g = 5200) => ({ x: vx * s, y: vy * s + g * s * s / 2, r: spin * s });
+const add = (a, b) => ({ ...a, x: (a.x || 0) + b.x, y: (a.y || 0) + b.y, r: (a.r || 0) + b.r });
+
+const drawWords = (t, p) => {
+  W.title.draw(t > .3 && t < 6.4, (i, c) => {
+    const t0 = PLOP(i); if (t < t0) return null;
+    const u = c.x / 372 * (1 - .13 * exp(-((c.x / 190) ** 2))), a = Quilt.node(p, u, .5), l = Quilt.node(p, u - .1, .5), r = Quilt.node(p, u + .1, .5);
+    const k = E.in(inv(t0, t0 + .38, t)), s = t > t0 + .38 ? squish(t, t0 + .38, .36, 4.2, 6) : { sx: .86, sy: 1.2 };
+    const o = { free: 1, x: a[0], y: a[1] + 58 - (1 - k) * 1500, r: atan2(r[1] - l[1], r[0] - l[0]) * 180 / PI + (rnd(i, 60) - .5) * 14 + (1 - k) * 50 * (i % 2 ? 1 : -1), ...s };
+    if (t > 5) { const f = fling(t - 5, (i - 2.5) * 520, -2300 - rnd(i, 61) * 900, (i % 2 ? 1 : -1) * (300 + i * 70)); return t > 6.3 ? null : add(o, f); }
+    return o;
+  });
+  W.ring.draw(t >= 5 && t < 8.4, (i, c) => {
+    const t0 = 5 + i * .035, k = E.back(inv(t0, t0 + .24, t)), n = floor((t - 5) / (BEAT / 2)), beat = hit(t, 5 + n * BEAT / 2, .13, 5, 9);
+    const buzz = t < 7.5 ? 1 : 0, o = { x: mix(405 - c.x, 540, k), y: mix(1000, 470 + (i % 2 ? -34 : 22), k) + buzz * frameNoise(t + i, 8) * 20, r: (i - 2) * 4 + buzz * frameNoise(t + i, 9) * 9, sx: mix(.1, 1, k) * (1 + beat), sy: mix(.1, 1, k) * (1 - beat) };
+    const d = t - 7.3 - i * .045; return d > 0 ? add(o, fling(d, (i - 2) * 120, -300, (i % 2 ? 1 : -1) * 150, 9000)) : o;
+  });
+  W.imup.draw(t > 8.35 && t < 10.3, (i, c) => {
+    const t0 = 8.4 + i * .1; if (t < t0) return null;
+    const d = t - 9.42 - i * .075, fall = E.bounce(inv(0, .38, d)), gone = E.in(inv(.5, .72, d));
+    return { x: 548, y: 640 + sin(t * 4 + i) * 3 * (1 - fall) + fall * 6, r: -6 + fall * (i % 2 ? 84 : -84), sx: popIn(t, t0, .3) * (1 - gone), sy: popIn(t, t0, .22) * (1 - gone) * (1 - fall * .12) };
+  });
+  [['miss1', 10.625, 630, 706, -9], ['miss2', 11.25, 690, 588, 7], ['miss3', 11.875, 628, 470, -6]].forEach(([k, t0, x, y, r], j) => W[k].draw(t >= t0 && t < 13.2, (i, c) => {
+    const s = t0 + i * .03; if (t < s) return null; const d = t - 12.62 - j * .1 - i * .04, q = squish(t, s + .12, .22, 5, 8), z = popIn(t, s, .2) * (1 - E.inBack(inv(0, .22, d)));
+    return { x, y: y - bump(s, s + .3, t) * 40 + sin(t * 5 + i + j) * 4, r: r + (i % 2 ? 5 : -5), sx: z * q.sx, sy: z * q.sy };
+  }));
+  W.bop.draw(t >= 15 && t < 17.1, (i, c) => {
+    const z = mix(2.6, 1, E.out(inv(15, 15.07, t))), q = squish(t, 15.06, .34, 4, 5), o = { x: 540, y: 520 + (i % 2 ? 26 : -14), r: (i - 1.5) * 6, sx: z * q.sx, sy: z * q.sy };
+    const d = t - 16.27 - i * .035; return d > 0 ? add(o, fling(d, (i - 1.5) * 900, -3300, (i % 2 ? 1 : -1) * 420, 4200)) : o;
+  });
+  W.idea.draw(t > 17.5 && t < 18.45, () => { const z = popIn(t, 17.52, .2) * (1 - E.inBack(inv(18.2, 18.42, t))), q = squish(t, 17.66, .25, 5, 8); return { x: p.kx + 4, y: p.ky - 330, r: 8, sx: z * q.sx, sy: z * q.sy }; });
+  [['up1', 20, 250, 560, -10], ['up2', 21.25, 806, 480, 9]].forEach(([k, t0, x, y, r]) => W[k].draw(t >= t0 && t < t0 + 1.1, (i, c) => {
+    const s = t0 + i * .04; if (t < s) return null; const z = popIn(t, s, .2) * (1 - E.in(inv(t0 + .84, t0 + 1.04, t))), q = squish(t, s + .1, .36, 4.5, 6);
+    return { x, y: y - bump(s, s + .42, t) * 90, r: r + (i - 1) * 6, sx: z * q.sx, sy: z * q.sy };
+  }));
+  /* taffy: the top of the word leaves with the clock, the bottom follows when it can */
+  const st = t > 22.8 && t < 23.7;
+  if (st) ['U', 'P', '!'].forEach((ch, i) => { const s = t - 22.8125 - i * .02; W.up3.reshape(i, taffy(ch, [-330, -210, -420][i], max(0, s) ** 1.5 * 26000)); });
+  W.up3.draw(st, i => { const s = max(0, t - 23.02 - i * .04); return { x: 400, y: 690 - s * s * 9000, sx: popIn(t, 22.8, .12) * (1 - min(.45, max(0, t - 22.82) * 1.6)), sy: 1 }; });
+  const sx = X => (X - p.cx) * p.cz + 540, sy = Y => (Y - p.cy) * p.cz + 960;
+  W.ask.draw(t > 24.74 && t < 25.7, (i, c) => { const s = 24.76 + i * .045; return t < s ? null : { x: sx(p.kx) + 10, y: sy(p.ky - 318) + sin(t * 24 + i * 2) * 3, r: -4, sx: popIn(t, s, .16) * (1 - E.inBack(inv(25.36 + i * .02, 25.5 + i * .02, t))) }; });
+  W.shh.draw(t > 25.3 && t < 26.35, (i, c) => { const s = 25.3125 + i * .03, z = popIn(t, s, .17) * (1 - E.in(inv(26, 26.18, t))); return t < s ? null : { x: 300, y: 700 + sin(t * 9 + i) * 3, r: -9 + (i % 2 ? 4 : -4), sx: z, sy: z * (1 + hit(t, s + .1, .2, 5, 8) * (t > s + .1 ? 1 : 0)) }; });
+  W.oof.draw(t > 28.18 && t < 29.6, (i, c) => { const s = t - 28.2 - i * .07; if (s < 0) return null; const k = E.out3(min(1, s / .8)), z = E.back(min(1, s / .4)) * (1 - E.inBack(inv(.95, 1.2, s))); return { x: mix(-c.x * .9, 0, k) + 400, y: mix(1000, 640 + (i % 2 ? -26 : 14), k) - s * 34, r: (i - 1) * 9 + sin(s * 5 + i) * 6, sx: z * (1 + sin(s * 12) * .06), sy: z * (1 - sin(s * 12) * .06) }; });
+  const crank = (t > 30 && t < 30.3) || (t > 30.625 && t < 30.96);
+  W.purr.draw(crank || (t > 31.2 && t < 35.9), (i, c) => {
+    const s = 31.22 + i * .07, small = crank && i < 3; if (!small && t < s) return null;
+    const z = small ? .62 : popIn(t, s, .24) * (1 - E.inBack(inv(35.46 + i * .03, 35.72 + i * .03, t))), a = c.x / 300, v = max(p.purr, small ? .8 : 0);
+    return { x: small ? 400 + 176 : 400, y: (small ? 640 : 594) + a * a * 74 + sin(t * 4.4 - i * .8) * 9 + frameNoise(t + i * .1, 11) * 13 * v, r: a * 17 + frameNoise(t + i * .1, 12) * 8 * v, sx: z, sy: z };
+  });
+  W.limp.draw(t > 38.55 && t < 39.8, (i, c) => { const s = t - 38.56 - i * .1; if (s < 0) return null; const k = E.in(min(1, s / .7)); return { x: 400 + 14 * k * (i - 1.5), y: mix(1440, 1590, k), r: (i % 2 ? 1 : -1) * 70 * k, sx: E.out(min(1, s / .2)), sy: E.out(min(1, s / .2)) * (1 - k * .3) }; });
+  W.row.forEach((w, r) => {
+    const a = r < 2 ? 39.86 : 43.5, z = r < 2 ? 43.42 : 48.5;
+    w.draw(t > a && t < z + .5, (i, c) => {
+      const s = a + i * .02 + (r % 2) * .1, note = SONG.find(n => n[3] === r && i >= n[4] && i < n[5]), on = t >= note[0];
+      const q = on ? hit(t, note[0], .3, 4, 7) : 0, out = E.inBack(inv(z + i * .012, z + .26 + i * .012, t));
+      at(c.p[3], 'fill', on ? 'url(#ink-clock)' : 'url(#ink-milk)');
+      return { x: 540, y: w.y + sin(t * 2 + i * .5) * 4 + (on ? -bump(note[0], note[0] + .34, t) * 14 : 0), r: sin(i * 2.1) * 3, sx: popIn(t, s, .3) * (1 - out) * (1 + q * .5), sy: popIn(t, s, .3) * (1 - out) * (1 - q) };
+    });
+  });
+  yarn(t);
+  W.hush.draw(t > 48.2 && t < 49.6, (i, c) => { const s = 48.25 + i * .12; return t < s ? null : { x: 790, y: 640 - i * 20 + sin(t * 5 + i) * 4, r: -8 + i * 4, sx: popIn(t, s, .26) }; });
+  W.hero.draw(t >= 52.5 && t < 59, (i, c) => {
+    const t0 = i < 3 ? 52.5 + i * .02 : 52.8125 + (i - 3) * .03; if (t < t0) return null;
+    const z = mix(2.3, 1, E.out(inv(t0, t0 + .08, t))), q = squish(t, t0 + .07, .34, 4, 5);
+    let y = 400 + (i % 2 ? 14 : -10), r = (i - 2.5) * 3.2;
+    for (const b of [53.125, 53.75, 54.375]) y -= bump(b + i * .028, b + .36 + i * .028, t) * 70;
+    if (t < 55) r += sin(t * 9 + i) * 2;
+    const o = { x: 540, y, r, sx: z * q.sx, sy: z * q.sy };
+    if (i === 1 && t > 55.42) { const d = t - 55.42; return d > 1.2 ? null : add(o, fling(d, -210, -240, -300, 6200)); }
+    /* the headline gives up when he does */
+    const sag = E.io(inv(57.0, 57.8, t)); o.r += sag * (i % 2 ? 16 : -14); o.y += sag * 26;
+    const d = t - 57.94 - i * .035; return d > 0 ? add(o, fling(d, (i - 2.5) * 60, -240, (i % 2 ? 1 : -1) * 190, 6200)) : o;
+  });
+};
+
+/* follow the bouncing yarn */
+const yarn = t => {
+  const on = t > 39.7 && t < 48.9; show(Fx.yarn, on); Fx.thread.forEach(n => show(n, on)); if (!on) return;
+  const stop = SONG.map(([a, , , r, i0, i1]) => { const w = W.row[r], c = w.c.slice(i0, i1); return { t: a, x: 540 + (c[0].x + c[c.length - 1].x) / 2, y: w.y - 150 }; });
+  stop.push({ t: 47.5, x: 960, y: 440 }); stop.unshift({ t: 39.55, x: -160, y: 60 });
+  const pos = s => {
+    if (s >= 47.5) { const d = s - 47.5; return [960 + d * 260, 440 - 620 * d + 1500 * d * d]; }
+    let i = 0; while (i < stop.length - 2 && stop[i + 1].t <= s) i++;
+    const a = stop[i], b = stop[i + 1], k = clamp((s - a.t) / (b.t - a.t));
+    return [mix(a.x, b.x, k), mix(a.y, b.y, k) - (44 + (b.t - a.t) * 54) * 4 * k * (1 - k) * (i ? 1 : .5)];
+  };
+  const [x, y] = pos(t); let q = 0; for (const [a] of SONG) if (t >= a) q = hit(t, a, .28, 5, 9);
+  tf(Fx.yarn, x, y + q * 18, x * .5, 1); at(Fx.yarn, 'transform', `translate(${f1(x)} ${f1(y + q * 24)}) scale(${f3(1 + q)} ${f3(1 - q)}) rotate(${f1(x * .9)})`);
+  let d = `M${P(x, y)}`; for (let i = 1; i <= 16; i++) { const [X, Y] = pos(max(39.56, t - i * .045)); d += `L${P(X, Y + i * i * .35)}`; }
+  Fx.thread.forEach(n => at(n, 'd', d));
+};
+
+const ASLOT = ['back', 'front', 'rest'], KSLOT = ['night', 'belly'];
+const render = time => {
+  const t = mod(time), p = film(t);
+  p.aLslot = ASLOT[round(p.aLslot)]; p.aRslot = ASLOT[round(p.aRslot)]; p.kSlot = KSLOT[round(p.kSlot)];
+  camera(p); Sky.draw(p); Burst.draw(p); Dream.draw(p); Bed.draw(p); Lamp.draw(p); Cat.draw(p); Clock.draw(p); Quilt.draw(p); Fx.draw(p); drawWords(t, p);
+  Wipe.draw(max(t < 45 ? p.wipe1 : 0, 0) || (t > 45 ? p.wipe2 : 0), t > 45);
+  const dark = (1 - p.day) * (p.dream > .5 ? 0 : 1); fade(L.dim, dark * .4); fade(L.veil, dark * .1);
+  fade($('shaft'), round(p.day * 12) / 12);
+  /* the blind, its pull, and a picture that takes every knock personally */
+  const flap = wob(t, 5.3, .03, 5, 3), up = (p.blind - 1 + flap) * 448, by = 640 + up;
+  at($('blind'), 'transform', `translate(0 ${f1(up)})`); at($('cordline'), 'd', `M340 ${f1(by - 8)}V${f1(by + 44)}`); at($('ring'), 'transform', `translate(${f1(340 + wob(t, 5.3, 16, 2, 2))} ${f1(by + 64)})`);
+  at($('picture'), 'transform', `rotate(${f1(p.pic)} 700 236)`);
+  return p;
+};
+
+buildFx(); buildWords(); compile(); bake(poseOf); layout();
+
+/* ══════════════════════════════════════════════════════════════════
+   14. THE SOUNDTRACK
+   No audio files: every note, boing and meow is computed here, once,
+   into a 60-second ring buffer. A sound that runs past the end carries
+   on at the beginning, so the loop has no seam to hear.
+   (Written as one closed function because it runs in a Worker.)
+   ══════════════════════════════════════════════════════════════════ */
+function* soundtrack(SR, SONG) {
+  const { sin, cos, tan, exp, min, max, abs, tanh, floor, round, PI, sqrt } = Math, TAU = PI * 2, B = .625;
+  const LEN = round(60 * SR), outL = new Float32Array(LEN), outR = new Float32Array(LEN), wetL = new Float32Array(LEN), wetR = new Float32Array(LEN);
+  const hz = m => 440 * 2 ** ((m - 69) / 12), clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, mix = (a, b, k) => a + (b - a) * k;
+  const sm = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
+  let seed = 90210; const noise = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed / 2147483648; };
+  /* a contour through [time, value] points, eased between them */
+  const curve = pts => t => { if (t <= pts[0][0]) return pts[0][1]; for (let i = 1; i < pts.length; i++) if (t < pts[i][0]) return mix(pts[i - 1][1], pts[i][1], sm(pts[i - 1][0], pts[i][0], t)); return pts[pts.length - 1][1]; };
+
+  /* ── plumbing ── */
+  const add = (t0, dur, g, pan, send, f) => {
+    let i = round((((t0 % 60) + 60) % 60) * SR) % LEN; const n = round(dur * SR), rel = min(n, round(.008 * SR));
+    const l = g * cos((pan + 1) * PI / 4) * 1.2, r = g * sin((pan + 1) * PI / 4) * 1.2;
+    for (let k = 0; k < n; k++) {
+      let s = f(k / SR, k); if (k > n - rel) s *= (n - k) / rel;
+      outL[i] += s * l; outR[i] += s * r; wetL[i] += s * l * send; wetR[i] += s * r * send;
+      if (++i === LEN) i = 0;
+    }
+  };
+  /* gestures (glides, envelopes, sweeps) are slow: work them out every 16 samples and draw a line between */
+  const slow = f => { let n = 0, v = f(0), d = 0; return x => { if (!(n++ & 15)) { const y = f(x + 16 / SR); d = y === y ? (y - v) / 16 : 0; } return v += d; }; };
+  /* state-variable filter; kind 0 low, 1 band, 2 high. Coefficients refresh every 16 samples */
+  const svf = kind => { let a = 0, b = 0, n = 0, g = 0, k = 1, h = 1; return (x, f, q = .8) => { if (!(n++ & 15)) { g = tan(PI * min(f, SR * .45) / SR); k = 1 / q; h = 1 / (1 + g * (g + k)); } const v3 = x - b, v1 = h * (a + g * v3), v2 = b + g * v1; a = 2 * v1 - a; b = 2 * v2 - b; return kind === 0 ? v2 : kind === 1 ? v1 * k : x - k * v1 - v2; }; };
+  /* band-limited saw */
+  const saw = () => { let p = 0; return f => { const d = f / SR; p += d; if (p >= 1) p -= 1; let s = 2 * p - 1; if (p < d) { const x = p / d; s -= x + x - x * x - 1; } else if (p > 1 - d) { const x = (p - 1) / d; s -= x * x + x + x + 1; } return s; }; };
+  const osc = () => { let p = 0; return f => { p += f / SR; if (p > 1) p -= floor(p); return sin(TAU * p); }; };
+
+  /* ── instruments ── */
+  /* anything you strike is a few decaying sines: [ratio, level, decay]. A two-tap recursion draws them cheaply */
+  const strike = (t, d, g, pan, send, f, parts, click = 0) => {
+    const c = [], r2 = [], y1 = [], y2 = [];
+    for (const [q, a, k] of parts) if (f * q < SR * .45) { const w = TAU * f * q / SR, r = exp(-k / SR); c.push(2 * r * cos(w)); r2.push(r * r); y1.push(-a * sin(w) / r); y2.push(-a * sin(2 * w) / (r * r)); }
+    const n = c.length; let ck = click; const fall = exp(-300 / SR);
+    add(t, d, g, pan, send, () => { let s = 0; for (let i = 0; i < n; i++) { const y = c[i] * y1[i] - r2[i] * y2[i]; y2[i] = y1[i]; y1[i] = y; s += y; } if (click) { s += noise() * ck; ck *= fall; } return s; });
+  };
+  const box = (t, m, v = 1, pan = 0, send = .5) => strike(t, 1.9, .16 * v, pan, send, hz(m), [[1, 1, 2.6], [1.0022, .55, 3], [2, .26, 5], [5.42, .16, 13]]);
+  const marimba = (t, m, v = 1, pan = 0, send = .22) => strike(t, .7, .3 * v, pan, send, hz(m), [[1, 1, 8], [3.98, .32, 22], [9.9, .1, 60]], .12);
+  const glock = (t, m, v = 1, pan = 0, send = .5) => strike(t, 1.6, .12 * v, pan, send, hz(m), [[1, 1, 3.4], [2.76, .45, 9], [5.4, .2, 22]]);
+  /* plucked string: a burst of noise chasing its tail */
+  const pluck = (t, m, v = 1, pan = 0, { len = .55, soft = .55, hold = .972, send = .25 } = {}) => {
+    const D = SR / hz(m), n = floor(D), fr = D - n, buf = new Float32Array(n + 1); let lp = 0, p = 0, last = 0;
+    for (let i = 0; i <= n; i++) { lp = mix(noise(), lp, soft); buf[i] = lp; }
+    let avg = 0; for (let i = 0; i <= n; i++) avg += buf[i] / (n + 1); for (let i = 0; i <= n; i++) buf[i] = (buf[i] - avg) * 1.5;
+    const g = hold ** (n / 100 + .4);
+    add(t, len, .5 * v, pan, send, x => { const q = p === n ? 0 : p + 1, y = buf[q] * fr + buf[q === n ? 0 : q + 1] * (1 - fr); last = (y + last) * .5; buf[p] = last * g; p = q; return y * (1 - sm(len * .7, len, x)); });
+  };
+  const harp = (t, notes, gap, v = .5, dir = 1) => notes.forEach((m, i) => { const k = i / notes.length * 1.2 - .6; score.push(() => pluck(t + i * gap, m, v * mix(.6, 1, i / notes.length), k * dir, { len: 1.5, soft: .35, hold: .993, send: .6 })); });
+  const tuba = (t, m, dur = .32, v = 1, pan = -.08) => { const o = saw(), w = saw(), f = hz(m), lp = svf(0), env = x => min(1, x / .022) * (1 - sm(dur, dur + .09, x)), Q = slow(x => f * (1 - .045 * exp(-x * 42))), C = slow(x => 190 + 620 * env(x) * exp(-x * 5) + f * 1.6), A = slow(x => env(x) * (.75 + .25 * exp(-x * 7))); add(t, dur + .09, .46 * v, pan, .12, x => { const q = Q(x); return lp(o(q) * .6 + w(q * 1.003) * .35, C(x), 1.1) * A(x); }); };
+  const bassoon = (t, m, dur, v = 1, pan = .1, bend = 0) => { const o = saw(), f = hz(m), a = svf(1), b = svf(1), lp = svf(0); add(t, dur + .06, .5 * v, pan, .25, x => { const e = min(1, x / .02) * (1 - sm(dur - .02, dur + .06, x)), s = o(f * (1 + bend * sm(dur * .3, dur, x) + .006 * sin(TAU * 5.5 * x))); return (a(s, 460, 3) * .8 + b(s, 1150, 4) * .35 + lp(s, 700, .8) * .4) * e; }); };
+  /* muted trombone: the sound of a miss */
+  const wah = (t, m, dur, v = 1, pan = .1) => { const o = saw(), f = hz(m), a = svf(1), lp = svf(0); add(t, dur + .05, .5 * v, pan, .3, x => { const e = min(1, x / .02) * (1 - sm(dur - .04, dur + .05, x)), k = sin(PI * clamp(x / dur)); const s = o(f * (1 - .05 * sm(dur * .5, dur, x))); return (a(s, 420 + 1100 * k, 3.2) + lp(s, 500, .8) * .3) * e; }); };
+  const brass = (t, notes, dur, v = 1, hold = .75) => notes.forEach((m, i) => score.push(() => { const o = saw(), w = saw(), f = hz(m), lp = svf(0), pan = (i / (notes.length - 1 || 1) - .5) * 1.1, env = x => min(1, x / .016) * (1 - sm(dur - .02, dur + .1, x)) * mix(1, hold, sm(0, .16, x)); const A = slow(env), Q = slow(x => f * (1 + .005 * sm(.2, .5, x) * sin(TAU * 5.6 * x))), C = slow(x => 500 + 3600 * env(x) * (.45 + .55 * exp(-x * 5))); add(t, dur + .1, .15 * v, pan, .3, x => { const q = Q(x); return lp(o(q) + w(q * 1.006), C(x), .9) * A(x); }); }));
+  /* electric piano for the cosy part */
+  const keys = (t, notes, dur, v = 1) => notes.forEach((m, i) => score.push(() => { const f = hz(m), A = slow(x => min(1, x / .004) * exp(-1.15 * x) * (1 - sm(dur, dur + .25, x)) * (1 + .12 * sin(TAU * 4.2 * x))), M = slow(x => 1.1 * exp(-3 * x)); add(t + i * .012, dur + .25, .105 * v, (i % 2 ? .35 : -.35), .35, x => { const s = sin(TAU * f * x); return sin(TAU * f * x + M(x) * s + (x < .4 ? .22 * exp(-16 * x) * sin(TAU * f * 14 * x) : 0)) * A(x); }); }));
+  const pad = (t, notes, dur, v = 1, a = .5, r = .8) => notes.forEach((m, i) => score.push(() => { const f = hz(m), o1 = saw(), o2 = saw(), lp = svf(0), A = slow(x => sm(0, a, x) * (1 - sm(dur, dur + r, x))); let n = 0, p = 0, q = 0, cut = 620;
+    /* so mellow that a quarter of the samples will do; draw lines between them */
+    add(t, dur + r, .052 * v, (i / (notes.length - 1 || 1) - .5) * 1.4, .6, x => { const j = n++ & 3; if (!j) { if (!(n & 60)) cut = 620 + 260 * sin(TAU * .13 * x + i); p = q; q = lp(o1(f * 4.012) + o2(f * 3.988), cut * 4, .7); } return (p + (q - p) * j * .25) * A(x); }); }));
+
+  /* ── drums ── */
+  const kick = (t, v = 1, lo = 48, hi = 150, d = 11) => { let p = 0; add(t, .5, .85 * v, 0, .04, x => { p += (lo + (hi - lo) * exp(-x * 34)) / SR; return sin(TAU * p) * exp(-d * x) + noise() * .16 * exp(-x * 220); }); };
+  const snap = (t, v = 1, pan = .2) => { const a = svf(1), b = svf(1); add(t, .16, .9 * v, pan, .4, x => { const e = exp(-x * 55) + .7 * exp(-abs(x - .011) * 300) * (x > .009 ? 1 : 0); return a(noise(), 1750, 3) * e + b(noise(), 3300, 4) * e * .5; }); };
+  const rim = (t, v = 1, pan = 0) => add(t, .08, .3 * v, pan, .2, x => (sin(TAU * 1720 * x) + .6 * sin(TAU * 2480 * x)) * exp(-x * 95) + noise() * .3 * exp(-x * 200));
+  const hat = (t, v = 1, d = 60, pan = .3) => { const h = svf(2); add(t, min(.4, 6 / d), .2 * v, pan, .08, x => h(noise(), 7200, .8) * exp(-x * d)); };
+  const brush = (t, v = 1, pan = -.1) => { const h = svf(1); add(t, .22, .55 * v, pan, .2, x => h(noise(), 2600, .7) * exp(-x * 20) * min(1, x / .004)); };
+  const crash = (t, v = 1, d = 2.4) => { const h = svf(2), b = svf(1); add(t, 1.9, .3 * v, .1, .35, x => (h(noise(), 5200, .7) * .8 + b(noise(), 3100, 1.5) * .5) * exp(-x * d) * min(1, x / .002)); };
+  const boom = (t, v = 1) => { let p = 0; const lp = svf(0); add(t, 1.1, 1 * v, 0, .18, x => { p += (38 + 95 * exp(-x * 16)) / SR; return tanh(1.6 * sin(TAU * p)) * exp(-4.6 * x) + lp(noise(), 320 * exp(-x * 5) + 60, .8) * exp(-7 * x) * .9; }); };
+
+  /* ── foley ── */
+  const tick = (t, tock, v = 1, pan = .45) => { const f = tock ? 1240 : 1720; add(t, .06, .34 * v, pan, .3, x => (sin(TAU * f * x) + .5 * sin(TAU * f * 1.52 * x)) * exp(-x * 110) + noise() * .25 * exp(-x * 500)); };
+  const pop = (t, v = 1, pan = 0, f = 420) => { const o = osc(); add(t, .09, .42 * v, pan, .15, x => o(f + f * 3.2 * sm(0, .05, x)) * exp(-x * 34) * min(1, x / .001)); };
+  const blip = (t, m, v = 1, pan = 0, up = .22) => { const o = osc(), f = hz(m); add(t, .14, .26 * v, pan, .2, x => { const s = o(f * (1 + up * sm(0, .1, x))); return (s + .25 * s * s * s) * min(1, x / .004) * exp(-x * 17); }); };
+  const air = (t, d, f0, f1, v = 1, pan0 = 0, pan1 = pan0, q = 1.3) => { const b = svf(1); for (const [p, g] of pan0 === pan1 ? [[pan0, 0]] : [[pan0, 1], [pan1, 2]]) { const bb = g === 2 ? svf(1) : b; const A = slow(x => { const k = x / d; return max(0, sin(PI * k)) ** 1.4 * (g === 0 ? 1 : g === 1 ? 1 - k : k); }); add(t, d, .85 * v, p, .22, x => bb(noise(), mix(f0, f1, x / d), q) * A(x)); } };
+  const thud = (t, v = 1, pan = 0, f = 150) => { let p = 0; const lp = svf(0); add(t, .3, .8 * v, pan, .14, x => { p += (f * .42 + f * .7 * exp(-x * 40)) / SR; return sin(TAU * p) * exp(-15 * x) + lp(noise(), 1500 * exp(-x * 30) + 200, .8) * exp(-x * 26) * .6; }); };
+  const slap = (t, v = 1, pan = .2) => { const b = svf(1), c = svf(2); thud(t, v, pan, 190); add(t, .14, .8 * v, pan, .25, x => (b(noise(), 1500, 1) + c(noise(), 4200, .7) * .35) * exp(-x * 42)); };
+  const poof = (t, v = 1, d = .5, pan = 0) => { const lp = svf(0); add(t, d, .9 * v, pan, .25, x => lp(noise(), 2100 * exp(-x * 6) + 260, .7) * min(1, x / .006) * exp(-x * 5.5 / d * .6)); };
+  const whistle = (t, d, f, v = 1, pan = 0, vib = .012, send = .3, env) => { const o = osc(), b = svf(1), Q = slow(x => f(x) * (1 + vib * sin(TAU * 6.4 * x))), A = slow(env || (x => min(1, x / .03) * (1 - sm(d - .05, d, x)))); add(t, d, .2 * v, pan, send, x => { const q = Q(x), s = o(q); return (s + .16 * s * abs(s) + b(noise(), q, 6) * .16) * A(x); }); };
+  /* the cartoon spring: a jaw harp whose mouth keeps opening and closing */
+  const boing = (t, v = 1, f = 118, d = .95, rate = 11, pan = 0) => { const o = saw(), s = osc(), a = svf(1), b = svf(1); const wah = x => .5 + .5 * cos(TAU * (rate * x - rate * .22 * x * x / d)), W = slow(wah), A = slow(x => exp(-3.6 * x / d * .95) * min(1, x / .003) * (1 - sm(d * .85, d, x))), Q = slow(x => f * (1 + .55 * exp(-x * 9) + .1 * wah(x) * exp(-x * 2))); add(t, d, .62 * v, pan, .2, x => { const e = A(x), w = W(x), q = Q(x), z = o(q); return (a(z, 420 + 1900 * w * w, 4.5) * 2 + b(z, 950 + 2600 * w, 6) * 1.1 + s(q) * .26) * e; }); };
+  const squeak = (t, v = 1, f = 900, d = .2, pan = .3) => { const o = saw(), a = svf(1), b = svf(1); add(t, d, .55 * v, pan, .2, x => { const k = x / d, q = f * (1 + .75 * sin(PI * min(1, k * 1.15))); const s = o(q); return (a(s, q * 2, 4) + b(s, 3200, 5) * .5) * sin(PI * k) ** .6; }); };
+  const creak = (t, d, f0, f1, v = 1, pan = 0) => { const a = svf(1), b = svf(1); let p = 0; add(t, d, .7 * v, pan, .25, x => { const k = x / d, f = mix(f0, f1, k) * (1 + .12 * sin(TAU * 7 * x)); p += f / SR; let hitv = 0; if (p >= 1) { p -= 1; hitv = 1 + noise() * .4; } return (a(hitv * 9, 900 + 700 * k, 9) + b(hitv * 9, 2100 + 900 * k, 11) * .6) * sin(PI * k) ** .5; }); };
+  const cricket = (t, v = 1, pan = .5) => add(t, .34, .06 * v, pan, .5, x => sin(TAU * 4350 * x) * max(0, sin(TAU * 21 * x)) ** 2 * sin(PI * x / .34));
+  const chirp = (t, v = 1, pan = -.5, f = 2700) => { const o = osc(); add(t, .1, .1 * v, pan, .6, x => o(f + 900 * sin(PI * x / .1)) * sin(PI * x / .1)); };
+  const shush = (t, d, v = 1, pan = 0) => { const h = svf(2), b = svf(1); add(t, d, .5 * v, pan, .3, x => (h(noise(), 3600, .7) * .5 + b(noise(), 2600, 1.6) * .6) * min(1, x / .05) * (1 - sm(d * .45, d, x))); };
+
+  /* ── the clock ── two little bells and a hammer in a hurry */
+  const ringing = (t, d, v = 1, { rate = () => 23, bend = () => 1, cut = 9000, env = () => 1, pan = .35 } = {}) => {
+    const part = [[1396.9, 1, 15], [1396.9 * 2.74, .5, 24], [1396.9 * 5.1, .16, 44], [1760, .9, 15], [1760 * 2.72, .42, 24], [1760 * 5.2, .12, 44]], ph = part.map(() => 0), amp = part.map(() => 0), fall = part.map(q => exp(-q[2] / SR)), lp = svf(0), h = svf(2);
+    const Rt = slow(rate), Bd = slow(bend), A = slow(x => env(x) * min(1, x / .004)); let c = 0, n = 0, hitE = 0;
+    add(t, d, .11 * v, pan, .2, x => {
+      c += Rt(x) / SR; if (c >= 1) { c -= 1; n ^= 1; hitE = 1; for (let i = n * 3; i < n * 3 + 3; i++) amp[i] = part[i][1]; }
+      let s = 0; const b = Bd(x);
+      for (let i = 0; i < 6; i++) { ph[i] += part[i][0] * b / SR; if (ph[i] > 1) ph[i] -= 1; s += sin(TAU * ph[i]) * amp[i]; amp[i] *= fall[i]; }
+      hitE *= .985;
+      return lp(s + h(noise(), 5000, .7) * hitE * .7, cut, .7) * A(x);
+    });
+  };
+
+  /* ── voices ── a buzzing source and a mouth that moves. Cats are mostly vowels */
+  const voice = (t, d, pitch, v = 1, { pan = 0, send = .3, size = 1, shape = 'mew', breath = .05, vib = .012, env, metal = 0 } = {}) => {
+    const o = saw(), s2 = osc(), a = svf(1), b = svf(1), c = svf(1), lp = svf(0), n1 = svf(1), M = osc();
+    const F = { mew: [[0, 330, 950], [.1, 480, 2050], [.38, 900, 1750], [.72, 640, 1080], [1, 360, 780]], yawn: [[0, 420, 1500], [.2, 800, 1650], [.5, 980, 1420], [.8, 620, 980], [1, 340, 700]], oof: [[0, 620, 1000], [.5, 480, 860], [1, 280, 700]], ah: [[0, 700, 1200], [.15, 940, 1500], [1, 860, 1380]], mmm: [[0, 280, 900], [1, 300, 1000]] }[shape];
+    const f1 = slow(curve(F.map(p => [p[0] * d, p[1] * size]))), f2 = slow(curve(F.map(p => [p[0] * d, p[2] * size])));
+    const E = slow(env || (x => min(1, x / .035) * (1 - sm(d * .62, d, x)))), Q = slow(x => pitch(x) * (1 + vib * sm(.12, .35, x) * sin(TAU * 5.8 * x)));
+    add(t, d, .62 * v, pan, send, x => {
+      const q = Q(x), g1 = f1(x), g2 = f2(x), nz = noise() * breath; let s = o(q) + nz * 3; if (metal) s *= 1 - metal + metal * M(q * 2.76);
+      return (a(s, g1, 4) * .85 + b(s, g2, 6.5) * .95 + c(s, 3300 * size, 8) * .3 + s2(q) * .17 + lp(s, 900, .7) * .1 + n1(nz * 6, g2, 2) * .5) * E(x);
+    });
+  };
+  const mew = (t, m, d, v = 1, o = {}) => { const f = hz(m); voice(t, d, curve([[0, f * .84], [d * .22, f * 1.04], [d * .55, f], [d, f * .8]]), v, o); };
+  const purr = (t, d, v = 1, env) => {
+    const a = svf(1), b = svf(1), lp = svf(0), br = slow(x => sin(TAU * x / 2.5)), A = slow(env); let p = 0, k = 0;
+    add(t, d, 1.5 * v, 0, .06, x => {
+      const breathe = br(x), rate = 24.5 + 2.2 * breathe; p += rate / SR; if (p >= 1) { p -= 1; k = .8 + noise() * .2; }
+      const e = sm(0, .13, p) * exp(-p * 4.6) * k * 1.5, n = noise();
+      return (sin(TAU * 74 * x) * .2 * e + a(n * e, 200, 2) * .72 + b(n * e, 600 + 170 * breathe, 1.4) * .95 + lp(n * e, 1900, .7) * .16) * (.74 + .26 * breathe) * A(x);
+    });
+  };
+  const snore = (t, v = 1, out = 1) => {                                   // in: a rattle. out: a tiny whistle
+    const a = svf(1), b = svf(1); let p = 0;
+    add(t, 1.12, .95 * v, -.2, .22, x => { const k = x / 1.12, e = sin(PI * k) ** 1.2; p += (27 + 5 * k) / SR; if (p > 1) p -= 1; const n = noise() * (.25 + .75 * exp(-p * 4)); return (a(n, 300 + 130 * k, 2.4) * .9 + b(n, 1050 + 240 * k, 3) * .35) * e; });
+    if (out) whistle(t + 1.32, .95, curve([[0, 930], [.16, 1130], [.95, 690]]), .3 * v, -.1, .022, .5, x => min(1, x / .12) * (1 - sm(.35, .95, x)));
+    if (out) air(t + 1.25, 1.05, 900, 600, .1 * v, -.2);
+  };
+  const tinySnore = (t, v = 1) => { ringing(t, .5, .4 * v, { rate: x => 15 - 6 * x, bend: x => .62 + .1 * x, cut: 3200, env: x => sin(PI * x / .5), pan: .4 }); whistle(t + .58, .55, curve([[0, 1500], [.55, 1080]]), .16 * v, .4, .02, .5, x => sin(PI * x / .55)); };
+
+  /* ══ the score ══ */
+  const score = [], S = f => score.push(f), each = (list, f) => list.forEach((x, i) => S(() => f(x, i)));
+
+  /* ACT 1. shhh, everyone is asleep */
+  each([0, 1, 2, 3, 4, 5, -1], i => tick(i * B, i & 1, .5));
+  each([[0, 81], [1, 84], [1.5, 88], [2, 86], [3, 84], [4, 82], [5, 86], [5.5, 84]], ([b, m]) => box(b * B, m, .62, .15 - .1 * (b % 3)));
+  each([[0, 65], [2, 69], [4, 70]], ([b, m]) => box(b * B, m, .4, -.2));
+  pad(-1.3, [53, 57, 60, 64], 3.5, .55, 1.1, .4); pad(2.5, [58, 62, 65, 69], 1.1, .55, .4, .16);
+  each([1.62, 1.75, 2.98], (t, i) => chirp(t, .6, -.7, 2600 + i * 300));
+  S(() => snore(0, .8)); S(() => snore(2.5, .7, 0));
+  each([0, 1, 2, 3, 4, 5], i => { const t = .35 + i * .12 + .38; marimba(t, [65, 69, 72, 77, 79, 84][i], .55, (i - 2.5) * .22); thud(t, .16, (i - 2.5) * .22, 120); });
+  /* one eye. two eyes. seven o'clock. */
+  S(() => pluck(3.75, 96, .75, .4, { len: .22, send: .12 })); S(() => pluck(4.0625, 100, .75, .5, { len: .22, send: .12 })); S(() => { rim(4.375, .9, .4); tick(4.43, 1, 1, .4); }); S(() => bassoon(4.45, 45, .14, .45, .3));
+  S(() => air(4.58, .38, 380, 2600, .8, .4)); S(() => whistle(4.6, .36, curve([[0, 260], [.36, 900]]), .4, .4, 0));
+  /* RING */
+  S(() => ringing(5, 2.42, 1.1)); S(() => ringing(7.42, 5.02, .5, { cut: 2600, env: x => (x < 2.6 ? .55 : 1) * (.8 + .2 * sin(TAU * 1.6 * x)) }));
+  S(() => crash(5, 1.1)); S(() => boom(5, .75)); brass(5, [53, 60, 65, 68, 71], .34, 1.15);
+  S(() => voice(5.02, .52, curve([[0, 700], [.07, 1500], [.3, 1280], [.52, 760]]), .5, { shape: 'ah', pan: -.3, vib: .05, breath: .16 }));   // MROW
+  S(() => pop(5, .8, -.2, 700)); S(() => air(5.02, .26, 900, 3400, .5, -.4)); each([0, 1, 2, 3], i => rim(5.05 + i * .06, .5, -.4));               // bubble, blind
+  each([0, 1, 2, 3], i => tuba(5 + i * B, [41, 36, 41, 36][i], .2, .9)); each([1, 3, 5, 7], i => brush(5 + i * B / 2, .55));
+  each([0, 1, 2, 3], i => kick(5 + i * B, .6)); each([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], i => marimba(5 + i * B / 4, [77, 80, 83, 80][i % 4] + (i > 7 ? 1 : 0), .42, i % 2 ? .4 : -.4, .1));
+  S(() => { thud(5.94, 1.1, -.2, 120); boing(5.95, .4, 84, .6, 9, -.2); poof(5.94, .5); });
+  S(() => bassoon(6.2, 60, .5, .4, -.2, -.1));                    // …and the eyelids go back down
+  each([0, 1, 2, 3, 4], i => marimba(7.62 + i * .05, 74 - i * 5, .4, (i - 2) * .3));
+  /* i'm up */
+  each([[7.5, 53], [7.8125, 56], [8.125, 60]], ([t, m]) => pluck(t, m, .9, -.1)); S(() => creak(8.12, .24, 60, 130, .55, -.2));
+  S(() => voice(8.42, .24, curve([[0, 330], [.24, 370]]), .42, { shape: 'mmm', pan: -.1, breath: .1 })); S(() => voice(8.74, .36, curve([[0, 400], [.12, 470], [.36, 300]]), .5, { shape: 'mew', pan: -.1, breath: .1 }));
+  each([8.62, 8.86, 9.08], (t, i) => pluck(t, [84, 88, 86][i], .5, -.1, { len: .2 }));
+  S(() => { rim(9.375, 1.3, -.1); slap(9.375, .55, -.1); squeak(9.38, .28, 520, .12, -.1); }); each([0, 1, 2, 3, 4], i => marimba(9.8 + i * .075, [77, 74, 72, 69, 65][i], .45, .1 + i * .08));
+  S(() => snore(9.62, .5));
+
+  /* ACT 2. swat */
+  each([[10, 41], [10.625, 45], [11.25, 46], [11.875, 47], [12.5, 48], [12.8125, 36], [13.125, 48]], ([t, m]) => tuba(t, m, .2, .82));
+  each([10.3125, 10.9375, 11.5625, 12.1875], t => snap(t, .75)); each([12.8125, 13.4375], t => snap(t, .6));
+  for (let i = 0; i < 12; i++) S(() => hat(10 + i * B / 2 + (i % 2 ? .06 : 0), i % 2 ? .3 : .5));
+  each([[10.15, 77], [10.3, 80], [10.9, 77], [11.05, 75], [11.55, 74], [11.7, 77]], ([t, m]) => pluck(t, m, .6, .3));
+  each([[10.625, .1, 58], [11.25, .5, 57], [11.875, .3, 56]], ([t, p, m], i) => { air(t - .16, .18, 700, 2400, .6, p - .3, p); slap(t, 1, p); wah(t + .09, m, .26, .55, .2); rim(t + .05, .35, p); rim(t + .11, .2, p); });
+  each([[10.5, 81], [11.1, 84], [11.72, 88]], ([t, m]) => blip(t, m, .9, .5, .5)); each([10.8, 11.44, 12.32], t => tick(t, 1, .9, .5));
+  S(() => whistle(11.74, .56, curve([[0, 900], [.26, 1900], [.56, 1150]]), .35, .4));
+  /* nyah nyah */
+  each([[12.5, 84, .28], [12.8125, 81, .28], [13.125, 86, .13], [13.28, 84, .28]], ([t, m, d]) => { glock(t, m, 1.5, .4, .2); voice(t, d, curve([[0, hz(m) * .96], [d, hz(m)]]), .22, { shape: 'ah', pan: .4, metal: .35, size: 1.35 }); });
+  S(() => voice(13.59, .42, curve([[0, hz(81)], [.12, hz(81)], [.42, hz(74)]]), .22, { shape: 'ah', pan: .4, metal: .35, size: 1.35 })); S(() => glock(13.59, 81, 1, .4));
+  S(() => whistle(13.44, .6, curve([[0, 300], [.6, 620]]), .28, .3, .004)); S(() => { glock(14.0625, 89, 1.15, .4, .1); glock(14.0625, 84, .8, .4, .1); });               // going up. ding!
+  S(() => air(14.36, .16, 2600, 800, .7, .3, -.3)); each([14.45, 14.56], (t, i) => tick(t, i, .35)); S(() => { const o = osc(); add(14.64, .16, .5, .35, .2, x => o(x < .06 ? 420 - 3600 * x : 190 + 1900 * (x - .06)) * sin(PI * x / .16)); });   // gulp
+  S(() => whistle(14.77, .2, curve([[0, 1700], [.2, 700]]), .4, .35, 0)); S(() => air(14.84, .16, 500, 1800, .8, 0, .3));
+  /* SPLAT */
+  S(() => { boom(15, 1.15); slap(15, 1.5, .3); squeak(15.01, .9, 1150, .3, .35); crash(15, .5, 5); }); brass(15, [41, 48, 53], .16, 1.2); S(() => ringing(15.02, .5, .3, { rate: () => 9, bend: x => 1 - x * .5, env: x => 1 - x / .5 }));
+  each([15.3125, 15.625], (t, i) => squeak(t, .5, 860 - i * 130, .18, .35)); S(() => { const lp = svf(1); add(15.92, .2, .8, .3, .2, x => lp(noise(), 400 + 3000 * x / .2, 5) * sin(PI * x / .2)); });
+  each([16.03, 16.15], (t, i) => pluck(t, 91 - i * 3, .6, .35, { len: .2 }));
+  S(() => { boing(16.25, 1.1, 128, 1.05, 12, .3); whistle(16.25, .3, curve([[0, 500], [.3, 1500]]), .3, .3, 0); });
+  /* the kettle */
+  S(() => { const lp = svf(0), o = osc(); add(16.58, .36, .5, .35, .1, x => (lp(noise(), 500 + 900 * x, 1) + .4 * o(90 + 160 * x)) * sm(0, .3, x)); });
+  S(() => { const a = osc(), b = osc(), h = svf(1), e = x => min(1, x / .06) * (1 - sm(.48, .58, x)), r = x => 1 - .16 * exp(-x * 22); add(16.88, .58, .15, .35, .3, x => (a(1480 * r(x)) + b(1870 * r(x)) * .8 + h(noise(), 4200, .9) * 1.4) * e(x)); });
+  S(() => { glock(17.52, 96, 1.3, .4); glock(17.6, 100, 1.3, .4); });
+  for (let i = 0, t = 17.96; t < 18.7; i++) { const T = t; S(() => { const o = osc(), f = i % 2 ? 330 : 250; add(T, .08, .4, .45, .1, x => o(f * (1 + .5 * exp(-x * 60))) * exp(-x * 40)); }); t += .085 - .045 * (T - 17.96) / .75; }
+  S(() => creak(18.68, .07, 200, 90, .4, .4)); S(() => { air(18.75, .4, 800, 3800, .8, .4, 0); whistle(18.76, 1.2, curve([[0, 420], [.58, 1480], [1.2, 520]]), .5, .2); });
+
+  const early = score.length;                               // everything up to here is enough to open with
+
+  /* ACT 3. boing */
+  each([[20, 0], [21.25, 1], [22.5, 2]], ([t, i]) => { boing(t, .95 + i * .12, [98, 88, 74][i], [.8, .9, .34][i], 10); kick(t, 1); thud(t, .6); voice(t + .015, .26 + i * .03, curve([[0, 560 + i * 110], [.09, 980 + i * 190], [.26, 640 + i * 90]]), .62, { shape: 'mew', pan: -.1 }); });
+  each([[20.3125, 65, 69], [20.625, 60, 0], [20.9375, 65, 69], [21.5625, 67, 70], [21.875, 60, 0], [22.1875, 67, 72]], ([t, a, b]) => { if (b) { marimba(t, a + 12, .55, .3); marimba(t, b + 12, .55, .3); brush(t, .35); } else tuba(t, a - 24, .18, .8); });
+  each([[20, 41], [21.25, 43]], ([t, m]) => tuba(t, m, .24, .9)); each([[20.03, 84], [21.28, 86]], ([t, m]) => { glock(t, m, 1.1, .1); glock(t + .09, m + 5, 1.1, .1); });
+  S(() => whistle(20.22, 1, curve([[0, 520], [.5, 1150], [1, 560]]), .22, .2)); S(() => whistle(21.5, .98, curve([[0, 560], [.5, 1560], [.98, 560]]), .24, -.2));
+  S(() => voice(22.56, .26, curve([[0, 520], [.26, 900]]), .3, { shape: 'mmm', vib: .06 })); S(() => creak(22.52, .3, 40, 150, .7)); for (let i = 0; i < 8; i++) S(() => brush(22.5 + i * B / 16, .2 + i * .07));
+  S(() => { boom(22.8125, 1.1); crash(22.8125, .8); boing(22.82, .6, 150, .5, 14); air(22.82, 1.5, 500, 4200, 1.1, -.2, .2, .8); voice(22.83, .5, curve([[0, 620], [.08, 1240], [.5, 700]]), .5, { shape: 'ah' }); });
+  S(() => whistle(22.84, 1.5, curve([[0, 340], [.6, 1500], [1.5, 2900]]), .55, 0, .01, .6, x => min(1, x / .05) * (1 - sm(.7, 1.5, x)))); S(() => ringing(22.84, 1.2, .55, { bend: x => 1.12 - .22 * x, env: x => 1 - sm(.2, 1.2, x), pan: 0 }));
+  /* in space no one can hear you ring */
+  pad(23.9, [65, 72, 76, 79, 83], 2.0, .42, .5, .35); each([[24.2, 96], [24.5, 91], [24.85, 100], [25.55, 98], [25.8, 95], [26.0, 103]], ([t, m], i) => box(t, m, .34, i % 2 ? .7 : -.7, 1.3));
+  S(() => ringing(24.72, .3, .5, { rate: () => 17, bend: x => 1 + x * .5, env: x => sin(PI * x / .3) ** .5, pan: -.4 })); S(() => bassoon(25, 41, .2, .5, .4));
+  S(() => shush(25.3, .46, 1.35, .3)); S(() => blip(25.37, 93, 1, -.4, .5)); S(() => bassoon(25.84, 43, .26, .45, .4, -.12));
+  S(() => pluck(25.97, 88, .9, -.3)); S(() => pluck(26.12, 82, .9, -.3));
+  S(() => whistle(26.27, 1.84, curve([[0, 2100], [.5, 1750], [1.84, 260]]), .5, 0, .016, .3, x => (.45 + .55 * sm(.6, 1.8, x)) * min(1, x / .04)));
+  S(() => voice(26.3, 1.8, curve([[0, 900], [.25, 1250], [1.8, 520]]), .34, { shape: 'ah', vib: .035, metal: .3, size: 1.35, env: x => min(1, x / .06) * (.4 + .6 * sm(.8, 1.75, x)) })); S(() => air(26.4, 1.74, 500, 2600, .7, 0));
+  S(() => pluck(27.62, 84, .8, -.1)); each([27.86, 27.92], (t, i) => pluck(t, 89 + i * 2, .8, -.1, { len: .15 }));
+  /* WHUMP */
+  S(() => { boom(28.125, 1.45); poof(28.125, 1.1, .9); slap(28.125, .7, 0); boing(28.14, .85, 62, 1.3, 7); crash(28.125, .4, 4); }); brass(28.125, [29, 36, 41], .2, 1.1);
+  S(() => voice(28.16, .42, curve([[0, 420], [.07, 390], [.42, 205]]), .95, { shape: 'oof', breath: .25, vib: 0 })); S(() => ringing(28.16, .6, .35, { rate: () => 7, bend: x => 1 - x * .2, env: x => 1 - x / .6, pan: 0 }));
+  each([28.55, 28.72, 28.89, 29.02], (t, i) => chirp(t, 1.2, i % 2 ? .4 : -.4, 2300 + (i % 2) * 260)); each([29.15, 29.42, 29.64], (t, i) => pluck(t, [79, 81, 84][i], .55, .1));
+
+  /* ACT 4. an engine starts */
+  S(() => purr(30, .34, 1, x => sin(PI * min(1, x / .34)) ** .4)); S(() => purr(30.625, .36, 1.1, x => sin(PI * min(1, x / .36)) ** .4)); S(() => purr(31.22, 4.42, 1.25, x => sm(0, .16, x) * (1 - sm(4.24, 4.42, x)))); S(() => purr(37.3, 2.5, .8, x => sm(0, .3, x) * (1 - sm(2, 2.5, x))));
+  each([[30, 36], [30.625, 40]], ([t]) => thud(t, .3, 0, 90));
+  keys(29.8, [65, 69, 72, 76], .6, .6); keys(31.25, [53, 60, 64, 69], 1.1, 1.1); keys(32.5, [50, 60, 65, 69, 76], 2.3, 1.05); keys(35, [55, 62, 65, 70, 74], .55, 1); keys(37.5, [48, 58, 64, 69, 74], 2, .8);
+  each([[31.25, 29], [32.5, 38], [33.4375, 38], [33.75, 33], [35, 31]], ([t, m]) => tuba(t, m, .34, .55)); each([31.25, 32.5, 33.4375, 33.75, 35], t => kick(t, .55, 46, 110, 9)); each([31.875, 33.125, 34.375], t => { rim(t, .5); brush(t, .3); });
+  for (let i = 0; i < 13; i++) { const t = 31.25 + i * B / 2 + (i % 2 ? .07 : 0); if (t < 35.4) S(() => hat(t, i % 2 ? .22 : .34, 80)); }
+  for (let i = 0; i < 60; i++) S(() => { const t = 30.6 + 9 * (.5 + .5 * noise()); add(t, .006, .05 + .05 * abs(noise()), noise() * .7, 0, x => noise() * exp(-x * 900)); });   // a little vinyl dust
+  each([31.875, 32.5, 33.125, 33.75, 34.375, 35], (t, i) => poof(t, .2, .2, i % 2 ? .4 : -.4)); S(() => { squeak(31.74, .4, 760, .14, .1); poof(31.72, .5, .3); });
+  S(() => ringing(32.5, .95, .85, { rate: x => 23 - 14 * x, bend: x => 1 - .2 * x * x, env: x => 1 - sm(.2, .95, x), cut: 6000, pan: .05 }));
+  each([[33.125, 81], [33.75, 77], [34.375, 72]], ([t, m], i) => { thud(t, .5, .05, 130); glock(t + .01, m, 1.3 - i * .2, .05); bassoon(t + .06, m - 24, .3, .3, .1, -.05); });
+  S(() => { for (let i = 0; i < 5; i++) blip(34.98 + i * .035, 84 + i * 2, .5, .1, .1); }); S(() => { rim(35.3, 1.1, .1); rim(35.37, .9, .1); });
+  /* it's catching */
+  const yawn = (t, d, f, v, o) => voice(t, d, curve([[0, f * .8], [d * .3, f * 1.36], [d * .55, f * 1.2], [d, f * .5]]), v, { shape: 'yawn', breath: .12, vib: .02, env: x => sm(0, d * .22, x) * (1 - sm(d * .66, d, x)), ...o });
+  S(() => yawn(35.64, 1.3, 430, .92, { pan: -.05 })); S(() => air(35.6, 1.3, 500, 1500, .35)); S(() => whistle(36.5, .82, curve([[0, 640], [.4, 980], [.82, 560]]), .22, .1, .05, .9, x => sin(PI * x / .82)));
+  S(() => { const o = osc(); add(37.28, .1, .4, .1, .2, x => o(300 - 1200 * x) * sin(PI * x / .1)); }); each([0, 1, 2, 3, 4], i => tick(37.33 + i * .04, i & 1, .3, .1));
+  S(() => yawn(37.54, 1.06, 760, .62, { pan: .1, metal: .4, size: 1.4 })); S(() => ringing(37.7, .8, .22, { rate: x => 14 - 8 * x, bend: x => .9 - .2 * x, env: x => sin(PI * x / .8) }));
+  S(() => whistle(38.05, .26, curve([[0, 900], [.26, 380]]), .3, .1, 0)); each([38.31, 38.56, 38.69], (t, i) => tick(t, 1, .9 - i * .25, .1));
+  each([[38.6, 77], [38.72, 74], [38.84, 70], [38.98, 65]], ([t, m], i) => { glock(t, m, .8 - i * .12, .1); });
+  S(() => air(39.1, 1.05, 400, 1500, .55, -.4, .4, .7)); harp(39.3, [53, 57, 60, 64, 65, 69, 72, 76, 77, 81, 84, 88, 89], .046, .5);
+
+  /* ACT 5. lullaby: Brahms, sung by a professional */
+  each(SONG, ([t, b, m], i) => { const d = b * B * (b > 1 ? .96 : 1.06), f = hz(m), prev = i ? hz(SONG[i - 1][2]) : f * .9; voice(t - .02, d, curve([[0, mix(prev, f, .55)], [.07, f * 1.015], [.13, f], [d * .8, f], [d, f * .96]]), .7, { shape: 'mew', pan: -.05, send: .55, vib: .014, breath: .07 }); box(t, m + 12, .55, .3, .7); });
+  each([[40.625, 41, [65, 69]], [42.5, 36, [64, 67, 70]], [44.375, 41, [65, 69]], [46.25, 36, [64, 67, 70]], [48.125, 41, [65, 69, 72]]], ([t, b, c], i) => { pluck(t, b + 12, 1.05, -.2, { len: 1.4, soft: .75, hold: .99, send: .5 }); if (i < 4) for (const k of [1, 2]) c.forEach((m, j) => pluck(t + k * B + j * .012, i === 2 && k > 0 ? m - (j ? 2 : 1) : m, .42, .25, { len: .8, soft: .6, hold: .985, send: .5 })); });
+  pad(40.1, [53, 57, 60], 2.2, .75, .5, .6); pad(42.5, [53, 58, 60], 1.7, .7, .4, .5); pad(44.375, [53, 57, 60], .6, .75, .3, .4); pad(45, [52, 58, 60], 1.2, .75, .3, .4); pad(46.25, [48, 58, 64], 1.7, .75, .3, .5); pad(48.125, [41, 53, 57, 60, 65], 1.3, .8, .4, .7);
+  S(() => { tick(44.375, 0, 1, .3); tick(46.25, 1, 1, .3); }); each([[48.125, 77], [48.28, 81], [48.44, 84], [48.75, 89]], ([t, m]) => box(t, m, .5, .2, .8));
+  each([40.9, 42.2, 43.4, 45.3, 47.2, 48.6], (t, i) => cricket(t, .7, i % 2 ? .7 : -.7)); S(() => shush(48.3, .9, .6, 0)); S(() => tinySnore(48.55, .7));
+  S(() => air(48.98, 1.05, 1400, 420, .55, .4, -.4, .7)); harp(49.1, [89, 84, 81, 77, 76, 72, 69, 65, 64, 60, 57, 53], .05, .4, -1);
+
+  /* ACT 6. set him down like a sleeping bomb */
+  each([[50.2, 72], [50.36, 73], [50.52, 74], [50.68, 75], [50.84, 76]], ([t, m]) => pluck(t, m, .5, .1, { len: .16 })); S(() => tick(50.93, 1, .7, .4)); S(() => { thud(50.93, .2, .4); poof(51.26, .3, .4, .4); tinySnore(51.1, .5); });
+  S(() => { voice(51.62, .34, curve([[0, 420], [.12, 560], [.34, 520]]), .36, { shape: 'mmm', pan: .2, vib: .09, breath: .08 }); }); each([[51.84, 84], [51.96, 88], [52.08, 91]], ([t, m]) => glock(t, m, .8, .35));
+  S(() => glock(52.2, 101, .8, -.1)); each([52.34375, 52.421875], (t, i) => brush(t, .45 + i * .2));
+  /* I'M! UP! */
+  brass(52.5, [53, 60, 65, 69, 72], .2, 1.25); brass(52.8125, [58, 65, 70, 74, 77], .3, 1.25); brass(53.125, [53, 60, 65, 69, 72, 77], .5, 1.1); brass(53.75, [55, 62, 67, 70, 74, 79], .28, 1.1); brass(54.0625, [60, 64, 67, 72, 76, 79], .28, 1.15); brass(54.375, [53, 60, 65, 69, 72, 77, 81], .6, 1.3, .9);
+  S(() => { crash(52.5, 1.2, 1.6); boom(52.5, .8); crash(52.8125, .9); crash(54.375, 1); }); each([52.5, 52.8125, 53.125, 53.4375, 53.75, 54.0625, 54.375, 54.6875], (t, i) => kick(t, i < 2 ? 1 : .75)); each([53.4375, 54.0625, 54.6875], t => { snap(t, 1); brush(t, .9); });
+  each([[52.5, 41], [52.8125, 46], [53.125, 41], [53.4375, 36], [53.75, 43], [54.0625, 36], [54.375, 41], [54.6875, 41]], ([t, m]) => tuba(t, m, .22, 1)); for (let i = 0; i < 16; i++) S(() => hat(52.5 + i * B / 4, i % 2 ? .3 : .5, 50));
+  /* a choir of cats */
+  each([[52.5, [69, 65, 60], .26], [52.8125, [74, 70, 65], .62], [53.75, [74, 70, 67], .28], [54.0625, [76, 72, 67], .28], [54.375, [77, 72, 69], .6]], ([t, c, d]) => c.forEach((m, i) => mew(t, m, d, i ? .34 : .62, { pan: [0, -.5, .5][i], shape: 'ah' })));
+  each([[53.125, 84], [53.28, 86], [53.4375, 89], [53.59, 93], [54.4, 96], [54.53, 101]], ([t, m]) => glock(t, m, 1, .2)); each([52.5, 52.56, 52.83], (t, i) => pop(t, 1, i % 2 ? .6 : -.6, 300));
+  each([53.125, 53.75, 54.375], t => boing(t, .22, 130, .35, 12, -.1));
+  /* …oh. */
+  S(() => { const o = saw(), b = svf(1); add(55, .16, .5, 0, 0, x => (o(300 + 1500 * abs(sin(TAU * 9 * x))) * .5 + b(noise(), 1200 + 2600 * abs(sin(TAU * 9 * x)), 2)) * sin(PI * x / .16)); });
+  S(() => tinySnore(55.12, .9)); each([55.7, 56.12], t => cricket(t, 1.6, -.6)); S(() => whistle(55.32, .86, curve([[0, 560], [.45, 900], [.86, 700]]), .16, .1, .05, .9, x => sin(PI * x / .86)));
+  each([55.21, 55.95], (t, i) => pluck(t, i ? 82 : 79, .5, 0, { len: .18 })); S(() => air(56.13, .15, 1400, 3200, .5)); S(() => { rim(56.04, .45, -.3); rim(56.13, .28, -.3); rim(56.18, .18, -.3); });
+  S(() => yawn(56.52, 1.16, 400, 1.08, {})); S(() => air(56.5, 1.1, 450, 1500, .4)); S(() => tinySnore(56.75, .5));
+  /* tim-berrr */
+  S(() => creak(57.46, .42, 26, 70, .8)); S(() => whistle(57.8, .32, curve([[0, 1250], [.32, 420]]), .45, 0, 0)); S(() => air(57.8, .32, 500, 1700, .8));
+  S(() => { boom(58.125, 1.35); poof(58.125, 1, .8); slap(58.125, .6, 0); boing(58.14, .6, 66, 1.1, 7); voice(58.15, .3, curve([[0, 330], [.3, 190]]), .5, { shape: 'oof', breath: .3 }); });
+  each([[58.32, 72], [58.42, 65], [58.53, 69], [58.62, 60], [58.7, 57], [58.76, 53]], ([t, m], i) => marimba(t, m, .5 - i * .05, (i % 2 ? .5 : -.5)));
+  each([58.36, 58.52, 58.68, 58.82], (t, i) => air(t, .15, 500 + i * 60, 900, .5, i % 2 ? .3 : -.3)); S(() => { poof(58.93, .6, .5); thud(58.94, .35, 0, 90); });
+  S(() => whistle(58.9, .28, curve([[0, 380], [.28, 1100]]), .22, -.4, 0)); for (let i = 0; i < 9; i++) S(() => tick(59.27 + i * .015, i & 1, .4, -.4)); S(() => { air(59.26, .16, 2600, 700, .6, -.4); rim(59.42, .9, -.4); });
+  S(() => voice(59.52, .34, curve([[0, 350], [.34, 270]]), .18, { shape: 'mmm', breath: .15 }));
+
+  /* ── room and master ──
+     a small soft reverb, rumble out, gentle glue. Reads the ring buffers without
+     touching them, so it can serve a first helping before the meal is finished */
+  const comb = [1116, 1188, 1277, 1356, 1422, 1491], all = [556, 441], k = SR / 44100, cut = .3;
+  const ride = curve([[0, 1.15], [3.6, 1.15], [3.75, .8], [4.9, 1], [5, 1], [49.6, 1.05], [50.2, 1.75], [52.2, 1.6], [52.45, .66], [55, .66], [55.2, 1], [58, 1], [58.1, .95], [59.4, 1.1], [60, 1.15]]);
+  function* master(n, lead) {                               // lead: run-up, so tails from the end reach the start
+    const sum = new Float32Array(n + lead), done = [];
+    for (const [src, dry, sp] of [[wetL, outL, 0], [wetR, outR, 23]]) {
+      sum.fill(0);
+      for (const c of comb) {
+        const b = new Float32Array(round((c + sp) * k)), M = b.length; let p = 0, l = 0;
+        for (let i = 0, j = (LEN - lead) % LEN; i < n + lead; i++) { const o = b[p]; l = o + (l - o) * cut; b[p] = src[j] * .03 + l * .845; sum[i] += o; if (++p === M) p = 0; if (++j === LEN) j = 0; }
+        yield;
+      }
+      for (const c of all) { const b = new Float32Array(round((c + sp) * k)), M = b.length; let p = 0; for (let i = 0; i < n + lead; i++) { const o = b[p], y = sum[i]; b[p] = y + o * .5; sum[i] = o - y; if (++p === M) p = 0; } }
+      yield;
+      const mix2 = new Float32Array(n), hp = svf(2), c0 = 55 * SR, c1 = round(55.8 * SR); let g = 1;
+      for (let i = LEN - 4000; i < LEN; i++) hp(dry[i], 32, .7);
+      for (let i = 0; i < n; i++) {
+        if (!(i & 63)) g = ride(i / SR) * 1.1;
+        /* when the party stops, it stops dead, echo included */
+        const room = sum[i + lead] * (i > c0 && i < c1 ? mix(.1, 1, sm(55.3, 55.8, i / SR)) : 1), y = hp(dry[i] + room, 32, .7) * g;
+        mix2[i] = (y > .3 || y < -.3 ? tanh(y) : y - y * y * y / 3) * .94;
+      }
+      done.push(mix2); yield;
+    }
+    return { L: done[0], R: done[1] };
+  }
+
+  for (let i = 0; i < score.length; i++) {
+    if (i === early) yield yield* master(20 * SR, 0);       // acts 1 and 2, piping hot
+    score[i](); yield;
+  }
+  return yield* master(LEN, 4 * SR);
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   15. PLAYER      one clock for eyes and ears
+   ══════════════════════════════════════════════════════════════════ */
+const soundBtn = $('sound'), pauseBtn = $('pause'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+let time = 0, last = performance.now(), playing = !calm.matches, wantSound = false, reel = null, ctx = null, src = null, vol = null, zero = 0;
+
+/* Browsers only allow sound after a tap, but nothing stops us cooking it early.
+   The first 20 seconds are served as soon as they are ready, then the full loop */
+const RATE = 44100;
+const cook = serve => {
+  const here = () => {                                     // no Worker? nibble at it between frames
+    const g = soundtrack(RATE, SONG);
+    const bite = () => { const a = performance.now(); let r; do { r = g.next(); if (r.value) serve(r.value, r.done); } while (!r.done && performance.now() - a < 7); if (!r.done) setTimeout(bite, 16); };
+    bite();
+  };
+  try {
+    const url = URL.createObjectURL(new Blob([`${soundtrack}\nonmessage=e=>{const g=soundtrack(...e.data);let r;do{r=g.next();if(r.value)postMessage([r.value,r.done],[r.value.L.buffer,r.value.R.buffer])}while(!r.done)}`], { type: 'text/javascript' }));
+    const w = new Worker(url), end = () => { w.terminate(); URL.revokeObjectURL(url); };
+    w.onmessage = e => { serve(...e.data); if (e.data[1]) end(); };
+    w.onerror = e => { e.preventDefault(); end(); here(); };
+    w.postMessage([RATE, SONG]);
+  } catch { here(); }
+};
+const serve = ({ L, R }, whole) => {
+  reel = new AudioBuffer({ length: L.length, numberOfChannels: 2, sampleRate: RATE }); reel.copyToChannel(L, 0); reel.copyToChannel(R, 1); reel.whole = whole;
+  if (ctx) spin();
+};
+/* start the reel wherever the picture is right now, crossfading from the one before */
+const spin = () => {
+  if (!ctx || !reel) return;
+  const when = ctx.currentTime + .03, from = mod(time + .03);
+  if (src) { src.g.gain.setValueAtTime(1, when); src.g.gain.linearRampToValueAtTime(0, when + .03); src.stop(when + .04); src = null; }
+  if (reel.whole || from < reel.duration - .2) {
+    src = ctx.createBufferSource(); src.buffer = reel; src.loop = reel.whole;
+    src.g = ctx.createGain(); src.g.gain.setValueAtTime(0, when); src.g.gain.linearRampToValueAtTime(1, when + .03);
+    src.connect(src.g).connect(vol); src.start(when, from); zero = when - from;
+  }
+  sync();
+};
+const setSound = on => {
+  wantSound = on;
+  if (on && !ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
+    ctx = new AC(); vol = ctx.createGain(); vol.gain.value = 0; vol.connect(ctx.destination);
+  }
+  if (ctx) {
+    if (playing) ctx.resume(); if (!src) spin();
+    const n = ctx.currentTime; vol.gain.cancelScheduledValues(n); vol.gain.setValueAtTime(vol.gain.value, n); vol.gain.linearRampToValueAtTime(on ? 1 : 0, n + (on ? .12 : .08));
+  }
+  sync();
+};
+const setPlaying = on => { playing = on; last = performance.now(); if (ctx) on ? ctx.resume() : ctx.suspend(); sync(); };
+const jump = t => { time = mod(t); spin(); if (!playing) paint(time); };
+
+/* controls stay out of the way until someone moves */
+let nap; const wake = () => { stage.classList.add('awake'); clearTimeout(nap); nap = setTimeout(() => stage.classList.remove('awake'), 2600); };
+const sync = () => {
+  stage.classList.toggle('silent', !wantSound); stage.classList.toggle('paused', !playing); stage.classList.toggle('cooking', wantSound && !src);
+  soundBtn.setAttribute('aria-pressed', wantSound); soundBtn.setAttribute('aria-label', !playing && !wantSound ? 'Play with sound' : wantSound ? 'Mute' : 'Turn sound on');
+  pauseBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+};
+const lettering = (text, fill) => {
+  let x = 0, d = ''; for (const ch of text) { if (ch === ' ') { x += 250; continue; } const [adv, , , , , path] = GLYPH[ch]; d += `<path transform="translate(${x})" d="${path}"/>`; x += adv + 14; }
+  return `<svg viewBox="-10 -790 ${x + 10} 1010" aria-hidden="true" fill="${fill}">${d}</svg>`;
+};
+$('hint').innerHTML = lettering('Tap for sound', '#5b2a52'); $('hint2').innerHTML = lettering('Tap to play', '#5b2a52');
+
+const tap = () => { if (!playing) { setPlaying(true); if (!wantSound) setSound(true); } else setSound(!wantSound); wake(); };
+stage.addEventListener('click', e => { if (!e.target.closest('button')) tap(); });
+/* a mouse or finger lets go of the button again, so Space still means pause */
+soundBtn.addEventListener('click', e => { tap(); if (e.detail) soundBtn.blur(); });
+pauseBtn.addEventListener('click', e => { setPlaying(!playing); wake(); if (e.detail) pauseBtn.blur(); });
+stage.addEventListener('pointermove', wake); stage.addEventListener('focusin', wake);
+/* a mouse leans the layers apart, as if the sticker had depth */
+if (!calm.matches) {
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { view.tx = e.clientX / innerWidth * 2 - 1; view.ty = e.clientY / innerHeight * 2 - 1; } });
+  document.documentElement.addEventListener('pointerleave', () => { view.tx = view.ty = 0; });
+}
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === ' ' && !e.target.closest('button')) { e.preventDefault(); setPlaying(!playing); }
+  else if (k === 'm') setSound(!wantSound);
+  else if (k === 'r') jump(0);
+  else if (k === 'arrowright') jump(time + 5);
+  else if (k === 'arrowleft') jump(time - 5);
+  else return;
+  wake();
+});
+document.addEventListener('visibilitychange', () => { last = performance.now(); if (ctx && playing) document.hidden ? ctx.suspend() : ctx.resume(); });
+addEventListener('resize', () => { layout(); paint(time); });
+
+/* the world outside the frame takes on the colour of the scene */
+let mood = '';
+const paint = t => {
+  const p = render(t), dusk = (1 - p.day) * (p.dream > .5 ? 0 : 1), high = clamp((200 - p.cy) / 3000);
+  let c = rgb('#d3c5fa'); const into = (h, k) => { const q = rgb(h); c = c.map((v, i) => mix(v, q[i], clamp(k))); };
+  into('#8d7fd0', dusk); into('#ff9dbd', p.bu1); into('#ffd873', p.bu2); into('#7a6bd0', p.dream); into('#8b80d8', high);
+  const m = `rgb(${c.map(round).join(' ')})`; if (m !== mood) { mood = m; document.body.style.backgroundColor = m; }
+};
+/* a phone that cannot keep up gets a coarser drawing, never a slower film.
+   (A steady 33 ms is just battery saver, and is left alone.) */
+const pace = { n: 0, sum: 0, sq: 0 };
+const keepUp = d => {
+  if (d > 250 || view.q <= .5) return;
+  pace.n++; pace.sum += d; pace.sq += d * d;
+  if (pace.n < 100) return;
+  const avg = pace.sum / pace.n, wobble = Math.sqrt(max(0, pace.sq / pace.n - avg * avg));
+  if (avg > 22 && !(abs(avg - 33.4) < 1.4 && wobble < 2.5)) { view.q -= .25; layout(); }
+  pace.n = pace.sum = pace.sq = 0;
+};
+const frame = ms => {
+  requestAnimationFrame(frame);
+  const dt = clamp((ms - last) / 1000, 0, .1); if (playing) keepUp(ms - last); last = ms;
+  if (!playing) return;
+  time += dt;
+  if (src && ctx.state === 'running') {
+    /* lean gently towards the audio clock; jump only if far off */
+    const heard = ctx.currentTime - zero - (ctx.outputLatency || ctx.baseLatency || 0), off = mod(heard - time + 30) - 30;
+    time += abs(off) > .15 ? off : off * .1;
+  }
+  time = mod(time); paint(time);
+};
+
+if (calm.matches) time = 2.35;                             // reduced motion: wait on a still until asked
+sync(); paint(time); cook(serve);
+requestAnimationFrame(ms => { last = ms; frame(ms); });
+if (navigator.userActivation && navigator.userActivation.hasBeenActive) setSound(playing);
+
+}
+</script>
+</body>
+</html>

@@ -1,9 +1,13 @@
-"""Label, layar, dan alat ukur: digambar piksel demi piksel dengan NumPy ke satu lembar 2048 x 1024."""
+"""Label, layar, dan alat ukur: digambar dengan NumPy ke satu lembar 4096 x 2048 (satuan gambar x SS)."""
+import os
+from functools import lru_cache
+
 import numpy as np
 
 from .profiles import GLYPHS
 
-W, H = 2048, 1024
+W, H, SS = 2048, 1024, 2
+FONTS = ("/usr/share/fonts/truetype/liberation/LiberationSansNarrow-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf")
 _F = dict(A="7E1111117E", B="7F49494936", C="3E41414122", D="7F4141221C", E="7F49494941", F="7F09090901", G="3E4149497A", H="7F0808087F", I="00417F4100", J="2040413F01",
           K="7F08142241", L="7F40404040", M="7F020C027F", N="7F0408107F", O="3E4141413E", P="7F09090906", Q="3E4151215E", R="7F09192946", S="4649494931", T="01017F0101",
           U="3F4040403F", V="1F2040201F", W="3F4038403F", X="6314081463", Y="0708700807", Z="6151494543")
@@ -11,7 +15,8 @@ _F.update({"0": "3E5149453E", "1": "00427F4000", "2": "4261514946", "3": "214145
            "9": "064949291E", ":": "0036360000", ".": "0060600000", "-": "0808080808", "/": "2010080402", "%": "2313086462", "!": "00005F0000", "+": "08083E0808", " ": "0000000000"})
 
 # nama -> (lebar, tinggi) piksel; tata letak rak dihitung dari sini saja
-SIZE = dict(utama=(560, 372), kamera=(420, 252), radio=(420, 126), ac=(420, 126), gauge=(150, 150), warn=(180, 236), fire=(420, 170), ext=(200, 300), exit=(320, 150), aid=(160, 160),
+SIZE = dict(form=(300, 400), logo=(200, 40), logo2=(160, 40), legL=(180, 180), legA=(260, 240), legB=(260, 240), estop=(200, 60), buzzer=(260, 90), firebox=(260, 290), fms=(300, 140), **{f"f{i}": (40, 26) for i in range(1, 9)},
+            radio=(420, 126), ac=(420, 126), gauge=(150, 150), warn=(180, 236), fire=(420, 170), ext=(200, 300), exit=(320, 150), aid=(160, 160),
             switch=(420, 120), stripe=(420, 120), plate=(300, 170), nostep=(170, 170), hot=(180, 236), hyd=(180, 236), tag=(200, 90), cab=(300, 120), keep=(420, 170), vent=(300, 90),
             book=(150, 200), num=(200, 120), oil=(150, 90), phone=(110, 170))
 
@@ -36,15 +41,29 @@ def uv(name):
     return np.array([(x + .5) / W, (y + .5) / H, (x + w - .5) / W, (y + h - .5) / H])
 
 
+@lru_cache(None)
+def glyphs(s, h):
+    """Topeng teks (tinggi huruf besar h piksel) dengan sela atas .35 h; None tanpa Pillow atau fon."""
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+        f = ImageFont.truetype(next(p for p in FONTS if os.path.exists(p)), max(6, round(h / .729)))
+    except (ImportError, StopIteration, OSError):
+        return None
+    w = max(1, int(f.getlength(s)) + 2)
+    im = Image.new("L", (w, round(h * 1.7) + 2), 0)
+    ImageDraw.Draw(im).text((1, round(h * .35) + h), s, font=f, fill=255, anchor="ls")
+    return np.asarray(im, np.float32) / 255
+
+
 # ------------------------------------------------------------------ alat gambar
 class Pad:
     def __init__(self, w, h, bg):
-        self.a = np.empty((h, w, 3), np.float32)
+        self.a = np.empty((h * SS, w * SS, 3), np.float32)
         self.a[:] = bg
-        self.y, self.x = np.mgrid[0:h, 0:w].astype(np.float32) + .5
+        self.y, self.x = (np.mgrid[0:h * SS, 0:w * SS].astype(np.float32) + .5) / SS
 
-    def put(self, m, c):
-        m = np.clip(m, 0, 1)[..., None]
+    def put(self, m, c, raw=False):
+        m = np.clip(m if raw else (m - .5) * SS + .5, 0, 1)[..., None]
         self.a = self.a * (1 - m) + np.asarray(c, np.float32) * m
         return self
 
@@ -80,7 +99,17 @@ class Pad:
         return self.put(n % 2, c)
 
     def text(self, s, x, y, h, c, anchor="l", bold=1.0):
-        """huruf 5x7 dihaluskan; h = tinggi huruf besar dalam piksel"""
+        """h = tinggi huruf besar; memakai fon sistem bila ada, kalau tidak huruf 5x7 yang dihaluskan"""
+        g = glyphs(s, round(h * SS))
+        if g is not None:
+            w = g.shape[1] / SS
+            x0 = int(round((x - (w / 2 if anchor == "c" else w if anchor == "r" else 0)) * SS))
+            y0 = int(round(y * SS)) - round(round(h * SS) * .35)
+            m = np.zeros(self.x.shape, np.float32)
+            a, b = max(y0, 0), max(x0, 0)
+            q = g[a - y0:m.shape[0] - y0, b - x0:m.shape[1] - x0]
+            m[a:a + q.shape[0], b:b + q.shape[1]] = q
+            return self.put(m, c, True)
         cols = []
         for ch in s.upper():
             cols += [int(_F.get(ch, _F[" "])[i:i + 2], 16) for i in range(0, 10, 2)] + [0]
@@ -121,34 +150,6 @@ BLACK, WHITE, YEL, RED, GRN, NAVY = (18, 18, 19), (236, 235, 228), (238, 190, 26
 def draw():
     A = np.full((H, W, 3), 90, np.float32)
     P = {k: Pad(w, h, WHITE) for k, (w, h) in SIZE.items()}
-    # ---- layar utama 10,5 inci: enam alat ukur busur berwarna seperti foto kabin
-    p = P["utama"]
-    p.a[:] = (12, 14, 18)
-    p.rect(0, 0, 560, 44, (26, 30, 38)).text("15:36", 280, 11, 22, WHITE, "c").text("P", 22, 11, 20, WHITE).text("R 9800", 540, 13, 17, (150, 160, 170), "r")
-    for i, (x, y, v, lab) in enumerate(((95, 138, .55, "BAR"), (280, 122, .78, "RPM"), (465, 138, .42, "C"), (150, 262, .66, "FUEL"), (280, 270, .35, "OIL"), (410, 262, .5, "DEF"))):
-        r = 62 if i < 3 else 46
-        for a0, a1, c in ((-130, 40, (64, 170, 226)), (40, 95, (92, 196, 92)), (95, 130, (216, 56, 44))):
-            p.arc(x, y, r, a0, a1, c, 8)
-        for t in np.linspace(-130, 130, 9):
-            a = np.radians(t)
-            p.line(x + np.sin(a) * (r - 16), y - np.cos(a) * (r - 16), x + np.sin(a) * (r - 9), y - np.cos(a) * (r - 9), (210, 214, 218), 2)
-        a = np.radians(-130 + 260 * v)
-        p.line(x, y, x + np.sin(a) * (r - 14), y - np.cos(a) * (r - 14), WHITE, 3).disc(x, y, 6, WHITE).text(lab, x, y + r * .48, 12, (170, 178, 186), "c")
-    for i in range(7):
-        x = 50 + 77 * i
-        p.rect(x - 24, 328, x + 24, 364, (38, 44, 54), 5).disc(x, 346, 9, YEL if i in (1, 4) else (200, 206, 212), 3)
-    # ---- kamera belakang
-    p = P["kamera"]
-    v = p.y / 252
-    n = np.random.default_rng(5).random((64, 105))
-    n = np.kron(n, np.ones((4, 4)))[:252, :420]
-    sky = v < .34
-    p.a[:] = np.where(sky[..., None], np.array([150, 176, 198]) * (1 - .3 * v[..., None]), np.array([128, 110, 90]) * (.55 + .6 * v + .18 * (n - .5))[..., None])
-    p.poly([(0, 86), (90, 60), (180, 78), (300, 52), (420, 80), (420, 96), (0, 96)], (116, 100, 82))
-    p.poly([(262, 122), (330, 112), (352, 140), (350, 160), (262, 164)], (196, 160, 40)).disc(282, 164, 13, (30, 30, 30)).disc(334, 160, 13, (30, 30, 30))
-    for x0, x1 in ((120, 30), (300, 390)):
-        p.line(x0, 130, x1, 250, (60, 210, 90), 4)
-    p.line(75, 190, 345, 190, (230, 190, 40), 3).text("CAM 1  REAR", 12, 10, 15, WHITE).text("15:36", 408, 10, 15, WHITE, "r")
     # ---- radio dan panel AC
     p = P["radio"]
     p.a[:] = (26, 27, 29)
@@ -236,7 +237,92 @@ def draw():
     p.rect(8, 14, 102, 146, (40, 70, 110), 5).text("15:36", 55, 30, 18, WHITE, "c")
     for i in range(6):
         p.rect(18 + 30 * (i % 3), 70 + 32 * (i // 3), 38 + 30 * (i % 3), 90 + 32 * (i // 3), ((210, 80, 60), (70, 170, 90), YEL)[i % 3], 4)
+    # ---- kabin: formulir, logo, legenda tombol, label
+    p = P["form"]
+    p.a[:] = (240, 240, 236)
+    p.logo(56, 26, 11, BLACK).text("DAILY INSPECTION", 286, 20, 12, BLACK, "r").rect(10, 46, 290, 390, (90, 90, 92), 0, 1.2)
+    r = np.random.default_rng(3)
+    items = "ENGINE OIL,COOLANT,HYD. OIL,TRACK TENSION,GREASE LEVEL,FIRE SYSTEM,LIGHTS,HORN,CAMERAS,MIRRORS,LADDER,BUCKET TEETH".split(",")
+    for i, t in enumerate(items):
+        y = 54 + 28 * i
+        p.line(10, y + 21, 290, y + 21, (150, 150, 152), 1).text(t, 18, y + 4, 9, (40, 40, 42)).rect(206, y + 2, 220, y + 16, (70, 70, 72), 0, 1.2).rect(236, y + 2, 250, y + 16, (70, 70, 72), 0, 1.2)
+        if r.random() < .9:
+            p.line(207, y + 9, 212, y + 15, (30, 50, 150), 2).line(212, y + 15, 222, y - 1, (30, 50, 150), 2)
+    p = P["logo"]
+    p.a[:] = (150, 154, 157)
+    p.logo(100, 20, 22, (92, 96, 99))
+    p = P["logo2"]
+    p.a[:] = (226, 226, 222)
+    p.logo(80, 20, 17, BLACK)
+    for i in range(8):
+        P[f"f{i + 1}"].a[:] = (62, 65, 68)
+        P[f"f{i + 1}"].text(f"F{i + 1}", 20, 8, 11, (205, 208, 210), "c")
+    p = P["legL"]
+    p.a[:] = (46, 49, 52)
+    for t, x, y in (("AUTO IDLE", 90, 14), ("HORN", 38, 150), ("LIGHT", 142, 150)):
+        p.text(t, x, y, 11, (214, 216, 218), "c")
+    for k, L in (("legA", "WIPER,WASHER,WORK LT,CAB LT,HYD VALVE,FIRE ALARM,LADDER,FAN,SWING BR,TRAVEL,ECO,BOOST,ENG 1,ENG 2,GREASE,RESET"), ("legB", "START 1,STOP 1,HEATER,MODE,START 2,STOP 2,BEACON,HORN,PRE-LUBE,TEST,DOOR,AC,CAMERA,RADIO,AUX 1,AUX 2")):
+        p = P[k]
+        p.a[:] = (166, 169, 171)
+        for i, t in enumerate(L.split(",")):
+            p.text(t, 21.5 + 72.3 * (i % 4), 45 + 59 * (i // 4), 7.4, (24, 24, 26), "c")
+    p = P["estop"]
+    p.a[:] = YEL
+    p.text("EMERGENCY STOP", 100, 22, 15, BLACK, "c")
+    p = P["buzzer"]
+    p.a[:] = (238, 238, 234)
+    p.text("FIRE ALARM", 130, 16, 24, (40, 40, 44), "c").text("BUZZER", 130, 54, 24, (40, 40, 44), "c")
+    p = P["firebox"]
+    p.a[:] = (168, 22, 22)
+    p.rect(8, 8, 252, 282, WHITE, 6, 2.5).text("FIRE SUPPRESSION", 130, 32, 17, WHITE, "c").text("MANUAL RELEASE", 130, 62, 17, WHITE, "c")
+    for i, t in enumerate(("1. STOP ENGINES", "2. PULL SAFETY PIN", "3. TURN YELLOW LEVER", "4. LEAVE MACHINE")):
+        p.text(t, 24, 112 + 30 * i, 13, WHITE)
+    p.text("TEST EVERY 6 MONTHS", 130, 248, 13, YEL, "c")
+    p = P["fms"]
+    p.a[:] = (214, 213, 207)
+    p.rect(16, 24, 120, 112, (190, 20, 24), 3).text("09", 68, 42, 48, (255, 214, 200), "c").text("FLEET", 150, 28, 17, BLACK).text("LOAD 214 T", 150, 58, 17, BLACK)
+    for i in range(4):
+        p.disc(160 + 32 * i, 106, 10, (60, 62, 64)).disc(160 + 32 * i, 106, 7, (GRN, YEL, RED, (40, 90, 160))[i])
+    A = np.repeat(np.repeat(A, SS, 0), SS, 1)
     for k, (x, y, w, h) in RECT.items():
-        im = np.pad(P[k].a, ((4, 4), (4, 4), (0, 0)), mode="edge")
-        A[y - 4:y + h + 4, x - 4:x + w + 4] = im
+        im = np.pad(P[k].a, ((4 * SS, 4 * SS), (4 * SS, 4 * SS), (0, 0)), mode="edge")
+        A[(y - 4) * SS:(y + h + 4) * SS, (x - 4) * SS:(x + w + 4) * SS] = im
     return np.clip(np.rint(A), 0, 255).astype(np.uint8)
+
+
+def screen_main():
+    """Layar utama seperti foto resmi: suhu, bahan bakar, dua tachometer, dan deret ikon. Cadangan; penampil menggambarnya langsung."""
+    p = Pad(560, 420, (8, 9, 12))
+    p.text("15:36", 280, 14, 22, WHITE, "c").disc(34, 26, 14, WHITE, 2.4).text("P", 34, 19, 15, WHITE, "c").line(12, 52, 548, 52, WHITE, 2)
+    B, G, R_ = (60, 130, 230), (110, 200, 50), (220, 40, 40)
+    for x, y, v, t in ((82, 150, .30, "82 C"), (205, 112, .62, "FUEL 60%"), (330, 112, .38, "HYD 61 C"), (478, 150, .34, "84 C")):
+        for a0, a1, c in ((-90, 10, B), (10, 62, G), (62, 90, R_)) if "FUEL" not in t else ((-90, -62, R_), (-62, 90, G)):
+            p.arc(x, y, 52, a0, a1, c, 5)
+        a = np.radians(-90 + 180 * v)
+        p.line(x, y, x + np.sin(a) * 42, y - np.cos(a) * 42, WHITE, 2.4).text(t, x, y + 12, 12, WHITE, "c")
+    for x, n in ((190, "1"), (370, "2")):
+        p.disc(x, 252, 74, WHITE, 2)
+        for i in range(21):
+            a = np.radians(-120 + 12 * i)
+            q = 62 if i % 5 == 0 else 68
+            p.line(x + np.sin(a) * q, 252 - np.cos(a) * q, x + np.sin(a) * 74, 252 - np.cos(a) * 74, WHITE, 2)
+            if i % 5 == 0:
+                p.text(str(i * 100), x + np.sin(a) * 47, 252 - np.cos(a) * 47 - 5, 10, WHITE, "c")
+        a = np.radians(-120 + 240 * .9)
+        p.line(x, 252, x + np.sin(a) * 58, 252 - np.cos(a) * 58, WHITE, 3).text("N/MIN", x, 280, 10, WHITE, "c").text(n, x, 298, 18, WHITE, "c")
+    for i in range(8):
+        p.rect(14 + 67.5 * i, 366, 74 + 67.5 * i, 410, (26, 32, 44), 3).disc(44 + 67.5 * i, 388, 11, WHITE, 2.2)
+    return np.clip(np.rint(p.a), 0, 255).astype(np.uint8)
+
+
+def screen_camera():
+    """Gambar kamera belakang cadangan."""
+    p = Pad(420, 252, (0, 0, 0))
+    v = p.y / 252
+    n = np.kron(np.random.default_rng(5).random((63, 105)), np.ones((4 * SS, 4 * SS)))[:252 * SS, :420 * SS]
+    p.a[:] = np.where((v < .34)[..., None], np.array([150, 176, 198]) * (1 - .3 * v[..., None]), np.array([128, 110, 90]) * (.55 + .6 * v + .10 * (n - .5))[..., None])
+    p.poly([(0, 86), (90, 60), (180, 78), (300, 52), (420, 80), (420, 96), (0, 96)], (116, 100, 82))
+    for x0, x1 in ((120, 30), (300, 390)):
+        p.line(x0, 130, x1, 250, (60, 210, 90), 4)
+    p.line(75, 190, 345, 190, (230, 190, 40), 3).text("CAM 1 REAR", 12, 10, 15, WHITE)
+    return np.clip(np.rint(p.a), 0, 255).astype(np.uint8)

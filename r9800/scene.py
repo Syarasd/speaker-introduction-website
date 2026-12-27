@@ -1,133 +1,108 @@
-"""Latar tambang terbuka untuk penampil: medan bertingkat, bongkah batu, dan langit. python3 -m r9800.scene"""
+"""Latar tambang terbuka untuk penampil: lantai yang bisa digali (peta tinggi), dinding berjenjang, bongkah batu, muatan.
+
+python3 -m r9800.scene. Bahan permukaannya pindaian foto dari scan.py."""
 import os
 import sys
 
 import numpy as np
 
 from .bake import fbm, noise, sstep
-from .imgio import GLB, jpeg_bytes, png_bytes
+from .imgio import GLB, png_bytes
 from .mesh import unit
 
 C3 = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
 rng = np.random.default_rng(76)
 
 
-# ------------------------------------------------------------------ tekstur tanah berulang
-def tile_noise(n, f, seed, o=5, g=.55):
-    """fbm periodik pada torus: kisi acak berperiode f."""
-    y, x = np.mgrid[0:n, 0:n].astype(np.float32) / n
-    r = np.random.default_rng(seed)
-    out, a, s = np.zeros((n, n), np.float32), 1.0, 0.0
-    for _ in range(o):
-        T = r.random((f, f), dtype=np.float32)
-        u, v = x * f, y * f
-        i, j = u.astype(int), v.astype(int)
-        tu, tv = u - i, v - j
-        tu, tv = tu * tu * (3 - 2 * tu), tv * tv * (3 - 2 * tv)
-        i, j = i % f, j % f
-        i1, j1 = (i + 1) % f, (j + 1) % f
-        out += a * ((T[j, i] * (1 - tu) + T[j, i1] * tu) * (1 - tv) + (T[j1, i] * (1 - tu) + T[j1, i1] * tu) * tv)
-        s += a
-        a *= g
-        f *= 2
-    return out / s
+# ------------------------------------------------------------------ lantai pit yang bisa digali
+HN, HS = 1024, 128.0                       # texel dan sisi (m): 12,5 cm per texel
+LO, HI = -9.0, 13.0                        # rentang tinggi tersimpan
+BANK = np.array([26.0, -15.0])             # tumpukan batu ledakan di kanan depan mesin
 
 
-def pebbles(n, count, rmin, rmax, seed):
-    """Kerikil bulat pada kisi torus; mengembalikan tinggi dan nomor batu."""
-    r = np.random.default_rng(seed)
-    H, I = np.zeros((n, n), np.float32), np.zeros((n, n), np.int32)
-    for k in range(count):
-        cx, cy = r.random(2) * n
-        R = rmin + (rmax - rmin) * r.random() ** 3
-        e, a = .6 + .4 * r.random(), r.random() * np.pi
-        m = int(R / e) + 2
-        yy, xx = np.mgrid[-m:m + 1, -m:m + 1]
-        u, v = xx * np.cos(a) + yy * np.sin(a), (-xx * np.sin(a) + yy * np.cos(a)) / e
-        q = 1 - (np.abs(u) ** 2.6 + np.abs(v) ** 2.6) / R ** 2.6
-        h = np.where(q > 0, np.clip(q, 0, 1) ** .45 * R * .55, 0)
-        Y, X = (yy + int(cy)) % n, (xx + int(cx)) % n
-        b = h > H[Y, X]
-        H[Y, X] = np.where(b, h, H[Y, X])
-        I[Y, X] = np.where(b, k + 1, I[Y, X])
-    return H, I
+def floor_height(x, y):
+    """Tinggi lantai (m) dan kelonggaran tanah 0..1; x maju, y kiri."""
+    x, y = np.asarray(x, np.float32), np.asarray(y, np.float32)
+    P = np.stack([x, y, 0 * x], -1).reshape(-1, 3)
+    f = lambda k, o, s, g=.5: fbm(P, k, o, s, g).reshape(x.shape) - .5
+    R = np.hypot(x, y)
+    pad = sstep(11, 22, R)                                     # dudukan mesin rata
+    z = pad * (f(.045, 3, 210) * 1.5 + f(.21, 3, 220) * .34) + f(1.3, 4, 230, .6) * (.05 + .10 * pad)
+    # jalur roda truk tambang: dua alur lebar dengan bibir
+    for (px, py, dx, dy), s in (((-6, 19, .97, .24), 1), ((34, 6, .35, .94), 2)):
+        d = np.abs((x - px) * -dy + (y - py) * dx + 5 * f(.02, 2, 240 + s))
+        for c in (2.6, 5.4):
+            z -= .16 * np.exp(-((d - c) / .55) ** 2) * pad
+            z += .07 * np.exp(-((d - c - 1.0) / .35) ** 2) * pad
+    # tumpukan batu ledakan
+    q = np.stack([x, y], -1) - BANK
+    c, s_ = np.cos(.55), np.sin(.55)
+    u, v = q[..., 0] * c + q[..., 1] * s_, -q[..., 0] * s_ + q[..., 1] * c
+    e = 1 - np.sqrt((u / 14.0) ** 2 + (v / 8.0) ** 2 + 1e-6) + .34 * f(.12, 3, 250) + .10 * f(.7, 3, 251)
+    b = np.clip(e, 0, 1)
+    bank = 6.4 * b ** .85 * (1 + .30 * f(.35, 4, 252)) + .55 * f(1.6, 4, 253, .6) * sstep(0, .2, b)
+    loose = sstep(.0, .10, b)
+    # tanggul pengaman di tepi
+    berm = 1.7 * np.exp(-((np.maximum(np.abs(x), np.abs(y)) - 57 - 2.5 * f(.05, 2, 260)) / 2.4) ** 2) * (1 + 1.1 * f(.5, 3, 261))
+    loose = np.maximum(loose, sstep(.25, .9, berm))
+    return z + bank + berm, loose
 
 
-def ground_textures(n=1024):
-    H, I = pebbles(n, 3000, 1.0, 13, 3)
-    d = tile_noise(n, 6, 5)
-    f = tile_noise(n, 48, 6, 4, .7)
-    crk = tile_noise(n, 14, 7, 6, .62)
-    v = np.random.default_rng(8).random(I.max() + 1).astype(np.float32)
-    base = np.array([150, 134, 114], np.float32) / 255 * (.70 + .40 * d + .34 * (crk - .3) + .30 * (f - .5))[..., None]
-    tone = v[I][..., None]
-    stone = np.array([132, 124, 114], np.float32) / 255 * (.66 + .62 * tone) * (1 + .16 * (f - .5))[..., None]
-    w = np.clip(H / 1.6, 0, 1)[..., None]
-    col = base * (1 - w) + stone * w
-    # bayangan kontak di sekitar kerikil
-    s = H.copy()
-    for k in (1, 2, 4):
-        s = (s + np.roll(s, k, 0) + np.roll(s, -k, 0) + np.roll(s, k, 1) + np.roll(s, -k, 1)) / 5
-    col *= np.clip(1 - np.clip(s - H, 0, 3) * .16, .5, 1)[..., None]
-    h = H * 1.1 + d * 10 + crk * 9 + f * 2.6
-    dx, dy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
-    nn = unit(np.stack([-dx * .8, dy * .8, np.ones_like(dx)], -1))
-    u8 = lambda a: np.clip(np.rint(a * 255), 0, 255).astype(np.uint8)
-    return u8(col), u8(nn * .5 + .5)
+def pack_height(outdir):
+    t = (np.arange(HN) + .5) / HN * HS - HS / 2
+    X, Z = np.meshgrid(t, t)                                   # kolom = x glTF, baris = z glTF (= -y mesin)
+    h, l = floor_height(X, -Z)
+    q = np.rint(np.clip((h - LO) / (HI - LO), 0, 1) * 65535).astype(np.uint16)
+    img = np.concatenate([(q >> 8).astype(np.uint8), (q & 255).astype(np.uint8), np.rint(l * 255).astype(np.uint8)])
+    open(os.path.join(outdir, "medan.png"), "wb").write(png_bytes(np.repeat(img[..., None], 3, 2)))
 
 
-# ------------------------------------------------------------------ medan
+# ------------------------------------------------------------------ dinding pit
 def terrain():
-    nt = 288
-    r = np.r_[np.linspace(0, 30, 31), np.geomspace(31, 330, 120)]
+    """Medan luar: dari tepi lantai sampai dinding berjenjang."""
+    nt = 360
+    r = np.r_[np.linspace(56, 100, 23), np.geomspace(102, 420, 130)]
     a = np.linspace(0, 2 * np.pi, nt + 1)
     R, A = np.meshgrid(r, a, indexing="ij")
     x, y = R * np.cos(A), R * np.sin(A)
     P = np.stack([x, y, np.zeros_like(x)], -1).reshape(-1, 3).astype(np.float32)
-    # jarak ke dinding pit tidak seragam; satu sisi terbuka jauh
-    w = (fbm(P, .012, 3, 200).reshape(R.shape) - .5) * 60 + 26 * np.cos(A - 2.5) + 14 * np.sin(3 * A)
-    d = R - (92 + w)
-    bench, face = 26.0, 13.0
+    F_ = lambda k, o, s, g=.5: fbm(P, k, o, s, g).reshape(R.shape) - .5
+    w = F_(.010, 3, 200) * 70 + 24 * np.cos(A - 2.5) + 12 * np.sin(3 * A)
+    start = np.maximum(116 + w, 94)
+    d = R - start + 7 * F_(.06, 4, 205) + 2.6 * F_(.3, 3, 206)
+    bench, face = 30.0, 15.0
     k = d / bench
     lev = np.floor(k)
     fr = k - lev
-    zz = np.where(d > 0, (lev + sstep(0, .30, fr)) * face, 0)
-    zz = np.minimum(zz, face * (4.2 + 1.2 * np.sin(A + 1)))
-    n1 = fbm(P, .05, 4, 210).reshape(R.shape) - .5
-    n2 = fbm(P, .33, 4, 220).reshape(R.shape) - .5
-    flat = sstep(16, 30, R)
-    z = zz + n1 * 2.6 * flat + n2 * (.10 + .75 * flat) * sstep(6, 16, R) * .8
-    # tanggul tanah rendah di belakang area kerja
-    z += 2.2 * np.exp(-((R - 42 - 6 * np.sin(2 * A)) / 4.0) ** 2) * sstep(-.2, .5, np.cos(A - 2.2)) * (1 + n2)
-    z = np.where(R < 14, z * 0, z)
+    talus = .16 * sstep(-.16, .10, fr) * (fr < .10) + 0                              # kaki longsoran
+    zz = np.where(d > 0, (lev + sstep(.02, .24, fr)) * face, 0)
+    zz = np.minimum(zz, face * (4.4 + 1.3 * np.sin(A + 1)))
+    h0, _ = floor_height(np.clip(x, -63, 63), np.clip(y, -63, 63))
+    sq = np.maximum(np.abs(x), np.abs(y))
+    flat = h0 * sstep(80, 64, sq) + (F_(.045, 3, 210) * 1.5) * sstep(64, 80, sq)
+    n1, n2 = F_(.05, 4, 211), F_(.33, 4, 221)
+    st = sstep(0, 14, d)
+    z = zz * (1 + .10 * n1 * st) + flat * (1 - st) + st * (n1 * 3.0 + n2 * 1.8) - .45 * sstep(63.6, 62.5, sq)       # terselip di bawah lantai yang bisa digali
     X = np.stack([x, y, z], -1)
     du, dv = np.gradient(X, axis=0), np.gradient(X, axis=1)
     dv[:, 0] = dv[:, -1] = X[:, 1] - X[:, -2]
     N = np.cross(du, dv)
     N[N[..., 2] < 0] *= -1
     N = unit(N + [0, 0, 1e-9])
-    # lapisan batuan pada muka jenjang
-    st = noise(np.stack([x * .006, y * .006, z * .42 + n1 * 1.4], -1).reshape(-1, 3).astype(np.float32), 1.0, 230).reshape(R.shape)
-    steep = sstep(.93, .60, N[..., 2])[..., None]
-    lay = np.array([.86, .80, .72]) * (1 - st[..., None]) + np.array([1.16, .98, .78]) * st[..., None]
-    pale = np.array([1.0, .97, .93]) * (.86 + .34 * (n1 + .5))[..., None]
-    col = pale * (1 - steep) + lay * steep
-    ruts = 1 - .16 * sstep(.30, .0, np.abs(np.abs(y) - 3.35) - .75) * (x > -60) * (x < 9) * (.6 + n2 * 1.6)   # bekas track
-    col = np.clip(col * ruts[..., None], 0, 1.25) / 1.25
-    # tanah datar diproyeksikan dari atas; dinding pit memakai busur x panjang profil agar tekstur tidak tertarik
-    sl = np.r_[np.zeros((1, nt + 1)), np.cumsum(np.hypot(np.diff(r)[:, None], np.diff(z, axis=0)), 0)]
-    k0 = int(np.searchsorted(r, 58))
-    uv = np.stack([x, y], -1) / 6.0
-    uvp = np.stack([A * 100, sl], -1) / 6.0
+    # lapisan batuan: pucat, jingga, abu, cokelat seperti foto tambang; alfa warna = kelonggaran
+    b = noise(np.stack([x * .006, y * .006, z * .30 + n1 * 1.6], -1).reshape(-1, 3).astype(np.float32), 1.0, 231).reshape(R.shape)
+    pal = np.array([(.92, .86, .78), (.74, .60, .47), (.60, .56, .52), (.98, .93, .86), (.80, .66, .52)])
+    t = np.clip(b, 0, .9999) * (len(pal) - 1)
+    i = t.astype(int)
+    f = sstep(.25, .75, t - i)[..., None]
+    lay = pal[i] * (1 - f) + pal[i + 1] * f
+    steep = sstep(.95, .70, N[..., 2])[..., None]
+    col = np.array([.86, .84, .80]) * (1 - steep) + lay * steep
     F = []
     I, J = np.meshgrid(np.arange(len(r) - 1), np.arange(nt), indexing="ij")
     q = lambda i, j: (i * (nt + 1) + j).ravel()
     F = np.concatenate([np.stack([q(I, J), q(I + 1, J), q(I + 1, J + 1)], 1), np.stack([q(I, J), q(I + 1, J + 1), q(I, J + 1)], 1)])
-    nv = x.size
-    far = F.min(1) // (nt + 1) >= k0
-    F[far] += nv
-    two = lambda B: np.concatenate([B.reshape(nv, -1)] * 2)
-    return two(X), two(N), np.concatenate([uv.reshape(-1, 2), uvp.reshape(-1, 2)]), two(col), F, (r, z)
+    return X.reshape(-1, 3), N.reshape(-1, 3), np.stack([x, y], -1).reshape(-1, 2), col.reshape(-1, 3), F
 
 
 def rock(seed, sub=2):
@@ -157,26 +132,29 @@ def rock(seed, sub=2):
     return T, np.repeat(N[:, None], 3, 1), uv * .45
 
 
-def rocks(height):
+def rock_library():
+    """Delapan bongkah bersudut (~1 m); disebar dan didudukkan penampil di atas medan."""
     out = []
-    lib = [rock(s, 1) for s in range(12)]
-    n = 520
-    for k in range(n):
-        near = k < 210
-        R = rng.uniform(13, 34) if near else rng.uniform(34, 90)
-        a = rng.uniform(0, 2 * np.pi)
-        if near and abs(np.sin(a)) < .35 and np.cos(a) > 0 and R < 26:
-            continue
-        s = (.05 + .42 * rng.random() ** 5) if near else (.12 + 1.0 * rng.random() ** 4)
-        T, N, uv = lib[rng.integers(12)]
-        q = unit(rng.normal(size=4))
-        w, x, y, z = q
-        M = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
-        p = np.array([R * np.cos(a), R * np.sin(a), height(R, a) + s * .15])
-        c = np.full(T.shape, .62 + .30 * rng.random())
-        out.append((T @ M.T * s + p, N @ M.T, uv * s * 2, c))
-    return [np.concatenate([o[i] for o in out]) for i in range(4)]
+    for k in range(8):
+        T, N, uv = rock(k, 2)
+        # permukaan pecah: geser titik menurut noise supaya rusuk tak lurus sempurna
+        Q = T.reshape(-1, 3)
+        d = (fbm(Q.astype(np.float32), 2.4, 4, 300 + k, .6) - .5)[:, None]
+        Q = Q * (1 + .34 * d)
+        T = Q.reshape(-1, 3, 3)
+        fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+        ok = np.linalg.norm(fn, axis=1) > 1e-9
+        T, fn = T[ok], fn[ok]
+        key = np.rint(T.reshape(-1, 3) * 1e4).astype(np.int64)
+        _, inv = np.unique(key, axis=0, return_inverse=True)
+        inv = inv.ravel()
+        fu = np.repeat(unit(fn), 3, 0)
+        vn = np.zeros((inv.max() + 1, 3))
+        np.add.at(vn, inv, np.repeat(fn, 3, 0))
+        n = unit(vn)[inv]
+        n = np.where(((n * fu).sum(1) > .955)[:, None], n, unit(n * .15 + fu))                    # rusuk tajam tetap tajam
+        out.append((T.reshape(-1, 3), n))
+    return out
 
 
 def person(p=(9.2, 6.9), yaw=200):
@@ -208,47 +186,12 @@ def person(p=(9.2, 6.9), yaw=200):
     return np.concatenate(P), np.concatenate(N), np.concatenate(C)
 
 
-def rock_textures(n=512):
-    """Batu pecah: warna lapisan, urat, retak, dan muka kasar."""
-    a, b, c = tile_noise(n, 4, 41, 7, .60), tile_noise(n, 9, 42, 6, .62), tile_noise(n, 60, 43, 3, .7)
-    y = np.mgrid[0:n, 0:n][0] / n
-    lay = .5 + .5 * np.sin((y * 5 + (a - .5) * 2.4) * 2 * np.pi)
-    crack = np.exp(-(np.abs(b - .5) / .010) ** 1.2) * np.clip((a - .42) * 6, 0, 1)
-    base = np.array([146, 134, 119], np.float32) * (.62 + .55 * a + .22 * (c - .5))[..., None]
-    col = base * (1 - .16 * lay)[..., None] + np.array([34, 24, 12], np.float32) * (np.clip((b - .55) * 4, 0, 1) * .6)[..., None]
-    col = col * (1 - .55 * crack)[..., None] + np.array([150, 138, 118]) * .22 * np.clip((tile_noise(n, 7, 44, 5) - .5) * 5, 0, 1)[..., None]
-    h = a * 34 + b * 16 + c * 5 - crack * 9
-    dx, dy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
-    nn = unit(np.stack([-dx * .55, dy * .55, np.ones_like(dx)], -1))
-    u8 = lambda q: np.clip(np.rint(q), 0, 255).astype(np.uint8)
-    return u8(col), u8((nn * .5 + .5) * 255)
-
-
-def micro(n=512):
-    """Tekstur mikro berulang untuk jarak dekat: RG = kemiringan, B = noda. Dipakai penampil secara triplanar."""
-    a, b, c = tile_noise(n, 8, 31, 6, .62), tile_noise(n, 40, 32, 4, .7), tile_noise(n, 5, 33, 7, .66)
-    r = np.random.default_rng(34)
-    y, x = np.mgrid[0:n, 0:n].astype(np.float32)
-    h = b * .55 + a * .35
-    for _ in range(150):                      # gores halus acak
-        cx, cy, t, L = r.random() * n, r.random() * n, r.normal(0, .5) + (np.pi / 2) * (r.random() < .25), r.uniform(20, 150)
-        dx, dy = (x - cx + n / 2) % n - n / 2, (y - cy + n / 2) % n - n / 2
-        u, v = dx * np.cos(t) + dy * np.sin(t), -dx * np.sin(t) + dy * np.cos(t)
-        h -= np.exp(-(v / .8) ** 2) * np.clip(1 - (u / L) ** 2, 0, 1) * r.uniform(.04, .16)
-    H, _ = pebbles(n, 1500, .7, 2.6, 35)       # bintik debu dan pasir
-    h += np.minimum(H, 1.4) * .10
-    gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
-    t = .5 + (c - .5) * .9 + (b - .5) * .35 + np.minimum(H, 1.2) * .10
-    e = np.stack([.5 + gx * 2.6, .5 + gy * 2.6, t], -1)
-    return np.clip(np.rint(e * 255), 0, 255).astype(np.uint8)
-
-
 def contact(n=(260, 200)):
     """Bayangan kontak mesin di tanah: peta alfa 26 x 20 m dari ambient occlusion."""
     from . import bake, undercarriage
     from .spec import TRACK_Y
     u, pad, fr, _ = undercarriage.build()
-    P = [bake.occluder_points(u.P, .05)] + [bake.occluder_points(pad.xf(A, c + np.array([0, s * TRACK_Y, 0])).P, .05) for s in (1, -1) for A, c in fr]
+    P = [bake.occluder_points(m.P, .05) for m, _ in u.values()] + [bake.occluder_points(pad.xf(A, c + np.array([0, s * TRACK_Y, 0])).P, .05) for s in (1, -1) for A, c in fr]
     hx, hy = np.meshgrid(np.arange(-8.3, 2.9, .05), np.arange(-3.7, 3.7, .05))
     P.append(np.c_[hx.ravel(), hy.ravel(), np.full(hx.size, 3.9)].astype(np.float32))                  # perut struktur atas
     x, y = np.meshgrid(np.linspace(-13, 13, n[0]), np.linspace(10, -10, n[1]))
@@ -262,90 +205,46 @@ def contact(n=(260, 200)):
     return np.concatenate([np.full((*a.shape, 3), (30, 25, 21), np.uint8), np.rint(al * 255).astype(np.uint8)[..., None]], -1)
 
 
-# ------------------------------------------------------------------ langit
-def sky(w=2048):
-    h = w // 2
-    v, u = np.mgrid[0:h, 0:w].astype(np.float32)
-    el, az = np.pi / 2 - (v + .5) / h * np.pi, (u + .5) / w * 2 * np.pi - np.pi
-    D = np.stack([np.cos(az) * np.cos(el), np.sin(el), np.sin(az) * np.cos(el)], -1)
-    s = unit(np.array([.50, .60, -.62]))
-    m = D @ s
-    y = np.maximum(D[..., 1], 0)
-    t = (1 - y) ** 4.2
-    top, hor = np.array([.27, .40, .58]), np.array([.74, .79, .82])
-    col = top + (hor - top) * t[..., None]
-    col += np.array([1, .93, .80]) * (np.clip(m, 0, 1)[..., None] ** 24 * .22 + np.clip(m, 0, 1)[..., None] ** 220 * .55)
-    # awan kumulus pada lapisan datar
-    k = 1 / (y + .22)
-    Q = np.stack([D[..., 0] * k, D[..., 2] * k, np.zeros_like(k)], -1).reshape(-1, 3).astype(np.float32)
-    n = fbm(Q, 1.05, 6, 300, .55).reshape(h, w)
-    n2 = fbm(Q + np.float32([.07 * s[0] * 1.4, .07 * s[2] * 1.4, 0]), 1.05, 6, 300, .55).reshape(h, w)
-    cov = sstep(.52, .70, n) * sstep(.03, .22, y)
-    lit = np.clip(.93 + (n - n2) * 3.2, .74, 1.05)
-    cloud = np.array([1., .985, .96]) * lit[..., None]
-    col = col * (1 - .92 * cov[..., None]) + cloud * (.92 * cov[..., None])
-    g = sstep(.0, -.05, D[..., 1])[..., None]
-    col = col * (1 - g) + np.array([.55, .50, .43]) * g
-    return np.clip(np.rint(col * 255), 0, 255).astype(np.uint8)
-
-
 def main(outdir=None):
     outdir = outdir or os.path.join(os.path.dirname(__file__), "web", "model")
     os.makedirs(outdir, exist_ok=True)
-    X, N, uv, col, F, (rr, zz) = terrain()
-
-    def height(R, a):
-        j = int(round(a / (2 * np.pi) * (zz.shape[1] - 1))) % zz.shape[1]
-        return np.interp(R, rr, zz[:, j])
-    T, RN, RU, RC = rocks(height)
+    pack_height(outdir)
+    open(os.path.join(outdir, "kontak.png"), "wb").write(png_bytes(contact()))
     g = GLB("r9800.scene (Python + NumPy)")
-    g.j["samplers"] = [dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=10497)]
-    b, n = ground_textures()
-    tb, tn = g.texture(jpeg_bytes(b, 84), "image/jpeg", "tanah"), g.texture(jpeg_bytes(n, 80, sub=False), "image/jpeg", "tanah_normal")
-    mat = g.add("materials", dict(name="tanah", pbrMetallicRoughness=dict(baseColorTexture=dict(index=tb), metallicFactor=0, roughnessFactor=.97), normalTexture=dict(index=tn, scale=.9)))
-    b, n = rock_textures()
-    tb, tn = g.texture(jpeg_bytes(b, 86), "image/jpeg", "batu"), g.texture(jpeg_bytes(n, 84, sub=False), "image/jpeg", "batu_normal")
-    mrock = g.add("materials", dict(name="batu", pbrMetallicRoughness=dict(baseColorTexture=dict(index=tb), metallicFactor=0, roughnessFactor=.93), normalTexture=dict(index=tn, scale=1.0)))
+    plain = lambda n, c, r=.95: g.add("materials", dict(name=n, pbrMetallicRoughness=dict(baseColorFactor=[*c, 1], metallicFactor=0, roughnessFactor=r)))
+    wall, mrock, mload = plain("dinding", (1, 1, 1)), plain("batu", (.5, .46, .41)), plain("tanah", (.42, .36, .29))
     kids = []
-    for name, (P, NN, U, CC, I) in dict(medan=(X, N, uv, col, F), batu=(T.reshape(-1, 3), RN.reshape(-1, 3), RU.reshape(-1, 2), RC.reshape(-1, 3), np.arange(len(T) * 3).reshape(-1, 3))).items():
-        c8 = np.c_[np.clip(np.rint(CC * 255), 0, 255), np.full(len(CC), 255)].astype(np.uint8)
-        pr = dict(attributes=dict(POSITION=g.accessor((P @ C3.T).astype("<f4"), "VEC3", minmax=True), NORMAL=g.accessor((NN @ C3.T).astype("<f4"), "VEC3"),
-                                  TEXCOORD_0=g.accessor(U.astype("<f4"), "VEC2"), COLOR_0=g.accessor(c8, "VEC4", normalized=True)),
-                  indices=g.accessor(I.astype("<u4").ravel(), "SCALAR", 34963), material=mrock if name == "batu" else mat)
-        m = g.add("meshes", dict(name=name, primitives=[pr]))
-        kids.append(g.add("nodes", dict(name=name, mesh=m)))
+
+    def mesh(name, P, N, mat, C=None, I=None, swap=C3):
+        at = dict(POSITION=g.accessor((P @ swap.T).astype("<f4"), "VEC3", minmax=True), NORMAL=g.accessor((N @ swap.T).astype("<f4"), "VEC3"))
+        if C is not None:
+            at["COLOR_0"] = g.accessor(np.c_[np.clip(np.rint(C * 255), 0, 255), np.full(len(C), 255)].astype(np.uint8), "VEC4", normalized=True)
+        pr = dict(attributes=at, material=mat)
+        if I is not None:
+            pr["indices"] = g.accessor(I.astype("<u4").ravel(), "SCALAR", 34963)
+        return pr
+
+    def add(name, prims):
+        kids.append(g.add("nodes", dict(name=name, mesh=g.add("meshes", dict(name=name, primitives=prims)))))
+    X, N, _, col, F = terrain()
+    add("medan", [mesh("medan", X, N, wall, col, F)])
+    for k, (P, n) in enumerate(rock_library()):
+        _, i0, inv = np.unique(np.rint(np.c_[P, n] * 1e4).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+        add(f"batu_{k}", [mesh("batu", P[i0], n[i0], mrock, I=inv.ravel())])
     # muatan bucket: koordinat relatif terhadap pin bucket supaya bisa digantungkan ke simpul `bucket`
     from .bucket import load
     from .spec import PV
     prims = []
-    for (P, NN, U, CC, I), mt in zip(load(), (mat, mrock)):
-        P = P - [PV["bucket"][0], 0, PV["bucket"][1]]
-        c8 = np.c_[np.clip(np.rint(CC * 255), 0, 255), np.full(len(CC), 255)].astype(np.uint8)
-        prims.append(dict(attributes=dict(POSITION=g.accessor((P @ C3.T).astype("<f4"), "VEC3", minmax=True), NORMAL=g.accessor((NN @ C3.T).astype("<f4"), "VEC3"),
-                          TEXCOORD_0=g.accessor(U.astype("<f4"), "VEC2"), COLOR_0=g.accessor(c8, "VEC4", normalized=True)), indices=g.accessor(I.astype("<u4").ravel(), "SCALAR", 34963), material=mt))
-    m = g.add("meshes", dict(name="muatan", primitives=prims))
-    kids.append(g.add("nodes", dict(name="muatan", mesh=m)))
-    # bayangan kontak
-    tc = g.texture(png_bytes(contact()), "image/png", "bayangan_kontak")
-    mc = g.add("materials", dict(name="bayangan_kontak", alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorTexture=dict(index=tc), metallicFactor=0, roughnessFactor=1)))
-    Q = np.array([(-13, -10, .015), (13, -10, .015), (13, 10, .015), (-13, 10, .015)], float)
-    m = g.add("meshes", dict(name="bayangan_kontak", primitives=[dict(attributes=dict(POSITION=g.accessor((Q @ C3.T).astype("<f4"), "VEC3", minmax=True), NORMAL=g.accessor(np.tile(np.float32([0, 1, 0]), (4, 1)), "VEC3"),
-        TEXCOORD_0=g.accessor(np.float32([(0, 1), (1, 1), (1, 0), (0, 0)]), "VEC2")), indices=g.accessor(np.array([0, 1, 2, 0, 2, 3], "<u4"), "SCALAR", 34963), material=mc)]))
-    kids.append(g.add("nodes", dict(name="bayangan_kontak", mesh=m)))
+    for (P, NN, U, CC, I), mt in zip(load(), (mload, mrock)):
+        prims.append(mesh("muatan", P - [PV["bucket"][0], 0, PV["bucket"][1]], NN, mt, CC, I))
+    add("muatan", prims)
     P, NN, CC = person()
     lin = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
-    c8 = np.c_[np.rint(lin(CC) * 255), np.full(len(CC), 255)].astype(np.uint8)
-    m2 = g.add("materials", dict(name="pekerja", pbrMetallicRoughness=dict(metallicFactor=0, roughnessFactor=.8)))
-    m = g.add("meshes", dict(name="pekerja", primitives=[dict(attributes=dict(POSITION=g.accessor((P @ C3.T).astype("<f4"), "VEC3", minmax=True),
-        NORMAL=g.accessor((NN @ C3.T).astype("<f4"), "VEC3"), COLOR_0=g.accessor(c8, "VEC4", normalized=True)), material=m2)]))
-    kids.append(g.add("nodes", dict(name="pekerja", mesh=m)))
+    add("pekerja", [mesh("pekerja", P, NN, plain("pekerja", (1, 1, 1), .8), lin(CC))])
     g.j["scenes"][0]["nodes"] = kids
     p = os.path.join(outdir, "scene.glb")
     g.save(p)
-    open(os.path.join(outdir, "mikro.png"), "wb").write(png_bytes(micro()))
-    q = os.path.join(outdir, "sky.jpg")
-    open(q, "wb").write(jpeg_bytes(sky(), 88))
-    print(f"{p}: {os.path.getsize(p) / 1e6:.1f} MB, {q}: {os.path.getsize(q) / 1e6:.2f} MB")
+    print(f"{p}: {os.path.getsize(p) / 1e6:.1f} MB, medan.png {os.path.getsize(os.path.join(outdir, 'medan.png')) / 1e6:.2f} MB")
 
 
 if __name__ == "__main__":

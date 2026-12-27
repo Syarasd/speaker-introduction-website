@@ -272,11 +272,7 @@ def side_frame():
             out.append(prism(fillet(ccw(q), .012, 1), s * .505, s * .70, "xz", .012, mat="cast", dens=.8))
             for bx in (-.24, .24):
                 out.append(cyl((x + bx, s * .62, .56), (x + bx, s * .62, .53), .032, 6, "pin", .004, .6))
-    # idler
     c = (XC, ZC)
-    R = 1.095
-    out.append(wheel([(.25, -.40), (.36, -.40), (.40, -.36), (.92, -.30), (.95, -.40), (R - .08, -.43), (R, -.42), (R, -.20), (R + .05, -.17),
-                      (R + .05, .17), (R, .20), (R, .42), (R - .08, .43), (.95, .40), (.92, .30), (.40, .36), (.36, .40), (.25, .40)], c, 0, 56, dens=.7))
     for s in (-1, 1):
         out.append(wheel([(0, 0), (.27, 0), (.29, .02), (.29, .3)] if s < 0 else [(.29, -.3), (.29, -.02), (.27, 0), (0, 0)], c, s * .74 + (0 if s > 0 else 0), 32,
                          "ugrey", dens=.5))
@@ -295,6 +291,21 @@ def side_frame():
                       holes=[circle((y1 + .15, .02), .062, 18)], mat="orange")
             e = e.xf(rot((0, 1, 0), 28 * tilt), (x, 0, 2.02))
             out.append(e if s > 0 else e.mirror_y())
+    return cat(out)
+
+
+def idler():
+    """Roda penuntun depan: simpul sendiri supaya berputar bersama track."""
+    c = (XC, ZC)
+    R = 1.095
+    out = [wheel([(.25, -.40), (.36, -.40), (.40, -.36), (.92, -.30), (.95, -.40), (R - .08, -.43), (R, -.42), (R, -.20), (R + .05, -.17),
+                  (R + .05, .17), (R, .20), (R, .42), (R - .08, .43), (.95, .40), (.92, .30), (.40, .36), (.36, .40), (.25, .40)], c, 0, 72, dens=.7)]
+    for s in (-1, 1):                                          # rusuk cor dan baut hub
+        for k in range(6):
+            a = np.pi / 3 * k + .2
+            p0, p1 = np.array([c[0] + .42 * np.cos(a), s * .345, c[1] + .42 * np.sin(a)]), np.array([c[0] + .88 * np.cos(a), s * .305, c[1] + .88 * np.sin(a)])
+            out.append(tube([p0, p1], .035, 8, "cast", dens=.6))
+        out.append(bolts((c[0], s * .40, c[1]), (0, s, 0), .33, 12, .018, .016))
     return cat(out)
 
 
@@ -383,11 +394,23 @@ def center_piece():
     return cat(out)
 
 
+def lintasan():
+    """Lintasan pin (x, z) berjarak sama dan posisi busur tiap pin, untuk menggerakkan track di penampil."""
+    path, _ = track_path()
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+    t = np.linspace(0, s[-1], 401)
+    return np.stack([np.interp(t, s, path[:, i]) for i in (0, 1)], 1), float(s[-1])
+
+
 def build():
-    """dict grup -> Mesh, plus daftar pose pad."""
+    """dict simpul -> (Mesh dunia, engsel), pad, daftar pose pad, jarak pin."""
     fr, p = pad_frames()
-    side = cat(side_frame(), side_details(), sprocket(p), final_drive(), travel_motors())
-    left = side.xf(t=(0, TRACK_Y, 0))
-    right = side.mirror_y().xf(t=(0, -TRACK_Y, 0))
+    side = cat(side_frame(), side_details(), travel_motors())
+    drv, idl = cat(sprocket(p), final_drive()), idler()
     from .hydraulics import travel_lines
-    return cat(center_piece(), left, right, drive_name(1), drive_name(-1), travel_lines(TRACK_Y, XC, ZC)), pad(p), fr, p
+    out = dict(undercarriage=(cat(center_piece(), side.xf(t=(0, TRACK_Y, 0)), side.mirror_y().xf(t=(0, -TRACK_Y, 0)), travel_lines(TRACK_Y, XC, ZC)), (0, 0, 0)))
+    for s, n in ((1, "kiri"), (-1, "kanan")):
+        f = (lambda m: m.xf(t=(0, TRACK_Y, 0))) if s > 0 else (lambda m: m.mirror_y().xf(t=(0, -TRACK_Y, 0)))
+        out["roda_" + n] = (cat(f(drv), drive_name(s)), (-XC, s * TRACK_Y, ZC))
+        out["idler_" + n] = (f(idl), (XC, s * TRACK_Y, ZC))
+    return out, pad(p), fr, p

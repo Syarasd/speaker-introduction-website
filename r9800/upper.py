@@ -397,7 +397,6 @@ def cab():
         q = np.array([w[:, 0].min(), w[:, 1].min(), w[:, 0].max(), w[:, 1].max()])
         out.append(cab_.dust([(q[2], y1 - .024, q[1]), (q[0], y1 - .024, q[1]), (q[0], y1 - .024, q[3]), (q[2], y1 - .024, q[3])]))
         out.append(cab_.dust([(q[0], y0 + .024, q[1]), (q[2], y0 + .024, q[1]), (q[2], y0 + .024, q[3]), (q[0], y0 + .024, q[3])]))
-    out.append(cab_.interior())
     return cat(out)
 
 
@@ -853,6 +852,127 @@ def details():
     return cat(out)
 
 
+def tlatch(c, n, up=(0, 0, 1)):
+    """Kait karet tarik: gagang T, badan karet, pengait baja."""
+    F = frame_out(n, up)
+    return cat(box(-.016, .016, -.055, .035, .004, .016, .004, "rubber", 1), box(-.030, .030, .030, .046, .003, .020, .005, "rubber", 1), box(-.022, .022, -.075, -.050, 0, .010, .003, "zinc", .8),
+               box(-.022, .022, .046, .062, 0, .012, .003, "zinc", .8), cyl((-.02, -.062, .010), (.02, -.062, .010), .005, 8, "pin", .001, .6)).xf(F, c)
+
+
+def eye(c, n=(0, 0, 1), r=.035, mat="orange"):
+    """Baut mata pengangkat."""
+    F = frame_from(n)
+    t = np.linspace(0, 2 * np.pi, 18, endpoint=False)
+    return cat(cyl((0, 0, 0), (0, 0, .014), r * .85, 18, mat, .003, .8), tube(np.c_[r * np.cos(t), 0 * t, .014 + r * .85 + r * np.sin(t)], r * .26, 9, mat, closed=True, dens=.8)).xf(F, c)
+
+
+def precleaner(c, r=.105):
+    """Topi siklon saringan udara: kipas sirip dalam mangkuk, tutup, klem."""
+    m = [lathe([(r * .70, 0), (r * .70, .05), (r * .98, .06), (r, .075), (r, .16), (r * .96, .175), (r * .5, .19), (r * .18, .195), (r * .18, .215), (0, .215)], (0, 0, 0), (0, 0, 1), 30, "black", 1),
+         lathe([(r * .72, .012), (r * .78, .014), (r * .78, .030), (r * .72, .032)], (0, 0, 0), (0, 0, 1), 26, "zinc", .8)]
+    for k in range(20):
+        a = 2 * np.pi * k / 20
+        m.append(box(r * .99, r * 1.035, -.004, .004, .080, .155, .001, "black", .6).xf(rot((0, 0, 1), np.degrees(a))))
+    return cat(m).xf(t=c)
+
+
+def canister(c, r=.075, h=.34, mat="white"):
+    """Saringan oli putar dengan kepala cor dan slang."""
+    return cat(lathe([(0, -h), (r * .55, -h), (r * .95, -h + .03), (r, -h + .05), (r, -.02), (r * 1.06, -.015), (r * 1.06, 0)], (0, 0, 0), (0, 0, 1), 28, mat, 1), box(-r * 1.15, r * 1.15, -r, r, 0, .09, .015, "cast", .8),
+               cyl((-r * 1.15, 0, .045), (-r * 1.5, 0, .045), .022, 8, "zinc", .003, .7), cyl((r * 1.15, 0, .045), (r * 1.5, 0, .045), .022, 8, "zinc", .003, .7), decal_cyl((0, 0, 0), r * 1.004, -40, 40, -h * .72, -h * .35, "tag", 8)).xf(t=c)
+
+
+def extra():
+    """Lapis perincian kedua: dek mesin, saringan, tangki, dinding, railing, pelat nomor, kabel, pipa."""
+    out = []
+    Zu = (0, 0, 1)
+    # tutup mesin: palka berangka, baut mata, kait karet, engsel, jalur antislip, sambungan karet
+    for x0, x1 in ((-4.86, -2.52), (-7.29, -4.95)):
+        for ya, yb, sx in ((-1.52, -.12, 0), (2.28, 3.14, 0)):
+            a, b = x0 + .16, x1 - .16
+            hole = rect(a + .05, ya + .05, b - .05, yb - .05, .05, 3)
+            out.append(prism(rect(a, ya, b, yb, .07, 4), 8.8745, 8.892, "xy", .005, holes=[hole], mat="dark", dens=.8))
+            out.append(prism(rect(a + .055, ya + .055, b - .055, yb - .055, .045, 3), 8.8745, 8.884, "xy", .003, mat="dark", dens=.9))
+            for y in np.arange(ya + .16, yb - .12, .115):                      # pelat antislip berlubang timbul
+                xs = np.arange(a + .16, b - .12, .115)
+                out.append(cat([lathe([(.024, 0), (.019, .006), (.011, .006), (.010, 0)], (x, y, 8.884), Zu, 10, "dark", .5) for x in xs]))
+            out += [eye((x, y, 8.892), r=.030) for x in (a + .03, b - .03) for y in (ya + .03, yb - .03)]
+            out += [tlatch((x, (ya if ya < 0 else yb), 8.86), (0, -1 if ya < 0 else 1, 0)) for x in np.linspace(a + .3, b - .3, 3) if ya < 0]
+        for x in np.linspace(x0 + .25, x1 - .25, 4):
+            out.append(tlatch((x, 3.342, 8.46), (0, 1, 0)))
+        # pangkal pipa buang: flens berbaut, selimut tahan panas, pelat percik
+        c, d = np.array([x0 + .74, .30, 8.90]), unit(np.array([-.84, 0, .545]))
+        out.append(prism(rect(-.42, -.40, .46, .40, .06, 4), 8.8745, 8.890, "xy", .004, mat="zinc", dens=.8).xf(t=(c[0], .30, 0)))
+        out.append(boltrow((c[0] - .36, -.04, 8.890), (c[0] + .40, -.04, 8.890), Zu, 7, .012)), out.append(boltrow((c[0] - .36, .64, 8.890), (c[0] + .40, .64, 8.890), Zu, 7, .012))
+        for t in (.62, .98):
+            p = np.array([x0 - .395, .30, 9.5475]) - d * (1.45 - t)
+            out.append(lathe([(.268, -.018), (.280, -.016), (.280, .016), (.268, .018)], p, d, 36, "zinc", .8))
+            F = frame_from(d)
+            out.append(cyl(p + F @ [.285, -.03, 0], p + F @ [.285, .05, 0], .010, 8, "zinc", .001, .8))
+        # tudung: kisi buang samping, pegangan, baut keliling
+        for i in range(3):
+            a = x1 - .60 - .55 * i
+            zt = 9.10 + (.0 if i == 0 else .12)
+            out.append(prism(rect(a - .40, 8.90, a - .02, zt, .02, 2), 2.100, 2.108, "xz", .002, holes=[rect(a - .375, 8.925, a - .045, zt - .025, .012, 2)], mat="dark", dens=.8))
+            out.append(grille(a - .38, a - .04, 8.92, zt - .02, 2.101, 1, .022))
+        out.append(grab((x1 - .30, 2.10, 8.99), (x1 - .50, 2.10, 8.99), (0, 1, 0), .06, .012))
+    out.append(prism(rect(-4.95, -1.70, -4.86, 3.30), 8.80, 8.868, "xy", 0, mat="rubber", dens=.6))
+    # saringan udara: pracleaner siklon, rusuk badan, kait, indikator, katup debu karet
+    for i in range(4):
+        x = -2.95 - .78 * i
+        out += [precleaner((x + dx, -2.75, 8.42)) for dx in (-.165, .165)]
+        for z in (7.52, 7.72, 8.16):
+            out.append(prism(rect(x - .345, -3.165, x + .345, -2.335, .02, 2), z - .012, z + .012, "xy", .003, holes=[rect(x - .329, -3.149, x + .329, -2.351)], mat="dark", dens=.6))
+        for dx in (-.165, .165):
+            out.append(lathe([(.030, 0), (.034, -.010), (.026, -.045), (.030, -.060), (.024, -.062), (0, -.030)], (x + dx, -3.19, 7.835), Zu, 14, "rubber", 1))
+        out += [cyl((x + .30, -3.152, 8.10), (x + .30, -3.20, 8.10), .016, 14, "tooth", .002, 1), cyl((x + .30, -3.20, 8.10), (x + .30, -3.215, 8.10), .018, 14, "green" if i != 2 else "red", .003, 1)]
+        out += [boltrow((x + s * .31, -2.40, 7.415), (x + s * .31, -3.10, 7.415), Zu, 3, .014) for s in (-1, 1)]
+    # tangki oli: palka baut mata, deret saringan balik, pipa, kaca duga, katup kuras
+    out += [canister((-1.10, -1.35 + .24 * k, 8.36)).xf(t=(.32, 0, -.10)) for k in range(5)]
+    out.append(box(-.955, -.70, -1.52, -.22, 8.345, 8.36, .004, "white", .8))
+    out += [tube([(-.93, -1.35 + .24 * k, 8.305), (-.93, -1.35 + .24 * k, 8.10)], .016, 8, "dark", dens=.7) for k in range(5)]
+    out.append(tube([(-.93, -1.42, 8.09), (-.93, -.30, 8.09)], .030, 12, "dark", dens=.7))
+    out += [eye((x, y, 8.84), r=.040, mat="white") for x in (-2.28, -1.03) for y in (-1.66, .49)]
+    for y in np.linspace(-1.55, .38, 5):
+        out.append(prism(rect(-.004, 7.50, .008, 8.78), y - .010, y + .010, "xz", .003, mat="white", dens=.7).xf(t=(-2.36, 0, 0)))
+    # akumulator nitrogen, blok katup, pengukur tekanan di depan kotak tangki
+    for k in range(3):
+        c = np.array([-.62, .75 + .32 * k, 7.60])
+        out.append(lathe([(0, 0), (.05, 0), (.10, .03), (.115, .08), (.115, .52), (.10, .58), (.05, .62), (.03, .63), (.03, .68), (0, .68)], c, Zu, 28, "cyl", 1))
+        out += [lathe([(.116, z - .018), (.122, z - .016), (.122, z + .016), (.116, z + .018)], c, Zu, 26, "zinc", .8) for z in (.14, .44)] + [decal_cyl(c, .1165, -40, 40, .22, .36, "hyd", 8)]
+    out.append(box(-.80, -.48, .60, 1.55, 7.50, 7.60, .012, "cast", .8))
+    # dinding kiri dan kanan modul: manik las tegak, tutup kabel, soket jump-start, lampu servis, tanda titik angkat
+    for x in (-1.45, -.52, 1.05):
+        out.append(bead([(x, YW + .001, 4.02), (x, YW + .001, 6.22)], .006, "white"))
+    out += [bead([(-2.36, YW + .001, 4.92), (-1.47, YW + .001, 4.92)], .006, "white")]
+    out += [prism(rect(1.28, 5.05, 1.88, 5.65, .05, 4), YW, YW + .012, "xz", .003, mat="white"), latch((1.36, YW + .012, 5.35), (0, 1, 0)), hinge((1.90, YW + .004, 5.51), (0, 1, 0), .10, "white"), hinge((1.90, YW + .004, 5.19), (0, 1, 0), .10, "white"), decal((1.60, YW + .0125, 5.47), (-1, 0, 0), Zu, .15, "hyd")]
+    out += [box(-2.30, -2.05, YW, YW + .07, 4.95, 5.25, .012, "dark", .8), cyl((-2.175, YW + .07, 5.03), (-2.175, YW + .10, 5.03), .040, 20, "red", .004, 1), cyl((-2.175, YW + .07, 5.16), (-2.175, YW + .10, 5.16), .040, 20, "black", .004, 1)]
+    # pelat nomor armada kuning seperti di foto tambang
+    out += [box(-1.05, -.25, 5.10, 5.115, 7.98, 8.46, .003, "zinc", .7), decal((-.65, 5.1165, 8.22), (-1, 0, 0), Zu, .76, "num"), decal((-.65, 5.0985, 8.22), (1, 0, 0), Zu, .76, "num")]
+    out += [box(3.115, 3.13, -3.30, -2.55, 7.95, 8.40, .003, "zinc", .7), decal((3.1315, -2.925, 8.175), (0, 1, 0), Zu, .72, "num")]
+    # platform: pelat kaki, gerbang rantai, saluran kabel berjaring, slang air, tali
+    for x in np.arange(-2.3, 2.7, .62):
+        out.append(boltrow((x, 5.045, 7.832), (x + .3, 5.045, 7.832), Zu, 2, .010, .008))
+    out.append(box(-2.42, 2.82, 5.055, 5.068, 7.83, 7.95, .003, "dark", .7))
+    ch = np.linspace(0, 1, 26)
+    for z in (8.55, 8.25):                                                      # rantai gerbang tangga
+        p = np.stack([np.full(26, -2.44), 4.40 + .64 * ch, z - .10 * 4 * ch * (1 - ch)], 1)
+        for k in range(25):
+            a, b = p[k], p[k + 1]
+            t_ = np.linspace(0, 2 * np.pi, 10, endpoint=False)
+            F = frame_from(b - a) if k % 2 else frame_from(b - a) @ rot((0, 0, 1), 90)
+            out.append(tube((F @ np.stack([.009 * np.cos(t_), 0 * t_, .017 * np.sin(t_)])).T + (a + b) / 2, .0028, 5, "zinc", closed=True, dens=.5))
+    # rak kabel di samping modul kabin menuju tiang antena, kotak sambung
+    for k in range(5):
+        out.append(tube(cab_.arcpath([(-.30, 2.10 + .03 * k, 7.87), (.4, 2.02 + .03 * k, 7.868), (1.2, 1.99 + .03 * k, 7.87), (1.9, 2.03 + .03 * k, 7.868), (2.25, 2.30 + .02 * k, 7.90), (2.34, 2.40, 8.02 + .03 * k)]), .010 - .001 * (k % 3), 8, "rubber" if k != 2 else "orange", dens=.9))
+    out += [box(x - .02, x + .02, 1.97, 2.18, 7.845, 7.89, .004, "zinc", .7) for x in (-.1, .5, 1.1, 1.7)]
+    # counterweight: tutup lubang angkat, reflektor, kamera belakang, lampu, tulisan peringatan
+    X = -OFFICIAL["D"]
+    out += [box(X + .14, X + .30, -.12, .12, 7.36, 7.52, .015, "dark", .8), lathe([(.045, 0), (.045, .035), (.038, .040), (.036, .030), (0, .028)], (X + .145, 0, 7.44), (-1, 0, -.35), 22, "black", 1)]
+    out += [lamp((X + .25, y, 7.62), (-1, 0, -.35), .32, .20, .14) for y in (-2.2, 2.2)]
+    return cat(out)
+
+
 def bellows(path, r, mat="rubber"):
     """Pipa udara karet bergelombang dengan klem baja di ujung."""
     P0 = fillet3(np.asarray(path, float), .16, 5)
@@ -983,5 +1103,5 @@ def ladder_angle(lowered=False):
 
 
 def build():
-    return dict(upper=cat(frame(), tanks(), cab_module(), platform(), cab(), engine_modules(), cooler_module(), counterweight(), access(), details()),
+    return dict(upper=cat(frame(), tanks(), cab_module(), platform(), cab(), engine_modules(), cooler_module(), counterweight(), access(), details(), extra()),
                 ladder=ladder())

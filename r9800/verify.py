@@ -77,6 +77,8 @@ def lowest(T, xs, ys):
 
 def measure(path):
     j, V, M, tris = read(path)
+    _, V2, M2, _ = read(os.path.join(os.path.dirname(path), "atas.glb"))          # rumah atas dan tangga: berkas terpisah, kerangka sama
+    V["upper"], V["ladder"], M["ladder"] = V2["rumah"], V2["ladder"], M2["ladder"]
     track = np.concatenate([v for k, v in V.items() if k.startswith("track_")])
     left = np.concatenate([v for k, v in V.items() if k.startswith("track_kiri")])
     U, B, S, R = V["upper"], V["boom"], V["stick"], V["rocker"]

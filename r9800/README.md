@@ -1,0 +1,62 @@
+# Liebherr R 9800, model 3D skala 1:1
+
+Model excavator tambang Liebherr R 9800 (backhoe) yang seluruhnya dibangun oleh Python + NumPy: geometri, tekstur PBR, ambient occlusion, encoder JPEG, dan penulis GLB. Satu satuan = satu meter.
+
+| Berkas | Isi |
+|---|---|
+| `web/model/liebherr-r9800.glb` | Model jadi. Buka di Blender, Unity, Unreal, atau penampil glTF lain. |
+| `web/index.html` | Penampil 3D: pose, siklus gali, garis dimensi, mode malam. |
+| `web/model/scene.glb`, `sky.jpg` | Latar tambang dan langit, juga dari NumPy. |
+
+## Menjalankan
+
+```bash
+pip install numpy
+
+python3 -m r9800.build            # model penuh: 3 atlas 4096 px (beberapa menit)
+python3 -m r9800.build --cepat    # pratinjau: atlas 2048 px, sekitar 1 menit
+python3 -m r9800.scene            # latar tambang dan langit
+python3 -m r9800.verify           # ukur GLB jadi, bandingkan dengan tabel resmi
+python3 -m r9800.check_hoses      # radius tekuk, regangan, dan tembusan 64 slang di 40 pose
+
+python3 -m http.server -d r9800/web 8000   # lalu buka http://localhost:8000
+```
+
+## Susunan simpul GLB
+
+`undercarriage` (dengan 2 x 41 pad track) dan `upper` (berputar pada sumbu tegak) berada di bawah akar. Di bawah `upper`: `boom` > `stick` > `bucket`, `rocker` > `link`, enam silinder (`barrel` dan `rod` terpisah), `ladder`, dan `slang`. Titik asal setiap simpul tepat di pin engselnya, jadi memutar simpul sama dengan menggerakkan mesin. Titik engsel, pose contoh, dan dimensi resmi tersimpan di `extras` simpul akar. Rumus linkage bucket ada di `rig.py`.
+
+Pose bawaan sama dengan gambar dimensi di brosur, sehingga semua ukuran bisa langsung diperiksa.
+
+## Jalur slang
+
+Rutenya mengikuti render CAD dan foto lapangan Liebherr (`hydraulics.py`):
+
+| Dari | Ke | Jumlah |
+|---|---|---|
+| Blok katup di belakang kaki boom | 20 pipa baja di punggung boom | 20 slang U |
+| Palang klem punggung | Silinder stick (pangkal, dan pipa ke ujung rod) | 2 x 4 |
+| Palang klem punggung | Pipa di atas boom | 2 x 4 |
+| Blok T di sisi boom | Silinder boom, pangkal dan gland | 2 x 4 |
+| Ujung boom | Braket sisir di stick | 2 x 4, ditambah 2 x 2 slang grease |
+| Braket stick, melingkari ekor stick | Silinder bucket | 2 x 4 |
+| Sambungan putar di balok tengah | Empat motor jalan per sisi | 2 x 8 (diam) |
+| Manifold tengah | Empat motor ayun | 8 (diam) |
+
+Bentuk slang dihitung sebagai batang elastis berpanjang tetap dengan ujung terjepit di fitting. Penampil memakai solver yang sama, jadi slang ikut melentur saat mesin bergerak. Di aplikasi lain, bentuk slang di GLB berlaku untuk pose bawaan; titik jepit dan panjangnya ada di `extras` tiap simpul slang.
+
+## Sumber ukuran
+
+- Tabel dimensi dan gambar ortografis: brosur resmi Liebherr R 9800 G6 (edisi Desember 2025), hal. 24-25. Kontur boom, stick, bucket, rangka track, dan huruf merek diukur dari kurva vektor gambar itu (`profiles.py`).
+- Lebar yang tidak tercantum (boom, stick, bos silinder) dihitung dari render 3/4 di brosur yang sama melalui kalibrasi kamera, lalu dibulatkan.
+- Detail yang tidak ada di gambar (sisi kanan, atap, belakang, pola pad, pola keausan) ditiru dari foto pabrik dan foto lapangan Liebherr.
+
+`verify.py` membaca berkas GLB jadi dan mengukur 28 dimensi. Hasil terakhir ada di `web/model/dimensi.json`.
+
+## Batasnya
+
+- Bagian dalam (mesin, pompa, ruang kabin) hanya dimodelkan sejauh terlihat dari luar.
+- Tebal pelat, ukuran baut, diameter slang, dan letak blok katup adalah perkiraan dari foto.
+- Ini model mandiri, bukan CAD pabrikan. Liebherr dan R 9800 adalah merek milik Liebherr.
+
+Tekstur mengikuti mesin yang sudah bekerja: debu, lelehan kotoran, goresan bucket. Untuk mesin baru, kecilkan `film`, `streak`, dan `spl` di `bake.shade`.

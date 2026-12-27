@@ -1,0 +1,76 @@
+"""Periksa 64 slang bergerak di seluruh rentang gerak. python3 -m r9800.check_hoses
+
+Yang diuji: radius tekuk, regangan (panjang lurus / panjang slang), dan tembusan kulit slang
+ke balok boom atau stick (dua titik di tiap fitting diabaikan karena memang menempel dudukannya).
+"""
+import collections
+import sys
+
+import numpy as np
+
+from . import hydraulics, rig
+from .attachment import BOOM_BOT, BOOM_TOP
+from .profiles import P
+from .spec import BOOM_HW, STICK_HW
+
+R_MIN, STRETCH_MAX, PEN_MAX = .20, 1.0, .005
+NAMES = dict(katup="blok katup - pipa punggung", boomA="blok T - pangkal silinder boom", boomB="blok T - gland silinder boom", stick="palang klem - silinder stick",
+             tengah="palang klem - pipa atas boom", sendi="ujung boom - stick", grease="pelumasan pusat di sendi", bucket="stick - silinder bucket")
+
+
+def _inside(poly, q):
+    a, b = poly, np.roll(poly, -1, 0)
+    x, y = q[:, 0, None], q[:, 1, None]
+    dy = np.where(b[:, 1] == a[:, 1], 1e-9, b[:, 1] - a[:, 1])
+    return (((a[:, 1] > y) != (b[:, 1] > y)) & (x < (b[:, 0] - a[:, 0]) * (y - a[:, 1]) / dy + a[:, 0])).sum(1) % 2 == 1
+
+
+def _edge(poly, q):
+    a, d = poly, np.roll(poly, -1, 0) - poly
+    w = q[:, None] - a
+    t = np.clip((w * d).sum(-1) / np.maximum((d * d).sum(-1), 1e-12), 0, 1)
+    return np.linalg.norm(w - t[..., None] * d, axis=-1).min(1)
+
+
+def bend_radius(x):
+    a, b, c = x[:-2], x[1:-1], x[2:]
+    A = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
+    return np.linalg.norm(a - b, axis=1) * np.linalg.norm(b - c, axis=1) * np.linalg.norm(a - c, axis=1) / np.maximum(4 * A, 1e-9)
+
+
+def main():
+    H = hydraulics.hoses()
+    boom = np.concatenate([BOOM_TOP, BOOM_BOT[::-1]])
+    poses = list(rig.POSES.values()) + [dict(boom=b, stick=s, bucket=k) for b in (-12, 0, 16, 34) for s in (-4, 30, 66) for k in (-8, 40, 84)]
+    res = collections.OrderedDict()
+    for p in poses:
+        M = rig.solve(**p)
+        for h, x in zip(H, rig.hose_shapes(H, M)):
+            r = res.setdefault(h[0].split("_")[0], [9.0, 0.0, 0.0, set()])
+            r[3].add(h[0])
+            r[0] = min(r[0], bend_radius(x).min())
+            r[1] = max(r[1], np.linalg.norm(x[0] - x[-1]) / h[7])
+            for n, poly in (("boom", boom), ("stick", P["stick"])):
+                q = (x[2:-2] - M[n][1]) @ M[n][0]
+                y = np.abs(q[:, 1])
+                w = STICK_HW if n == "stick" else BOOM_HW + np.clip((4.2 - q[:, 0]) / 2.6, 0, 1) * .45
+                ins = _inside(poly, q[:, [0, 2]]) & (y < w)
+                if n == "stick":                     # celah silinder di ekor stick memang kosong
+                    ins &= ~((q[:, 0] > 14.05) & (y > .44) & (y < .90))
+                e = _edge(poly, q[:, [0, 2]])
+                over = np.hypot(np.where(_inside(poly, q[:, [0, 2]]), 0, e), np.maximum(y - w, 0))   # jarak sumbu ke badan
+                if n == "stick":
+                    over = np.where((q[:, 0] > 14.0) & (y < .92), 9, over)
+                r[2] = max(r[2], np.where(ins, np.minimum(e, w - y) + h[8], h[8] - over).max())
+    bad = 0
+    print(f"{len(poses)} pose\n{'kelompok':34s}{'slang':>6s}{'radius min':>12s}{'terentang':>11s}{'tembus':>9s}")
+    for k, (r, s, d, names) in res.items():
+        ok = r >= R_MIN and s <= STRETCH_MAX and d <= PEN_MAX
+        bad += not ok
+        print(f"{NAMES[k]:34s}{len(names):6d}{r:10.2f} m{s:11.0%}{max(d, 0) * 1000:6.0f} mm{'' if ok else '  <-- gagal'}")
+    print("SEMUA SLANG LOLOS" if not bad else f"{bad} kelompok gagal")
+    return bad
+
+
+if __name__ == "__main__":
+    sys.exit(1 if main() else 0)

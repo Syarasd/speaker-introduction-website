@@ -5,6 +5,7 @@ from .mesh import *
 from .profiles import P
 from .spec import BOOM_HW, OFFICIAL, PV, STICK_HW, Y_BOOMCYL, Y_CYL
 from . import hydraulics as hyd
+from .bucket import bucket
 from .upper import lamp, louvre, numerals, quad, rail, fixwind, RAIL
 
 XZ = np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0.]]).T
@@ -216,214 +217,6 @@ def stick():
     return cat(out)
 
 
-# ---------------------------------------------------------------- bucket
-def bucket():
-    """Bucket 47,5 m3, lebar potong 4,80 m; enam gigi."""
-    HW = OFFICIAL["BUCKET"] / 2 - .115
-    # kontur luar kulit pembungkus dari bibir -> perut -> punggung -> tabung torsi
-    wrap = np.array([(8.183, 4.60), (7.984, 4.357), (7.659, 4.122), (7.393, 3.866), (7.181, 3.596), (7.016, 3.32), (6.893, 3.045), (6.805, 2.779), (6.748, 2.53),
-                     (6.714, 2.284), (6.697, 2.059), (6.701, 1.817), (6.737, 1.612), (6.807, 1.435), (6.903, 1.284), (7.018, 1.13), (7.209, .914), (7.424, .761),
-                     (7.773, .598), (8.247, .50), (8.635, .486), (8.842, .504), (9.043, .571), (9.45, .76), (9.68, .95)])
-    mouth = np.array([(9.80, 1.45), (9.873, 2.114), (9.87, 2.24), (9.34, 2.885), (9.193, 3.066), (9.121, 3.191), (9.058, 3.357), (8.892, 3.71), (8.852, 3.815),
-                      (8.819, 3.976), (8.816, 4.197), (8.786, 4.535), (8.60, 4.70), (8.40, 4.72)])
-    side = np.concatenate([wrap, mouth])
-    out = []
-    n = 46
-    W0 = smooth_curve(wrap, n)
-    tg = unit(np.gradient(W0, axis=0))
-    nr = np.c_[tg[:, 1], -tg[:, 0]]            # keluar
-    ctr = np.array([8.2, 2.2])
-    if ((W0 - ctr) * nr).sum(1).mean() < 0:
-        nr = -nr
-    TH = .085
-    ys = np.linspace(-HW, HW, 13)
-
-    def lipadv(y):
-        """bibir melengkung: tengah lebih maju daripada sudut"""
-        return .30 * (1 - (np.abs(y) / HW) ** 2)
-    out_ = np.stack([np.c_[W0[:, 0], np.full(n, y), W0[:, 1]] for y in ys], 1)
-    ld = unit(np.array([.606, .795]))
-    s0 = np.linalg.norm(W0 - W0[0], axis=1)
-    fall = np.clip(1 - s0 / .9, 0, 1)
-    for j, y in enumerate(ys):
-        a = lipadv(y) * fall
-        out_[:, j, 0] += ld[0] * a
-        out_[:, j, 2] += ld[1] * a
-    N3 = np.c_[nr[:, 0], np.zeros(n), nr[:, 1]]
-    uu = np.r_[0, np.cumsum(np.linalg.norm(np.diff(W0, axis=0), axis=1))]
-    UV = np.stack(np.meshgrid(ys, uu), -1)
-    out.append(grid(out_, np.repeat(N3[:, None], 13, 1), UV, "steel"))
-    inn = out_ - N3[:, None] * TH
-    out.append(grid(inn, np.repeat(-N3[:, None], 13, 1), UV * [-1, 1], "steel", .9))
-    # tabung torsi di pangkal
-    out.append(cyl((9.62, -HW, 1.22), (9.62, HW, 1.22), .30, 36, "steel", .01))
-    out.append(prism(ccw(np.array([(9.05, .60), (9.70, .93), (9.95, 1.30), (9.90, 2.10), (9.80, 2.20), (9.70, 1.60), (9.40, 1.30), (9.0, .75)])), -HW, HW, "xz", .02, mat="steel", capdens=(.4, .4)))
-    # pelat samping + pelat penguat
-    for s in (-1, 1):
-        out.append(prism(ccw(side), s * (HW - .06), s * HW, "xz", .012, mat="steel", capdens=(1, 1)))
-        up = P["bk_side"]
-        out.append(prism(up, s * (HW - .005), s * (HW + .045), "xz", .012, mat="steel", capdens=(.3, 1) if s > 0 else (1, .3)))
-        out.append(prism(P["bk_wear"], s * (HW - .005), s * (HW + .032), "xz", .010, mat="steel", capdens=(.3, 1) if s > 0 else (1, .3)))
-        ck = P["bk_cheek"]
-        # pelat aus bergaris pada pipi
-        lines = [((8.42, 1.70), (6.86, 1.62)), ((8.49, 2.12), (7.16, 2.10)), ((8.50, 2.62), (7.22, 2.66)), ((8.40, 3.10), (7.42, 3.14)), ((8.22, 3.55), (7.72, 3.58)),
-                 ((8.20, 1.32), (7.05, 1.26))]
-        for a, b in lines:
-            a, b = np.array(a), np.array(b)
-            d = unit(b - a)
-            m = np.array([-d[1], d[0]]) * .014
-            out.append(prism(ccw(np.array([a + m, b + m, b - m, a - m])), s * HW, s * (HW + .010), "xz", .003, mat="steel", caps=(False, True) if s > 0 else (True, False)))
-        # logo bundar servis dan telinga
-        out.append(cyl((9.36, s * (HW + .04), 1.98), (9.36, s * (HW + .055), 1.98), .20, 32, "tooth", .004))
-        for t in (90, 210, 330):
-            c = np.array([9.36 + .10 * np.cos(np.radians(t)), 1.98 + .10 * np.sin(np.radians(t))])
-            out.append(prism(circle(c, .045, 4, t), s * (HW + .054), s * (HW + .060), "xz", 0, mat="black", caps=(False, True) if s > 0 else (True, False)))
-        # pelindung tumit di sepanjang perut
-        hs = [((7.83, 4.36), 36), ((7.56, 4.13), 40), ((7.32, 3.88), 45), ((7.12, 3.61), 52), ((6.95, 3.31), 60), ((6.82, 3.00), 68), ((6.72, 2.67), 76), ((6.67, 2.33), 84)]
-        for c, ang in hs:
-            m = prism(fillet(np.array([(-.15, -.135), (.12, -.135), (.15, -.10), (.15, .10), (.12, .135), (-.15, .135)]), .025, 2), HW - .12, HW + .075, "xz", .02, mat="steel")
-            g = np.array([np.cos(np.radians(-ang)), np.sin(np.radians(-ang))])
-            A = rot((0, 1, 0), -(180 - ang) * 1.0 + 0)
-            m = m.xf(A, (c[0], 0, c[1]))
-            out.append(m if s > 0 else m.mirror_y())
-        # pemotong samping (dua per sisi) + pelindung sudut
-        for q in (P["sc1"], P["sc2"]):
-            out.append(prism(ccw(q), s * (HW - .05), s * (HW + .115), "xz", .025, mat="tooth", smooth=50))
-    # pelat aus melintang di perut: tiga kolom di antara dua sabuk
-    belts = [(-HW + .16, -1.00), (-.72, .72), (1.00, HW - .16)]
-    sarc = uu
-    fxy = lambda t: np.array([np.interp(t, sarc, W0[:, i]) for i in (0, 1)])
-    fn = lambda t: unit(np.array([np.interp(t, sarc, nr[:, i]) for i in (0, 1)]))
-    t0, t1 = 1.02, 3.95
-    m = 13
-    for k in range(m):
-        ta = t0 + (t1 - t0) * (k + .06) / m
-        tb = t0 + (t1 - t0) * (k + .94) / m
-        a, b, na, nb = fxy(ta), fxy(tb), fn(ta), fn(tb)
-        poly = np.array([a - na * .02, b - nb * .02, b + nb * .045, a + na * .045])
-        for y0, y1 in belts:
-            out.append(prism(ccw(poly), y0 + .015, y1 - .015, "xz", .010, mat="steel", dens=.9))
-    for y0, y1 in ((-1.00, -.72), (.72, 1.00)):
-        T = np.linspace(.9, 5.0, 26)
-        X = np.stack([np.stack([np.r_[fxy(t) + fn(t) * .060, 0][[0, 2, 1]] + [0, y, 0] for y in (y0, y1)]) for t in T])
-        Nn = np.stack([np.stack([np.r_[fn(t), 0][[0, 2, 1]]] * 2) for t in T])
-        out.append(grid(X, Nn, np.stack(np.meshgrid([y0, y1], T), -1), "steel"))
-        for y, s in ((y0, -1), (y1, 1)):
-            X2 = np.stack([np.stack([np.r_[fxy(t) + fn(t) * h, 0][[0, 2, 1]] + [0, y, 0] for h in (-.02, .060)]) for t in T])
-            out.append(grid(X2, np.broadcast_to([0, s, 0.], X2.shape).copy(), np.stack(np.meshgrid([0, .08], T), -1), "steel", .7))
-    # telinga engsel dan rusuk di punggung
-    J, K = PV["bucket"], PV["bucket_link"]
-    ear = np.array([(J[0] + .38 * np.cos(t), J[1] + .38 * np.sin(t)) for t in np.radians(np.linspace(60, 235, 14))]
-                   + [(9.70, .95), (9.30, .72)] + [(K[0] + .31 * np.cos(t), K[1] + .31 * np.sin(t)) for t in np.radians(np.linspace(300, 215, 4))]
-                   + [(8.45, .47), (7.95, .55), (8.1, .75), (8.7, 1.25), (9.3, 1.35), (9.75, 1.85)])
-    ear2 = np.array([(K[0] + .32 * np.cos(t), K[1] - .06 + .32 * np.sin(t)) for t in np.radians(np.linspace(20, -200, 14))] + [(8.2, .56), (8.5, 1.0), (9.25, 1.1), (9.35, .9)])
-    for s in (-1, 1):
-        for y0, y1 in ((.30, .42), (.94, 1.06)):
-            out.append(prism(ccw(ear), s * y0, s * y1, "xz", .015, mat="steel"))
-            for c, r in ((J, .33), (K, .26)):
-                yy = y1 if y0 > .5 else y0
-                q = 1 if y0 > .5 else -1
-                out.append(cyl((c[0], s * (yy - .01 * q), c[1]), (c[0], s * (yy + .035 * q), c[1]), r, 32, "steel", .01, .8))
-                out.append(pinring(c, yy + .03 * q if q > 0 else yy - .045, s, r * .68, h=.02 if q > 0 else .0, n=10) if q > 0 else
-                           cyl((c[0], s * (yy - .05), c[1]), (c[0], s * (yy - .02), c[1]), r * .68, 24, "pin", .006, .7))
-    for c in (J, K):
-        for s in (-1, 1):
-            out.append(cyl((c[0], s * .28, c[1]), (c[0], s * 1.08, c[1]), .17, 24, "pin", .01, .7))
-    # bibir, adaptor, gigi, dan pelindung bibir
-    d1 = unit(P["adapter"][2] - P["adapter"][1])
-    up_ = np.array([d1[1], -d1[0]])                         # keluar (arah punggung)
-    tooth_y = [-2.08, -1.25, -.42, .42, 1.25, 2.08]
-    base = np.array([8.183, 4.456])
-    nY = 25
-    Y = np.linspace(-HW, HW, nY)
-    sec = [(-.10, -.115), (.62, -.115), (.72, -.02), (.70, .035), (.60, .085), (-.10, .085)]
-    X = np.zeros((nY, len(sec) + 1, 3))
-    for j, y in enumerate(Y):
-        a = lipadv(y)
-        for i, (u, v) in enumerate(sec + sec[:1]):
-            q = base + d1 * (u * 1.0 + a - .02) + up_ * v
-            X[j, i] = (q[0], y, q[1])
-    for i in range(len(sec)):
-        A = X[:, i:i + 2]
-        nn = unit(np.cross(A[1:, 0] - A[:-1, 0], A[1:, 1] - A[1:, 0]))
-        nn = np.concatenate([nn, nn[-1:]])
-        mid = X[:, :-1].mean(1)
-        if ((A.mean(1) - mid) * nn).sum() < 0:
-            nn = -nn
-        uv = np.stack([np.c_[Y, np.zeros(nY)], np.c_[Y, np.linalg.norm(A[:, 1] - A[:, 0], axis=1)]], 1)
-        out.append(grid(A, np.stack([nn, nn], 1), uv, "steel"))
-    for y in tooth_y:
-        a = lipadv(y)
-        yaw = -np.degrees(np.arctan2(-2 * .30 * y / HW ** 2, 1)) * .0
-        t = tooth()
-        A = np.stack([[d1[0], 0, d1[1]], [0, 1, 0], [up_[0], 0, up_[1]]], 1)
-        t = t.recharted().xf(A, (base[0] + d1[0] * (a + .50), y, base[1] + d1[1] * (a + .50)))
-        out.append(t)
-    for y in (-1.665, -.835, 0, .835, 1.665):
-        a = lipadv(y)
-        sh = prism(fillet(np.array([(-.22, -.155), (.20, -.155), (.30, -.05), (.30, .04), (.18, .125), (-.22, .125)]), .03, 2), -.235, .235, "xz", .03, mat="tooth")
-        A = np.stack([[d1[0], 0, d1[1]], [0, 1, 0], [up_[0], 0, up_[1]]], 1)
-        out.append(sh.xf(A, (base[0] + d1[0] * (a + .50), y, base[1] + d1[1] * (a + .50))))
-        out.append(box(-.14, -.02, -.05, .05, .10, .19, .015, "steel").xf(A, (base[0] + d1[0] * (a + .50), y, base[1] + d1[1] * (a + .50))))
-    # pelat aus dalam
-    for k in range(9):
-        ta, tb = 1.1 + k * .33, 1.1 + k * .33 + .31
-        a, b, na, nb = fxy(ta) - fn(ta) * TH, fxy(tb) - fn(tb) * TH, fn(ta), fn(tb)
-        out.append(prism(ccw(np.array([a + na * .01, b + nb * .01, b - nb * .02, a - na * .02])), -HW + .10, HW - .10, "xz", .006, mat="steel", dens=.8))
-    return cat(out)
-
-
-def tooth():
-    """Adaptor + ujung gigi. Lokal: a maju, y lebar, c ke arah punggung."""
-    out = [prism(fillet(np.array([(-.52, -.18), (.10, -.19), (.34, -.13), (.34, .11), (.10, .17), (-.52, .17), (-.60, .10), (-.60, -.10)]), .03, 2), -.165, .165, "xz", .03, mat="tooth"),
-           cyl((.20, -.185, -.01), (.20, .185, -.01), .055, 14, "pin", .008)]
-    # ujung meruncing dengan alur
-    st = [(.24, .175, -.165, .145), (.36, .18, -.165, .145), (.55, .165, -.140, .105), (.75, .145, -.105, .060), (.93, .125, -.070, .022), (1.02, .115, -.050, .0), (1.045, .105, -.035, -.012)]
-    X = []
-    for a, w, z0, z1 in st:
-        b = min(.03, (z1 - z0) * .3)
-        g = .022 if .5 < a < 1.0 else 0
-        X.append([(a, -w, z0 + b), (a, -w + b, z0), (a, w - b, z0), (a, w, z0 + b), (a, w, z1 - b), (a, w - b, z1), (a, w * .35, z1), (a, 0, z1 - g), (a, -w * .35, z1), (a, -w + b, z1),
-                  (a, -w, z1 - b)])
-    X = np.array(X)
-    X = np.concatenate([X, X[:, :1]], 1)
-    du, dv = np.gradient(X, axis=0), np.gradient(X, axis=1)
-    m = surfauto(X, "tooth")
-    out.append(m)
-    e = X[-1, :-1]
-    out.append(fixwind(quadfan(e, (1, 0, 0), "tooth")))
-    out.append(fixwind(quadfan(X[0, :-1], (-1, 0, 0), "tooth")))
-    return cat(out)
-
-
-def quadfan(E, n, mat):
-    c = E.mean(0)
-    F = frame_from(n)
-    A, B = E, np.roll(E, -1, 0)
-    Pn = np.stack([np.broadcast_to(c, A.shape), A, B], 1)
-    return Mesh(Pn, np.broadcast_to(np.asarray(n, float), Pn.shape), (Pn - c) @ F[:, :2], chart(), None, MID[mat])
-
-
-def surfauto(X, mat, dens=1.0):
-    """Loft faset dengan normal per-pita dihaluskan sepanjang arah maju."""
-    ctr = X[:, :-1].mean(1)
-    out = []
-    lu = np.r_[0, np.cumsum(np.linalg.norm(np.diff(ctr, axis=0), axis=1))]
-    v = np.r_[0, np.cumsum(np.linalg.norm(np.diff(X.mean(0), axis=0), axis=1))]
-    c = chart()
-    for j in range(X.shape[1] - 1):
-        A = X[:, j:j + 2]
-        t = np.gradient(A.mean(1), axis=0)
-        nn = unit(np.cross(t, A[:, 1] - A[:, 0]))
-        if ((A.mean(1) - ctr) * nn).sum() < 0:
-            nn = -nn
-        uv = np.stack([np.c_[lu, np.full(len(lu), v[j])], np.c_[lu, np.full(len(lu), v[j + 1])]], 1)
-        m = grid(A, np.stack([nn, nn], 1), uv, mat, dens)
-        m.C[:] = c
-        out.append(m)
-    return cat(out)
-
-
 # ---------------------------------------------------------------- linkage
 def rocker():
     out = []
@@ -459,7 +252,7 @@ def link():
 
 
 # ---------------------------------------------------------------- silinder
-def cylinder(length, L, r, rod, gr, ports, eye=.24, ew=.30, n=40):
+def cylinder(rl, L, r, rod, gr, ports, eye=.24, ew=.30, n=40):
     """Barrel (lokal +x dari pin pangkal) dan rod (lokal +x dari pin ujung menuju pangkal)."""
     ax = (1, 0, 0)
     e0 = cyl((0, -ew / 2, 0), (0, ew / 2, 0), eye, 32, "cyl", .015, .8)
@@ -468,22 +261,17 @@ def cylinder(length, L, r, rod, gr, ports, eye=.24, ew=.30, n=40):
     b = [e0, lathe([(a, h + eye * .55 if h < .1 else h) for a, h in body], (0, 0, 0), ax, n, "cyl", smooth=35)]
     b.append(bolts((L + .0, 0, 0), ax, gr * .80, 20, .024, .025))
     b.append(ports)
-    rl = length - .30
+    # rl = panjang batang piston dari pin ujung; harus tetap di dalam tabung pada jarak pin terpendek
     a = [cyl((0, -ew / 2, 0), (0, ew / 2, 0), eye * .92, 32, "steel", .015, .8), lathe([(rod * 1.25, eye * .55), (rod * 1.25, eye + .07), (rod * 1.02, eye + .10)], (0, 0, 0), ax, n, "steel"),
          lathe([(rod, eye * .5), (rod, rl)], (0, 0, 0), ax, n, "chrome", 1.0)]
     return cat(b), cat(a)
 
 
-CYL = dict(  # panjang pose gambar, panjang barrel, jari-jari barrel/rod/gland, y, jari-jari mata
-    boomcyl=dict(a="boomcyl_up", b="boomcyl_lo", L=4.62, r=.294, rod=.142, gr=.372, y=Y_BOOMCYL, eye=.31, ew=.40),
-    stickcyl=dict(a="stickcyl_a", b="stickcyl_b", L=4.36, r=.222, rod=.125, gr=.272, y=Y_CYL, eye=.22, ew=.36),
-    bucketcyl=dict(a="bucketcyl_a", b="bucketcyl_b", L=3.55, r=.212, rod=.122, gr=.262, y=Y_CYL, eye=.21, ew=.36))
+CYL = dict(  # panjang pose gambar, panjang barrel, panjang batang piston, jari-jari barrel/rod/gland, y, jari-jari mata
+    boomcyl=dict(a="boomcyl_up", b="boomcyl_lo", L=4.62, rl=4.45, r=.294, rod=.142, gr=.372, y=Y_BOOMCYL, eye=.31, ew=.40),
+    stickcyl=dict(a="stickcyl_a", b="stickcyl_b", L=4.36, rl=4.60, r=.222, rod=.125, gr=.272, y=Y_CYL, eye=.22, ew=.36),
+    bucketcyl=dict(a="bucketcyl_a", b="bucketcyl_b", L=3.55, rl=3.95, r=.212, rod=.122, gr=.262, y=Y_CYL, eye=.21, ew=.36))
 
 
 def cylinders():
-    out = {}
-    for n, c in CYL.items():
-        L = np.linalg.norm(PV[c["b"]] - PV[c["a"]])
-        b, r = cylinder(min(L - .02, c["L"] + 3.4 if n == "boomcyl" else L), c["L"], c["r"], c["rod"], c["gr"], hyd.barrel_ports(n, c["L"], c["r"], c["gr"]), eye=c["eye"], ew=c["ew"])
-        out[n] = (b, r)
-    return out
+    return {n: cylinder(c["rl"], c["L"], c["r"], c["rod"], c["gr"], hyd.barrel_ports(n, c["L"], c["r"], c["gr"]), eye=c["eye"], ew=c["ew"]) for n, c in CYL.items()}

@@ -5,7 +5,7 @@ import sys
 import numpy as np
 
 from .bake import fbm, noise, sstep
-from .imgio import GLB, jpeg_bytes
+from .imgio import GLB, jpeg_bytes, png_bytes
 from .mesh import unit
 
 C3 = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
@@ -208,6 +208,60 @@ def person(p=(9.2, 6.9), yaw=200):
     return np.concatenate(P), np.concatenate(N), np.concatenate(C)
 
 
+def rock_textures(n=512):
+    """Batu pecah: warna lapisan, urat, retak, dan muka kasar."""
+    a, b, c = tile_noise(n, 4, 41, 7, .60), tile_noise(n, 9, 42, 6, .62), tile_noise(n, 60, 43, 3, .7)
+    y = np.mgrid[0:n, 0:n][0] / n
+    lay = .5 + .5 * np.sin((y * 5 + (a - .5) * 2.4) * 2 * np.pi)
+    crack = np.exp(-(np.abs(b - .5) / .010) ** 1.2) * np.clip((a - .42) * 6, 0, 1)
+    base = np.array([146, 134, 119], np.float32) * (.62 + .55 * a + .22 * (c - .5))[..., None]
+    col = base * (1 - .16 * lay)[..., None] + np.array([34, 24, 12], np.float32) * (np.clip((b - .55) * 4, 0, 1) * .6)[..., None]
+    col = col * (1 - .55 * crack)[..., None] + np.array([150, 138, 118]) * .22 * np.clip((tile_noise(n, 7, 44, 5) - .5) * 5, 0, 1)[..., None]
+    h = a * 34 + b * 16 + c * 5 - crack * 9
+    dx, dy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
+    nn = unit(np.stack([-dx * .55, dy * .55, np.ones_like(dx)], -1))
+    u8 = lambda q: np.clip(np.rint(q), 0, 255).astype(np.uint8)
+    return u8(col), u8((nn * .5 + .5) * 255)
+
+
+def micro(n=512):
+    """Tekstur mikro berulang untuk jarak dekat: RG = kemiringan, B = noda. Dipakai penampil secara triplanar."""
+    a, b, c = tile_noise(n, 8, 31, 6, .62), tile_noise(n, 40, 32, 4, .7), tile_noise(n, 5, 33, 7, .66)
+    r = np.random.default_rng(34)
+    y, x = np.mgrid[0:n, 0:n].astype(np.float32)
+    h = b * .55 + a * .35
+    for _ in range(150):                      # gores halus acak
+        cx, cy, t, L = r.random() * n, r.random() * n, r.normal(0, .5) + (np.pi / 2) * (r.random() < .25), r.uniform(20, 150)
+        dx, dy = (x - cx + n / 2) % n - n / 2, (y - cy + n / 2) % n - n / 2
+        u, v = dx * np.cos(t) + dy * np.sin(t), -dx * np.sin(t) + dy * np.cos(t)
+        h -= np.exp(-(v / .8) ** 2) * np.clip(1 - (u / L) ** 2, 0, 1) * r.uniform(.04, .16)
+    H, _ = pebbles(n, 1500, .7, 2.6, 35)       # bintik debu dan pasir
+    h += np.minimum(H, 1.4) * .10
+    gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
+    t = .5 + (c - .5) * .9 + (b - .5) * .35 + np.minimum(H, 1.2) * .10
+    e = np.stack([.5 + gx * 2.6, .5 + gy * 2.6, t], -1)
+    return np.clip(np.rint(e * 255), 0, 255).astype(np.uint8)
+
+
+def contact(n=(260, 200)):
+    """Bayangan kontak mesin di tanah: peta alfa 26 x 20 m dari ambient occlusion."""
+    from . import bake, undercarriage
+    from .spec import TRACK_Y
+    u, pad, fr, _ = undercarriage.build()
+    P = [bake.occluder_points(u.P, .05)] + [bake.occluder_points(pad.xf(A, c + np.array([0, s * TRACK_Y, 0])).P, .05) for s in (1, -1) for A, c in fr]
+    hx, hy = np.meshgrid(np.arange(-8.3, 2.9, .05), np.arange(-3.7, 3.7, .05))
+    P.append(np.c_[hx.ravel(), hy.ravel(), np.full(hx.size, 3.9)].astype(np.float32))                  # perut struktur atas
+    x, y = np.meshgrid(np.linspace(-13, 13, n[0]), np.linspace(10, -10, n[1]))
+    Q = np.c_[x.ravel(), y.ravel(), np.full(x.size, .012)].astype(np.float32)
+    D = bake.Depth(np.concatenate(P), 96, 700)
+    a = bake.ambient(D, Q, np.tile(np.float32([0, 0, 1]), (len(Q), 1)), .03).reshape(n[1], n[0])
+    for _ in range(2):
+        a = (a + np.roll(a, 1, 0) + np.roll(a, -1, 0) + np.roll(a, 1, 1) + np.roll(a, -1, 1)) / 5
+    e = np.minimum.reduce([x + 13, 13 - x, y + 10, 10 - y]) / 2.5
+    al = np.clip((1 - a) * .88, 0, 1) * np.clip(e, 0, 1)
+    return np.concatenate([np.full((*a.shape, 3), (30, 25, 21), np.uint8), np.rint(al * 255).astype(np.uint8)[..., None]], -1)
+
+
 # ------------------------------------------------------------------ langit
 def sky(w=2048):
     h = w // 2
@@ -218,7 +272,7 @@ def sky(w=2048):
     m = D @ s
     y = np.maximum(D[..., 1], 0)
     t = (1 - y) ** 4.2
-    top, hor = np.array([.16, .33, .60]), np.array([.72, .79, .84])
+    top, hor = np.array([.27, .40, .58]), np.array([.74, .79, .82])
     col = top + (hor - top) * t[..., None]
     col += np.array([1, .93, .80]) * (np.clip(m, 0, 1)[..., None] ** 24 * .22 + np.clip(m, 0, 1)[..., None] ** 220 * .55)
     # awan kumulus pada lapisan datar
@@ -249,14 +303,35 @@ def main(outdir=None):
     b, n = ground_textures()
     tb, tn = g.texture(jpeg_bytes(b, 84), "image/jpeg", "tanah"), g.texture(jpeg_bytes(n, 80, sub=False), "image/jpeg", "tanah_normal")
     mat = g.add("materials", dict(name="tanah", pbrMetallicRoughness=dict(baseColorTexture=dict(index=tb), metallicFactor=0, roughnessFactor=.97), normalTexture=dict(index=tn, scale=.9)))
+    b, n = rock_textures()
+    tb, tn = g.texture(jpeg_bytes(b, 86), "image/jpeg", "batu"), g.texture(jpeg_bytes(n, 84, sub=False), "image/jpeg", "batu_normal")
+    mrock = g.add("materials", dict(name="batu", pbrMetallicRoughness=dict(baseColorTexture=dict(index=tb), metallicFactor=0, roughnessFactor=.93), normalTexture=dict(index=tn, scale=1.0)))
     kids = []
     for name, (P, NN, U, CC, I) in dict(medan=(X, N, uv, col, F), batu=(T.reshape(-1, 3), RN.reshape(-1, 3), RU.reshape(-1, 2), RC.reshape(-1, 3), np.arange(len(T) * 3).reshape(-1, 3))).items():
         c8 = np.c_[np.clip(np.rint(CC * 255), 0, 255), np.full(len(CC), 255)].astype(np.uint8)
         pr = dict(attributes=dict(POSITION=g.accessor((P @ C3.T).astype("<f4"), "VEC3", minmax=True), NORMAL=g.accessor((NN @ C3.T).astype("<f4"), "VEC3"),
                                   TEXCOORD_0=g.accessor(U.astype("<f4"), "VEC2"), COLOR_0=g.accessor(c8, "VEC4", normalized=True)),
-                  indices=g.accessor(I.astype("<u4").ravel(), "SCALAR", 34963), material=mat)
+                  indices=g.accessor(I.astype("<u4").ravel(), "SCALAR", 34963), material=mrock if name == "batu" else mat)
         m = g.add("meshes", dict(name=name, primitives=[pr]))
         kids.append(g.add("nodes", dict(name=name, mesh=m)))
+    # muatan bucket: koordinat relatif terhadap pin bucket supaya bisa digantungkan ke simpul `bucket`
+    from .bucket import load
+    from .spec import PV
+    prims = []
+    for (P, NN, U, CC, I), mt in zip(load(), (mat, mrock)):
+        P = P - [PV["bucket"][0], 0, PV["bucket"][1]]
+        c8 = np.c_[np.clip(np.rint(CC * 255), 0, 255), np.full(len(CC), 255)].astype(np.uint8)
+        prims.append(dict(attributes=dict(POSITION=g.accessor((P @ C3.T).astype("<f4"), "VEC3", minmax=True), NORMAL=g.accessor((NN @ C3.T).astype("<f4"), "VEC3"),
+                          TEXCOORD_0=g.accessor(U.astype("<f4"), "VEC2"), COLOR_0=g.accessor(c8, "VEC4", normalized=True)), indices=g.accessor(I.astype("<u4").ravel(), "SCALAR", 34963), material=mt))
+    m = g.add("meshes", dict(name="muatan", primitives=prims))
+    kids.append(g.add("nodes", dict(name="muatan", mesh=m)))
+    # bayangan kontak
+    tc = g.texture(png_bytes(contact()), "image/png", "bayangan_kontak")
+    mc = g.add("materials", dict(name="bayangan_kontak", alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorTexture=dict(index=tc), metallicFactor=0, roughnessFactor=1)))
+    Q = np.array([(-13, -10, .015), (13, -10, .015), (13, 10, .015), (-13, 10, .015)], float)
+    m = g.add("meshes", dict(name="bayangan_kontak", primitives=[dict(attributes=dict(POSITION=g.accessor((Q @ C3.T).astype("<f4"), "VEC3", minmax=True), NORMAL=g.accessor(np.tile(np.float32([0, 1, 0]), (4, 1)), "VEC3"),
+        TEXCOORD_0=g.accessor(np.float32([(0, 1), (1, 1), (1, 0), (0, 0)]), "VEC2")), indices=g.accessor(np.array([0, 1, 2, 0, 2, 3], "<u4"), "SCALAR", 34963), material=mc)]))
+    kids.append(g.add("nodes", dict(name="bayangan_kontak", mesh=m)))
     P, NN, CC = person()
     lin = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
     c8 = np.c_[np.rint(lin(CC) * 255), np.full(len(CC), 255)].astype(np.uint8)
@@ -267,6 +342,7 @@ def main(outdir=None):
     g.j["scenes"][0]["nodes"] = kids
     p = os.path.join(outdir, "scene.glb")
     g.save(p)
+    open(os.path.join(outdir, "mikro.png"), "wb").write(png_bytes(micro()))
     q = os.path.join(outdir, "sky.jpg")
     open(q, "wb").write(jpeg_bytes(sky(), 88))
     print(f"{p}: {os.path.getsize(p) / 1e6:.1f} MB, {q}: {os.path.getsize(q) / 1e6:.2f} MB")

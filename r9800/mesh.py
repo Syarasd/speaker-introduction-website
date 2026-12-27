@@ -9,7 +9,7 @@ import numpy as np
 
 _cid = itertools.count(1)
 MATS = ("white dark ugrey cyl chrome rubber steel tooth cast orange red blue amber lamp yellow black louvre inside "
-        "grate glass pin redtape padsteel mirror seat green tan zinc").split()
+        "grate glass pin redtape padsteel mirror seat green tan zinc trim leather plastic soil decal screen gdust brass weld").split()
 MID = {n: i for i, n in enumerate(MATS)}
 
 
@@ -58,7 +58,12 @@ class Mesh:
 
     def mirror_y(self):
         m = self.recharted().xf(np.diag([1, -1, 1]))
-        m.UV = m.UV * [-1, 1]
+        lab = np.isin(m.M, [MID["decal"], MID["screen"]])       # label: balik u di dalam petaknya supaya tetap terbaca
+        u = m.UV[..., 0]
+        u[~lab] *= -1
+        for c in np.unique(m.C[lab]):
+            f = m.C == c
+            u[f] = u[f].min() + u[f].max() - u[f]
         return m
 
     def dens(self, k):

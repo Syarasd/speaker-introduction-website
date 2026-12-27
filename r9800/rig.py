@@ -10,7 +10,7 @@ from .spec import PV
 POSES = {
     "dimensi": dict(swing=0, boom=0, stick=0, bucket=0),
     "gali": dict(swing=0, boom=12, stick=60, bucket=78),
-    "angkat": dict(swing=0, boom=16, stick=14, bucket=-4),
+    "angkat": dict(swing=0, boom=23, stick=21, bucket=-7),
     "tuang": dict(swing=0, boom=28, stick=55, bucket=76),
 }
 

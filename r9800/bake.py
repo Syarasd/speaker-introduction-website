@@ -7,8 +7,8 @@ from .mesh import MATS, MID, unit
 
 THREADS = 4
 # kerapatan tekstur relatif per material
-DENS = dict(white=1.0, steel=.95, tooth=.95, ugrey=.85, cyl=.9, chrome=.8, black=.75, redtape=.75, cast=.6, dark=.62, louvre=.62, grate=.6,
-            inside=.18, padsteel=1.0, pin=.7, glass=.2, seat=.5, tan=.3, rubber=.5, lamp=.7, green=.4, zinc=.8)
+DENS = dict(white=.95, steel=.95, tooth=.95, ugrey=.85, cyl=.9, chrome=.8, black=.75, redtape=.75, cast=.6, dark=.62, louvre=.62, grate=.6,
+            inside=.18, padsteel=1.0, pin=.7, glass=.2, seat=.5, tan=.3, rubber=.5, lamp=.7, green=.4, zinc=.7, trim=.75, leather=.85, plastic=.85, soil=.75, brass=.8, weld=.55)
 
 
 # ------------------------------------------------------------------ pengemasan chart
@@ -181,39 +181,68 @@ def sphere_dirs(n):
     return np.c_[r * np.cos(a), r * np.sin(a), z]
 
 
-def ambient(occ, P, N, ndir=128, res=1700, bias=.045, floor=True, strict=False):
-    """Fraksi langit terlihat berbobot kosinus lewat peta kedalaman banyak arah."""
-    c = (occ.min(0) + occ.max(0)) / 2
-    R = np.linalg.norm(occ - c, axis=1).max() * 1.002
-    k = res / (2 * R)
-    acc = np.zeros(len(P), np.float64)
-    wsum = np.zeros(len(P), np.float64)
-    Q = (P + N * .012 - c).astype(np.float32)
-    O = (occ - c).astype(np.float32)
+class Depth:
+    """Peta kedalaman penghalang dari banyak arah; dibuat sekali, dibagi ke semua proses lewat memori bersama."""
 
-    def one(d):
+    def __init__(self, occ, ndir=128, res=1700, procs=1):
+        import mmap
+        self.c = (occ.min(0) + occ.max(0)) / 2
+        O = (occ - self.c).astype(np.float32)
+        R = np.sqrt((O ** 2).sum(1).max()) * 1.002
+        self.res, self.k, self.dirs = res, res / (2 * R), sphere_dirs(ndir)
+        self.Z = np.frombuffer(mmap.mmap(-1, ndir * res * res * 4), np.float32).reshape(ndir, res * res)
+        self.O = O
+        if procs > 1:
+            import multiprocessing as mp
+            global _D
+            _D = self
+            with mp.get_context("fork").Pool(procs) as p:
+                p.map(_fill, range(ndir), chunksize=4)
+        else:
+            for i in range(ndir):
+                self.fill(i)
+        del self.O
+
+    def frame(self, i):
+        d = self.dirs[i]
         a = unit(np.cross(d, [0, 0, 1.] if abs(d[2]) < .9 else [1., 0, 0]))
-        b = np.cross(d, a)
-        M = np.stack([a * k, b * k, d], 1).astype(np.float32)
-        q = O @ M
-        ix = (q[:, 1] + res / 2).astype(np.int32) * res + (q[:, 0] + res / 2).astype(np.int32)
-        z = np.full(res * res, -1e9, np.float32)
-        np.maximum.at(z, ix, q[:, 2])
-        cs = (N @ d.astype(np.float32))
+        return np.stack([a * self.k, np.cross(d, a) * self.k, d], 1).astype(np.float32)
+
+    def fill(self, i):
+        q = self.O @ self.frame(i)
+        ix = (q[:, 1] + self.res / 2).astype(np.int32) * self.res + (q[:, 0] + self.res / 2).astype(np.int32)
+        self.Z[i] = -1e9
+        np.maximum.at(self.Z[i], ix, q[:, 2])
+
+
+_D = None
+
+
+def _fill(i):
+    _D.fill(i)
+
+
+def ambient(D, P, N, bias=.045, floor=True, strict=False):
+    """Fraksi langit terlihat berbobot kosinus. D: Depth."""
+    res = D.res
+    acc, wsum = np.zeros(len(P)), np.zeros(len(P))
+    Q = (P + N * .012 - D.c).astype(np.float32)
+
+    def one(i):
+        d = D.dirs[i]
+        cs = N @ d.astype(np.float32)
         f = np.nonzero(cs > .02)[0]
-        q = Q[f] @ M
+        q = Q[f] @ D.frame(i)
         ix = np.clip((q[:, 1] + res / 2).astype(np.int32), 0, res - 1) * res + np.clip((q[:, 0] + res / 2).astype(np.int32), 0, res - 1)
-        dz = z[ix] - q[:, 2]
+        dz = D.Z[i][ix] - q[:, 2]
         # penghalang dekat menutup penuh, yang jauh sebagian (cahaya pantul)
-        vis = np.where(dz < bias, 1.0, np.clip((dz - 1.0) / 14, 0, .45)).astype(np.float32)
-        if strict:
-            vis = (dz < bias).astype(np.float32)
+        vis = (dz < bias).astype(np.float32) if strict else np.where(dz < bias, 1.0, np.clip((dz - 1.0) / 14, 0, .45)).astype(np.float32)
         w = cs[f]
         if floor and d[2] < 0:
             w = w * .55
         return f, w * vis, w
     with ThreadPoolExecutor(THREADS) as ex:
-        for f, v, w in ex.map(one, sphere_dirs(ndir)):
+        for f, v, w in ex.map(one, range(len(D.dirs))):
             acc[f] += v
             wsum[f] += w
     return (acc / np.maximum(wsum, 1e-6)).astype(np.float32)
@@ -230,7 +259,8 @@ BASE = dict(white=((221, 219, 211), .40, 0), louvre=((209, 208, 201), .45, 0), d
             cast=((58, 59, 60), .58, .25), orange=((226, 128, 22), .45, 0), red=((176, 22, 20), .34, 0), blue=((34, 48, 122), .42, 0), amber=((255, 134, 10), .25, 0),
             lamp=((248, 248, 240), .16, 0), yellow=((226, 184, 34), .55, 0), black=((24, 24, 25), .46, 0), inside=((26, 26, 27), .85, 0), grate=((70, 73, 76), .60, .3),
             glass=((60, 90, 86), .05, 0), pin=((116, 117, 117), .42, .6), redtape=((168, 24, 32), .42, 0), padsteel=((98, 93, 87), .56, .32), mirror=((196, 202, 208), .06, 1),
-            seat=((34, 34, 36), .85, 0), green=((18, 140, 66), .45, 0), tan=((150, 144, 132), .85, 0), zinc=((158, 157, 151), .40, .7))
+            seat=((34, 34, 36), .85, 0), green=((18, 140, 66), .45, 0), tan=((150, 144, 132), .85, 0), zinc=((158, 157, 151), .40, .7), trim=((188, 193, 189), .62, 0), leather=((40, 41, 44), .56, 0), plastic=((46, 49, 52), .60, 0),
+            soil=((128, 109, 88), .96, 0), brass=((176, 132, 62), .34, .85), weld=((104, 99, 93), .52, .45))
 
 
 def mix(a, b, t):
@@ -262,7 +292,28 @@ def shade(mat, P, N, ao, W, dz, ed, kind):
     if mat == "inside":
         return col * (.6 + .6 * ao[:, None]), rough, metal, h
 
-    painted = mat in ("white", "louvre", "dark", "ugrey", "cyl", "orange", "red", "blue", "yellow", "black", "redtape", "tooth", "green", "tan", "seat", "grate")
+    if mat in ("trim", "leather", "plastic", "seat"):          # dalam kabin: bersih, debu tipis di muka datar dan sela
+        d = np.clip(.05 + .10 * med + .22 * up ** 3 * sstep(.35, .7, med) + .35 * sstep(.45, .95, occl), 0, .6) * (.7 if mat == "trim" else 1)
+        rub = np.clip(W * .5, 0, 1) * sstep(.45, .7, fbm(P, 30., 3, 61)) * (.35 if mat != "leather" else .12)
+        col = mix(col * (.94 + .12 * fine[:, None]), np.broadcast_to(DUST * .82, col.shape), d * (.45 if mat != "trim" else .6))
+        col = mix(col, np.broadcast_to(RGB(120, 118, 114), col.shape), rub)
+        if mat == "leather":
+            rough = rough + (noise(P, 9., 77) - .5) * .22                       # kilap di bagian yang sering diduduki
+            h += (fbm(P, 60., 2, 78) - .5) * .0009
+        return np.clip(col, 0, 1), np.clip(rough + .25 * d, .05, 1), metal, h
+    if mat == "soil":
+        cl = fbm(P, 11., 5, 171, .6)
+        col = np.tile(SOIL, (n, 1)) * (.62 + .85 * cl)[:, None]
+        col = mix(col, np.broadcast_to(DUST * .98, col.shape), sstep(.45, .75, med) * .5)
+        return np.clip(col, 0, 1), rough, metal, h + (cl - .5) * .02
+    if mat == "weld":                                          # manik las: riak, warna panas, terak
+        rp = .5 + .5 * np.sin((P[:, 0] + P[:, 1] + P[:, 2]) * 2 * np.pi / .013 + fine * 3)
+        col = col * (.75 + .4 * rp)[:, None]
+        col = mix(col, np.broadcast_to(RGB(78, 74, 88), col.shape), sstep(.5, .75, med) * .35)
+        col = mix(col, np.broadcast_to(RUST * .95, col.shape), sstep(.48, .70, fbm(P, 9., 4, 181)) * .55)
+        col = mix(col, np.broadcast_to(SOIL if kind else DUST * .9, col.shape), np.clip(.16 + .45 * sstep(.3, .9, occl) + .2 * med, 0, .75) * (1 if P[:, 2].mean() < 5 or kind else .6))
+        return np.clip(col, 0, 1), np.clip(rough + .25 * med, .05, 1), metal * .6, h + rp * .0012
+    painted = mat in ("white", "louvre", "dark", "ugrey", "cyl", "orange", "red", "blue", "yellow", "black", "redtape", "tooth", "green", "tan", "grate")
     if painted:
         # lelehan kotoran turun dari tepi atas panel
         Ph = P * np.float32([1, 1, .055])
@@ -302,7 +353,7 @@ def shade(mat, P, N, ao, W, dz, ed, kind):
         chip = edge * sstep(.55, .70, fbm(P, 19., 3, 61)) * (.9 if kind else .55)
         spot = sstep(.795, .83, fbm(P, 11., 3, 71)) * .85 * (1 if kind else .6)
         chip = np.clip(chip + spot, 0, 1)
-        if mat in ("tan", "seat", "red", "blue", "redtape", "black", "green"):
+        if mat in ("tan", "red", "blue", "redtape", "black", "green"):
             chip = chip * .25
         steel = mix(np.tile(RGB(112, 110, 106), (n, 1)), np.broadcast_to(RUST, col.shape), sstep(.40, .62, fbm(P, 33., 2, 81)))
         col = mix(col, steel, chip)
@@ -313,6 +364,17 @@ def shade(mat, P, N, ao, W, dz, ed, kind):
         h += (fine - .5) * .00022 + (med - .5) * .0009
         if mat in ("white", "ugrey") and kind != 0:
             h += (fbm(P, 9., 2, 15) - .5) * .0010
+        if mat == "tooth" and kind == 2:      # gigi dan pelindung: cat tersisa di sela, baja terpoles di muka yang menggali
+            g1 = sstep(.40, .75, fbm(P * np.float32([1.6, 22, 1.6]), 1., 3, 191))
+            tipz = sstep(4.95, 5.75, P[:, 2] - .3 * (1 - (P[:, 1] / 2.3) ** 2) * .8)
+            pol = np.clip(tipz * 1.15 + .55 * edge + .40 * g1 * sstep(.3, .8, ao) - .35 * sstep(.35, .9, occl), 0, 1)
+            bright = mix(np.tile(RGB(128, 125, 120), (n, 1)), np.broadcast_to(RGB(170, 167, 161), col.shape), g1)
+            col = mix(col * .74, bright, pol)
+            col = mix(col, np.broadcast_to(RUST, col.shape), sstep(.56, .74, fbm(P, 8., 4, 195)) * (1 - pol) * .45)
+            col = mix(col, np.broadcast_to(SOIL, col.shape), np.clip(sstep(.25, .8, occl) * .75, 0, .8))
+            metal = np.clip(metal + pol * .65, 0, 1)
+            rough = rough + (.32 + .22 * g1 - rough) * pol
+            h -= g1 * pol * .0006
         if mat == "grate":     # pelat lubang antislip
             u = np.abs(((P[:, 0] * 16) % 1) - .5) + np.abs(((P[:, 1] * 16) % 1) - .5)
             hole = sstep(.36, .30, u) * (N[:, 2] > .6)
@@ -391,7 +453,7 @@ def dilate(img, mask, it=5):
     return img, mask
 
 
-def bake_atlas(m, sel, px, ppm, size, occ, kind, log=print, ndir=128):
+def bake_atlas(m, sel, px, ppm, size, D, kind, log=print):
     """Panggang basecolor, normal, dan ORM untuk segitiga `sel`."""
     T = np.nonzero(sel)[0]
     tid, b1, b2 = raster(px[T], size, size)
@@ -409,7 +471,7 @@ def bake_atlas(m, sel, px, ppm, size, occ, kind, log=print, ndir=128):
     # AO pada satu dari empat texel, lalu sebarkan dan haluskan di dalam chart
     yy, xx = np.divmod(cov, size)
     q = ((yy & 1) == 0) & ((xx & 1) == 0)
-    ao_s = ambient(occ, P[q], N[q], ndir)
+    ao_s = ambient(D, P[q], N[q])
     S2 = size // 2
     A = np.zeros((S2, S2), np.float32)
     Wt = np.zeros((S2, S2), np.float32)
@@ -494,7 +556,7 @@ def bake_atlas(m, sel, px, ppm, size, occ, kind, log=print, ndir=128):
         o[cov] = a.reshape(len(cov), c)
         return o.reshape(size, size, c)
     base = full(col, 3)
-    orm = full(np.stack([ao, rough, metal], 1), 3)
+    orm = full(np.stack([.16 + .84 * ao, rough, metal], 1), 3)       # lantai AO: cahaya pantul di sela tak pernah nol
     base, _ = dilate(base, mask)
     orm, _ = dilate(orm, mask)
     base[~_] = base[mask].mean(0)
@@ -521,10 +583,10 @@ def sample_points(m, spacing, least=4):
     return (m.P[t] * w[..., None]).sum(1), unit((m.N[t] * w[..., None]).sum(1)), t
 
 
-def chart_visibility(m, occ, ndir=48, spacing=.12):
+def chart_visibility(m, D, spacing=.12):
     """AO maksimum per segitiga dan rata-rata per chart."""
     P, N, t = sample_points(m, spacing)
-    a = ambient(occ, P.astype(np.float32), N.astype(np.float32), ndir, 1400, .05, floor=False, strict=True)
+    a = ambient(D, P.astype(np.float32), N.astype(np.float32), .05, floor=False, strict=True)
     tm = np.zeros(len(m))
     np.maximum.at(tm, t, a)
     _, ci = np.unique(m.C, return_inverse=True)

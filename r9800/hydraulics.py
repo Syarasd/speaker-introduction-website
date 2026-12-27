@@ -320,22 +320,6 @@ def upper_lines():
             out += [fitting(a, da, .030), fitting(b, db, .030)]
             X = settle([(a + da * FIT, da, b + db * FIT, db, np.linalg.norm(a - b) * 1.05 + .22)])[0]
             out.append(tube(X, .030, 9, "rubber", dens=.8))
-    # kabel lampu depan kabin dan saluran aktuasi pemadam (merah) antar tabung
-    ys = (2.75, 1.85, .95, -.75, -1.65, -2.55)
-    pt = []
-    for i, y in enumerate(ys):
-        x = np.interp(abs(y), [0, 3.5], [-8.02, -7.62])
-        pt.append((x, y, 8.32))
-        if i < len(ys) - 1:
-            y2 = (y + ys[i + 1]) / 2
-            pt.append((np.interp(abs(y2), [0, 3.5], [-8.02, -7.62]) + .02, y2, 8.20 if i != 2 else 8.12))
-    pt = np.array(pt)
-    u = np.linspace(0, len(pt) - 1, 90)
-    q = np.stack([np.interp(u, np.arange(len(pt)), pt[:, i]) for i in range(3)], 1)
-    c = (1 - np.cos((u % 1) * np.pi)) / 2
-    j = np.minimum(u.astype(int), len(pt) - 2)
-    q[:, 2] = pt[j, 2] + (pt[j + 1, 2] - pt[j, 2]) * c
-    out.append(tube(q, .009, 6, "red"))
     return cat(out)
 
 

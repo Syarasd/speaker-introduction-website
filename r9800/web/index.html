@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Liebherr R 9800</title>
-<meta name="claude:search" content="Penampil 3D interaktif excavator tambang Liebherr R 9800 dalam skala 1:1 di dalam tambang terbuka. Putar kamera, gerakkan boom, stick, bucket, ayunan dan tangga akses, lihat 64 slang hidrolik melentur mengikuti gerakan, jalankan siklus gali, nyalakan lampu malam, lalu lihat garis dimensi dan tabel ukuran model terhadap angka resmi. Nama lain: model 3D ekskavator raksasa, simulator excavator, digital twin.">
+<meta name="claude:search" content="Penampil 3D interaktif excavator tambang Liebherr R 9800 dalam skala 1:1 di dalam tambang terbuka. Putar kamera, gerakkan boom, stick, bucket, ayunan dan tangga, duduk di kursi operator di dalam kabin, dekati gigi bucket dan tabung pemadam, jalankan siklus gali dengan muatan batu, atur arah matahari atau malam, lalu lihat garis dimensi dan ukuran model terhadap angka resmi. Nama lain: model 3D ekskavator raksasa, simulator excavator, digital twin.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=Michroma&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f3f1ec,#1c1e20);--ink:light-dark(#1b1d1f,#f0eee8);--soft:light-dark(#5b5d5c,#a9aba8);--line:light-dark(#d5d1c7,#383b3e);--key:#f3b617;--on:#1b1d1f}
@@ -48,7 +48,8 @@ p{margin:10px 0 0;font-size:14px;color:var(--soft)}
   <section><h2>Pose</h2><div class="row" id="poses"></div></section>
   <section><h2>Gerakkan</h2><div id="sliders"></div></section>
   <section><h2>Sudut pandang</h2><div class="row" id="views"></div></section>
-  <section><h2>Tampilan</h2><div class="row" id="shows"></div></section>
+  <section><h2>Dari dekat</h2><div class="row" id="near"></div><p>Klik dua kali bagian mana pun untuk mendekatinya.</p></section>
+  <section><h2>Tampilan</h2><div class="row" id="shows"></div><div id="sun"></div></section>
   <section><h2>Ukuran model dan angka resmi</h2>
     <table><thead><tr><th scope="col">Dimensi</th><th scope="col">Resmi</th><th scope="col">Model</th></tr></thead><tbody id="dims"></tbody></table>
     <div class="row" id="get" style="margin-top:14px" hidden><button type="button" id="unduh">Unduh model GLB</button></div>

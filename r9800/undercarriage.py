@@ -207,10 +207,13 @@ def final_drive():
     out.append(prism(np.array(pts), .772, .855, "xz", .012, mat="ugrey", smooth=60))
     out.append(wheel([(.565, 0), (.565, .012), (.55, .018), (0, .018)], c, .852, 56, "ugrey"))
     out.append(bolts((c[0], .77, c[1]), (0, 1, 0), .682, n, .03, .035))
-    t = text(.115, "ugrey", .014)
-    F = np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0.]]).T
-    out.append(t.xf(F, (c[0], .868, c[1])))
     return cat(out)
+
+
+def drive_name(side):
+    """Tulisan cor pada tutup final drive; dibuat per sisi agar tidak tercermin."""
+    F = np.array([[-side, 0, 0], [0, 0, 1], [0, side, 0.]]).T
+    return text(.115, "ugrey", .014).xf(F, (-XC + .02, side * (TRACK_Y + .868), ZC))
 
 
 def travel_motors():
@@ -295,6 +298,52 @@ def side_frame():
     return cat(out)
 
 
+def side_details():
+    """Las, baut, tensioner, pelindung, dan tanah yang menumpuk; y relatif terhadap garis tengah track."""
+    from .parts import bead, boltrow, decal, grab
+    out = []
+    f = P["frame"]
+    y = .745
+    top = f[(f[:, 1] > 2.1) & (f[:, 0] > -2.5)]
+    top = top[np.argsort(top[:, 0])]
+    out.append(bead(np.c_[top[:, 0], np.full(len(top), y - .030), top[:, 1] + .004], .014))
+    out.append(bead([(-2.15, y + .002, .905), (4.98, y + .002, .905)], .013))
+    out.append(bead([(-2.545, y - .01, 1.08), (-2.545, y - .01, 2.39)], .014))
+    for x, z, r in ((2.38, 1.435, .131), (1.325, 1.435, .131), (-2.0, 1.55, .136), (-.17, 1.625, .306)):
+        t = np.linspace(0, 2 * np.pi, 40)
+        out.append(bead(np.c_[x + r * np.cos(t), np.full(40, y + .002), z + r * np.sin(t)], .009))
+    # pelat penguat, titik gemuk, label, pegangan
+    out.append(prism(fillet(np.array([(.35, 1.06), (2.05, 1.06), (2.05, 1.20), (.35, 1.20)]), .03, 2), y, y + .014, "xz", .004, mat="ugrey"))
+    out.append(boltrow((.43, y + .014, 1.13), (1.97, y + .014, 1.13), (0, 1, 0), 9, .020, .016))
+    out += [decal((-1.15, y + .003, 2.10), (-1, 0, 0), (0, 0, 1), .46, "keep"), decal((3.45, y + .003, 2.02), (-1, 0, 0), (0, 0, 1), .22, "warn"), decal((3.72, y + .003, 2.02), (-1, 0, 0), (0, 0, 1), .22, "nostep"), decal((-1.95, y + .003, 2.12), (-1, 0, 0), (0, 0, 1), .20, "hyd")]
+    for x in (4.35, 4.62):
+        out += [cyl((x, y, 1.42), (x, y + .02, 1.42), .035, 14, "zinc", .003, 1), cyl((x, y + .02, 1.42), (x, y + .045, 1.42), .012, 6, "brass", .002, 1)]
+    # poros idler: rumah luncur, tutup, silinder penegang track dengan batang krom
+    for s in (-1, 1):
+        out.append(box(XC - .42, XC + .30, s * .50, s * .70, ZC - .20, ZC + .20, .02, "ugrey", .8))
+        out.append(boltrow((XC - .32, s * .70, ZC - .14), (XC - .32, s * .70, ZC + .14), (0, s, 0), 3, .022, .018))
+    out.append(cyl((2.62, 0, ZC), (3.18, 0, ZC), .19, 28, "cyl", .015)), out.append(cyl((3.16, 0, ZC), (3.42, 0, ZC), .12, 24, "chrome", .004))
+    out.append(box(3.38, 3.64, -.48, .48, ZC - .16, ZC + .16, .02, "ugrey", .7))
+    # pelindung roller di antara blok: pelat tipis
+    for i in range(5):
+        x = 2.415 - .978 * (i + .5)
+        for s in (-1, 1):
+            out.append(box(x - .13, x + .13, s * .60, s * .63, .56, .90, .008, "ugrey", .7))
+    # tanah menumpuk di atas rangka dan di antara penyangga
+    from .bake import fbm
+    g = np.random.default_rng(12)
+    for k, (x0, x1, y0, y1, z, h) in enumerate(((2.85, 4.05, -.70, .70, 2.40, .10), (.55, 1.25, .37, .735, 2.418, .12), (-1.12, -.42, .37, .735, 2.418, .13), (-2.45, -1.98, -.2, .735, 2.418, .10),
+                                                (.55, 1.25, -.735, -.37, 2.418, .13), (-1.12, -.42, -.735, -.37, 2.418, .11), (2.05, 2.62, .37, .735, 2.418, .09))):
+        nu, nv = max(8, int((x1 - x0) / .05)), max(8, int((y1 - y0) / .05))
+        u, v = np.meshgrid(np.linspace(0, 1, nu), np.linspace(0, 1, nv), indexing="ij")
+        b_ = np.clip(np.sin(np.pi * u) * np.sin(np.pi * v), 0, 1) ** .45
+        X = np.stack([x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, 0 * u], -1)
+        n = fbm((X + k * 3.1).reshape(-1, 3).astype(np.float32), 4.2, 4, 800).reshape(u.shape)
+        X[..., 2] = z - .012 + b_ * h * (.25 + 1.5 * n)
+        out.append(surf(X, "soil", 1.0))
+    return cat(out)
+
+
 def center_piece():
     zq, zt = OFFICIAL["Q"], 2.85
     out = []
@@ -337,8 +386,8 @@ def center_piece():
 def build():
     """dict grup -> Mesh, plus daftar pose pad."""
     fr, p = pad_frames()
-    side = cat(side_frame(), sprocket(p), final_drive(), travel_motors())
+    side = cat(side_frame(), side_details(), sprocket(p), final_drive(), travel_motors())
     left = side.xf(t=(0, TRACK_Y, 0))
     right = side.mirror_y().xf(t=(0, -TRACK_Y, 0))
     from .hydraulics import travel_lines
-    return cat(center_piece(), left, right, travel_lines(TRACK_Y, XC, ZC)), pad(p), fr, p
+    return cat(center_piece(), left, right, drive_name(1), drive_name(-1), travel_lines(TRACK_Y, XC, ZC)), pad(p), fr, p

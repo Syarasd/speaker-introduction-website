@@ -1,6 +1,7 @@
-"""Periksa 64 slang bergerak di seluruh rentang gerak. python3 -m r9800.check_hoses
+"""Periksa enam silinder dan 64 slang di seluruh rentang gerak. python3 -m r9800.check_motion
 
-Yang diuji: radius tekuk, regangan (panjang lurus / panjang slang), dan tembusan kulit slang
+Silinder: batang piston tidak boleh menonjol di belakang tabung, tidak boleh lepas dari tabung, dan mata batang tidak boleh menabrak kepala silinder.
+Slang: radius tekuk, regangan (panjang lurus / panjang slang), dan tembusan kulit slang
 ke balok boom atau stick (dua titik di tiap fitting diabaikan karena memang menempel dudukannya).
 """
 import collections
@@ -9,7 +10,7 @@ import sys
 import numpy as np
 
 from . import hydraulics, rig
-from .attachment import BOOM_BOT, BOOM_TOP
+from .attachment import BOOM_BOT, BOOM_TOP, CYL, cylinders
 from .profiles import P
 from .spec import BOOM_HW, STICK_HW
 
@@ -38,7 +39,32 @@ def bend_radius(x):
     return np.linalg.norm(a - b, axis=1) * np.linalg.norm(b - c, axis=1) * np.linalg.norm(a - c, axis=1) / np.maximum(4 * A, 1e-9)
 
 
+RANGE = dict(boom=(-12, 34), stick=(-4, 66), bucket=(-8, 84))      # sama dengan batas penggeser di penampil
+
+
+def check_cylinders():
+    parts = cylinders()
+    bad = 0
+    print(f"{'silinder':10s}{'jarak pin':>16s}{'sisa di pangkal':>17s}{'tumpang di tabung':>19s}{'celah kepala-mata':>19s}")
+    ls = {n: [] for n in CYL}
+    for b in np.linspace(*RANGE["boom"], 12):
+        for s in np.linspace(*RANGE["stick"], 15):
+            for k in np.linspace(*RANGE["bucket"], 24):
+                T = rig.solve(boom=b, stick=s, bucket=k)
+                for n in CYL:
+                    ls[n].append(T[n + "_len"])
+    for n, c in CYL.items():
+        lo, hi = min(ls[n]), max(ls[n])
+        rod = parts[n][1].P[:, :, 0].max()                          # ujung batang dari berkas mesh, bukan dari parameter
+        back, grip, gap = lo - rod, c["L"] - (hi - rod), lo - c["L"] - c["eye"]
+        ok = back > .20 and grip > .20 and gap > .02
+        bad += not ok
+        print(f"{n:10s}{lo:9.2f}-{hi:.2f} m{back:15.2f} m{grip:17.2f} m{gap:17.2f} m{'' if ok else '  <-- gagal'}")
+    return bad
+
+
 def main():
+    bc = check_cylinders()
     H = hydraulics.hoses()
     boom = np.concatenate([BOOM_TOP, BOOM_BOT[::-1]])
     poses = list(rig.POSES.values()) + [dict(boom=b, stick=s, bucket=k) for b in (-12, 0, 16, 34) for s in (-4, 30, 66) for k in (-8, 40, 84)]
@@ -68,8 +94,8 @@ def main():
         ok = r >= R_MIN and s <= STRETCH_MAX and d <= PEN_MAX
         bad += not ok
         print(f"{NAMES[k]:34s}{len(names):6d}{r:10.2f} m{s:11.0%}{max(d, 0) * 1000:6.0f} mm{'' if ok else '  <-- gagal'}")
-    print("SEMUA SLANG LOLOS" if not bad else f"{bad} kelompok gagal")
-    return bad
+    print("SILINDER DAN SLANG LOLOS" if not bad + bc else f"{bad} kelompok slang dan {bc} silinder gagal")
+    return bad + bc
 
 
 if __name__ == "__main__":

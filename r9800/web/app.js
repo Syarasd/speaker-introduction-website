@@ -8,7 +8,7 @@ const small = Math.min(screen.width, screen.height) < 700;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- renderer dan cahaya
-const R = new T.WebGLRenderer({ canvas, antialias: true });
+const R = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 R.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 2));
 R.toneMapping = T.ACESFilmicToneMapping;
 R.toneMappingExposure = .92;
@@ -17,22 +17,26 @@ R.shadowMap.type = T.PCFShadowMap;
 R.shadowMap.autoUpdate = false;
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(34, 1, .3, 900);
 scene.fog = new T.Fog('#b9c6cf', 120, 520);
-const sunDir = new T.Vector3(.50, .60, -.62).normalize();
+const SUN0 = new T.Vector3(.50, .60, -.62).normalize(), sunDir = SUN0.clone(), UP = new T.Vector3(0, 1, 0);
 const sun = new T.DirectionalLight('#fff0d8', 3.7);
 sun.castShadow = true;
 sun.shadow.mapSize.setScalar(small ? 2048 : 4096);
 Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 24, bottom: -22, near: 5, far: 140 });
 sun.shadow.bias = -.0002;
 sun.shadow.normalBias = .035;
-sun.shadow.radius = 2.2;
+sun.shadow.radius = 1.4;
 sun.position.copy(sunDir).multiplyScalar(70);
 sun.target.position.set(2, 4, 0);
 scene.add(sun, sun.target);
+const bounce = new T.DirectionalLight('#e9d6bb', .55);   // cahaya pantul dari dinding pit
+scene.add(bounce);
+const torch = new T.PointLight('#fff3df', 0, 12, 1.2);   // senter pemeriksa untuk melihat ke dalam bucket
+scene.add(torch);
 
 const orbit = new OrbitControls(cam, canvas);
-Object.assign(orbit, { enableDamping: !calm, dampingFactor: .08, minDistance: 2.5, maxDistance: 85, maxPolarAngle: 1.62, zoomSpeed: .8 });
-let dirty = 2;
-const redraw = (n = 2) => { dirty = Math.max(dirty, n); };
+Object.assign(orbit, { enableDamping: !calm, dampingFactor: .08, minDistance: .3, maxDistance: 85, maxPolarAngle: 1.62, zoomSpeed: .8 });
+let dirty = 1;
+const redraw = () => { dirty = 1; };
 orbit.addEventListener('change', () => redraw());
 
 // ---------------------------------------------------------------- kinematika (sama dengan rig.py)
@@ -70,6 +74,7 @@ function applyPose() {
   N.ladder.quaternion.setFromAxisAngle(Z, rad((laddDeg.turun - laddDeg.terlipat) * pose.ladder / 100)).multiply(N.ladder.userData.q0);
   root.updateMatrixWorld(true);
   bendHoses();
+  carryCamera();
   R.shadowMap.needsUpdate = true;
   redraw();
 }
@@ -135,13 +140,63 @@ function makeHoses() {
   const me = new T.Mesh(hoseGeo, mat); me.castShadow = me.receiveShadow = true; me.frustumCulled = false; N.slang.add(me);
 }
 
+// ---------------------------------------------------------------- material: detail mikro triplanar dan pantulan kaca
+let mikro;
+function addMicro(m, S, amp, tint, rough) {
+  m.onBeforeCompile = s => {
+    s.uniforms.uMikro = { value: mikro };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      uniform sampler2D uMikro; uniform mat3 normalMatrix; varying vec3 vOP; varying vec3 vON; vec3 mkG; float mkT;
+      void mikroEval(float S, float k) {
+        vec3 w = pow(abs(vON), vec3(4.)); w /= max(dot(w, vec3(1.)), 1e-4);
+        vec3 a = texture2D(uMikro, vOP.zy * S).rgb - .5, b = texture2D(uMikro, vOP.xz * S + .37).rgb - .5, c = texture2D(uMikro, vOP.xy * S + .71).rgb - .5;
+        mkG += k * (w.x * vec3(0., a.y, a.x) + w.y * vec3(b.x, 0., b.y) + w.z * vec3(c.x, c.y, 0.)); mkT += k * (w.x * a.z + w.y * b.z + w.z * c.z);
+      }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>\n mkG = vec3(0.); mkT = 0.; mikroEval(${S.toFixed(3)}, 1.); mikroEval(${(S * .23).toFixed(3)}, .7); diffuseColor.rgb *= 1. + mkT * ${tint.toFixed(3)};`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + mkT * ${rough.toFixed(3)}, .04, 1.);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n normal = normalize(normal - normalMatrix * mkG * ${amp.toFixed(3)});`);
+  };
+  m.customProgramCacheKey = () => ['mikro', S, amp, tint, rough].join();
+}
+function clearGlass(m) {      // pantulan tetap kuat walau kacanya bening
+  m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `vec3 sp = min(reflectedLight.directSpecular, vec3(.12)) + reflectedLight.indirectSpecular; float ra = diffuseColor.a + max(sp.r, max(sp.g, sp.b)) * (1. - diffuseColor.a); ra = clamp(ra, 0., 1.);
+    outgoingLight = ((reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * diffuseColor.a + sp) / max(ra, 1e-3); diffuseColor.a = ra;\n#include <opaque_fragment>`); };
+  m.depthWrite = false; m.side = T.FrontSide;
+}
+
+// ---------------------------------------------------------------- muatan bucket dan batu yang jatuh saat menuang
+let load, amount = 0, wantLoad = true, drops, dropMat;
+const pv = v(), EN = new T.Vector3(.905, .425, 0), GRAV = 9.8, ROCKS = 190, rocks = [];
+function setLoad(a) { amount = a; if (!load) return; load.visible = wantLoad && a > .02; load.position.copy(EN).multiplyScalar(-(1 - a) * 1.75); }
+const en = new T.Vector3();
+function tip(dt) {            // muatan tumpah sendiri kalau mulut bucket terlalu miring
+  if (!load || cyc !== null || move || amount <= .02) return false;
+  en.copy(EN).transformDirection(N.bucket.matrixWorld); const cap = Math.min(1, Math.max(0, (en.y - .34) / .40)); if (amount <= cap) return false;
+  setLoad(Math.max(cap, amount - dt * .7)); R.shadowMap.needsUpdate = true; redraw(); return true;
+}
+function makeDrops() {
+  const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position, c = new Float32Array(p.count * 3).fill(1), t = v();
+  for (let i = 0; i < p.count; i++) { t.fromBufferAttribute(p, i); const k = .72 + .5 * Math.abs(Math.sin(t.x * 3.1 + t.y * 5.3 + t.z * 2.7)); p.setXYZ(i, t.x * k, t.y * k * .8, t.z * k); }
+  g.computeVertexNormals(); g.setAttribute('color', new T.BufferAttribute(c, 3)); drops = new T.InstancedMesh(g, dropMat, ROCKS); drops.castShadow = drops.receiveShadow = true; drops.frustumCulled = false; drops.count = 0; scene.add(drops);
+}
+function spill(dt, on) {
+  if (!drops) return;
+  if (on && wantLoad) for (let k = 0; k < 3 && rocks.length < ROCKS; k++) { const p = v().set(-1.9 + Math.random() * .6, 3.0 + Math.random() * .9, (Math.random() - .5) * 4).applyMatrix4(N.bucket.matrixWorld); rocks.push({ p, u: v().set((Math.random() - .5) * 1.4, -1 - Math.random() * 1.5, (Math.random() - .5) * 1.4), s: .05 + .30 * Math.random() ** 3, q: new T.Quaternion().random(), w: new T.Vector3().randomDirection(), z: Math.random() * .7 }); }
+  if (!rocks.length || rocks.every(r => r.done)) return;
+  const m = new T.Matrix4(), dq = new T.Quaternion();
+  rocks.forEach((r, i) => { if (r.p.y > r.z + r.s * .4) { r.u.y -= GRAV * dt; r.p.addScaledVector(r.u, dt); r.q.premultiply(dq.setFromAxisAngle(r.w, dt * 4)); if (r.p.y < r.z + r.s * .4) r.p.y = r.z + r.s * .4; } else r.done = true; drops.setMatrixAt(i, m.compose(r.p, r.q, pv.setScalar(r.s))); });
+  drops.count = rocks.length; drops.instanceMatrix.needsUpdate = true; redraw();
+}
+
 // ---------------------------------------------------------------- muat berkas
 let root, worker;
 const got = {}, bar = $('bar'), msg = $('msg');
 const tick = n => e => { got[n] = e.loaded; const mb = Object.values(got).reduce((a, b) => a + b, 0) / 1e6; msg.textContent = `Memuat model, ${mb.toFixed(1).replace('.', ',')} MB diterima`; bar.style.width = Math.min(98, mb / TOTAL_MB * 100) + '%'; };
-const TOTAL_MB = 36;
+const TOTAL_MB = 46;
 const loader = new GLTFLoader();
 
+const atlas = new Set();
 async function start() {
   resize();
   const sky = await new T.TextureLoader().loadAsync('./model/sky.jpg');
@@ -150,17 +205,21 @@ async function start() {
   const pm = new T.PMREMGenerator(R); scene.environment = pm.fromEquirectangular(sky).texture; scene.environmentIntensity = 1.75; pm.dispose();
   setView('utama', true);
   loop();
+  mikro = await new T.TextureLoader().loadAsync('./model/mikro.png'); mikro.wrapS = mikro.wrapT = T.RepeatWrapping; mikro.anisotropy = 8;
   const [land, gl] = await Promise.all([loader.loadAsync('./model/scene.glb', tick('scene')), loader.loadAsync('./model/liebherr-r9800.glb', tick('model'))]);
-  land.scene.traverse(o => { if (!o.isMesh) return; o.receiveShadow = true; o.castShadow = o.name !== 'medan'; if (o.material.map) o.material.map.anisotropy = o.material.normalMap.anisotropy = 8; if (o.name === 'pekerja') worker = o; });
+  land.scene.traverse(o => { if (!o.isMesh) return; o.receiveShadow = true; o.castShadow = o.name !== 'medan'; if (o.parent?.name === 'muatan') load = o.parent; if (o.material.normalMap) o.material.map.anisotropy = o.material.normalMap.anisotropy = 8; if (o.name === 'pekerja') worker = o; if (o.name === 'bayangan_kontak') { o.castShadow = o.receiveShadow = false; o.material.polygonOffset = true; o.material.polygonOffsetFactor = -2; o.renderOrder = 1; } if (o.name === 'medan') addMicro(o.material, .9, .5, .5, .1); if (o.material.name === 'batu') dropMat = o.material; });
   scene.add(land.scene);
   root = gl.scene.getObjectByName('Liebherr_R9800'); PV = root.userData.engsel_xz; laddDeg = root.userData.tangga_deg;
   gl.scene.traverse(o => {
     N[o.name] = o; o.userData.q0 = o.quaternion.clone();
     if (!o.isMesh) return;
     const m = o.material; o.receiveShadow = true; o.castShadow = !m.transparent; o.frustumCulled = false;
-    if (m.map) for (const k of ['map', 'normalMap', 'roughnessMap']) m[k].anisotropy = 8;
+    for (const k of ['map', 'normalMap', 'roughnessMap']) if (m[k]) m[k].anisotropy = 8;
+    if (/^R9800_/.test(m.name)) { addMicro(m, m.name === 'R9800_track' ? 1.7 : 2.3, .42, .30, .34); atlas.add(m); }
+    if (m.name === 'kaca') { clearGlass(m); o.renderOrder = 3; } if (m.name === 'debu_kaca') { m.depthWrite = false; o.renderOrder = 4; } if (m.name === 'label') { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.map.anisotropy = 8; }
     if (m.name === 'lampu_kerja') lampMat = m; if (m.name === 'lampu_putar') amberMat = m;
   });
+  if (small) for (const m of atlas) for (const k of ['map', 'normalMap']) { const t = m[k]; if (t.image.width > 2048) { t.image = await createImageBitmap(t.image, { resizeWidth: 2048, resizeHeight: 2048, resizeQuality: 'high' }); t.needsUpdate = true; } }
   // pad track menjadi instance: 82 gambar -> 8
   for (const nm of ['track_kiri', 'track_kanan']) {
     const g = N[nm], by = new Map();
@@ -169,7 +228,7 @@ async function start() {
   }
   makeHoses();
   scene.add(gl.scene);
-  makeLamps(); makeDims();
+  N.bucket.add(load); makeDrops(); makeLamps(); makeDims(); setNight(false);
   setPose('angkat', true);
   $('wait').remove();
   window.ready = 1;
@@ -191,7 +250,12 @@ function makeLamps() {
     if (spot) { const l = new T.SpotLight('#f4f1e6', 900, 60, .75, .8, 1.7); l.position.copy(at); l.target.position.copy(at).addScaledVector(d, 10); l.visible = false; N[n].add(l, l.target); lamps.push(l); }
   }
 }
-let night = false;
+const sunA = v(), sunB = v();
+let night = false, dome;
+function setSun(deg) {        // putar matahari beserta langitnya
+  const a = rad(deg); sunDir.copy(SUN0).applyAxisAngle(UP, a); scene.backgroundRotation.y = scene.environmentRotation.y = a; bounce.position.set(-sunDir.x, .35, -sunDir.z).multiplyScalar(50);
+  sunA.crossVectors(sunDir, UP).normalize(); sunB.crossVectors(sunDir, sunA); R.shadowMap.needsUpdate = true; redraw();
+}
 function setNight(on) {
   night = on; 
   sun.color.set(on ? '#8fa9d8' : '#fff0d8'); sun.intensity = on ? .55 : 3.7;
@@ -199,6 +263,8 @@ function setNight(on) {
   scene.fog.color.set(on ? '#07090d' : '#b9c6cf');
   lampMat.emissive.set(on ? '#fffbe9' : '#1a1a17'); lampMat.emissiveIntensity = on ? 9 : .5;
   amberMat.emissiveIntensity = on ? 6 : 1;
+  if (!dome) { dome = new T.PointLight('#ffe9c4', 0, 4.5, 1.6); dome.position.set(.94, 9.55, -3.42); N.upper.add(dome); }
+  dome.intensity = on ? 5 : 2.2; bounce.intensity = on ? 0 : .55;
   lamps.forEach(l => { l.visible = on; });
   R.shadowMap.needsUpdate = true; redraw(3);
 }
@@ -240,24 +306,47 @@ function setDims(on) {
 }
 
 // ---------------------------------------------------------------- kamera
-const VIEWS = { utama: [[21.8, 21.8, 5.2], [4.0, .3, 5.0]], samping: [[3.6, 39, 6.4], [3.6, 0, 5.3]], depan: [[34, 7, 5], [1, .4, 5.1]], kanan: [[9, -29, 6.5], [2.2, 0, 5.2]], belakang: [[-25, 12, 8], [-1.5, 0, 5]], kabin: [[9.2, 10, 10.2], [1.1, 3.6, 8.7]], bucket: [[17, 9, 4.2], [8.3, .3, 4.6]], track: [[-9.6, 7.6, 2.6], [-3.0, 3.2, 1.5]], slang: [[14.2, 11.6, 10.6], [8.3, .8, 9.7]] };
-const VN = { utama: 'Utama', samping: 'Kiri', kanan: 'Kanan', depan: 'Depan', belakang: 'Belakang', kabin: 'Kabin', bucket: 'Bucket', track: 'Track', slang: 'Slang' };
+const VIEWS = {
+  utama: ['Utama', [23.6, 23.0, 5.0], [4.2, .3, 5.9]], samping: ['Kiri', [3.6, 39, 6.4], [3.6, 0, 5.3]], kanan: ['Kanan', [10, -33, 6.5], [3.6, 0, 5.7]], depan: ['Depan', [34, 7, 5], [1, .4, 5.1]], belakang: ['Belakang', [-22, 10.5, 7.6], [-2.2, .2, 5.4]],
+  gigi: ['Gigi bucket', 'bucket', [-2.75, 4.9, 7.29], [-0.98, 0.9, 3.83]], dalam: ['Dalam bucket', 'bucket', [0.83, 2.3, 5.73], [-1.56, -0.5, 0.89]], operator: ['Kursi operator', 'in', [.60, 3.42, 8.98], [.92, 3.41, 8.90], 64], kabin: ['Interior kabin', 'in', [1.93, 2.60, 9.52], [1.65, 2.83, 9.31], 66],
+  apar: ['Tabung pemadam', [-10.9, 3.6, 9.3], [-7.95, 1.75, 8.15]], mesin: ['Dek mesin', [-9.6, -6.2, 11.2], [-4.6, -1.2, 8.3]], slang: ['Slang', [14.2, 11.6, 10.6], [8.3, .8, 9.7]], track: ['Track', [-9.6, 7.6, 2.6], [-3.0, 3.2, 1.5]] };
+let inside = false, swing0 = 0;
+function carryCamera() {      // kamera di dalam kabin ikut berayun bersama mesin
+  if (inside && pose.swing !== swing0) { const a = rad(pose.swing - swing0), y = v().set(0, 1, 0); cam.position.applyAxisAngle(y, a); orbit.target.applyAxisAngle(y, a); }
+  swing0 = pose.swing;
+}
+function lens(on, fov) { inside = on; orbit.maxDistance = on ? .8 : 85; orbit.minDistance = on ? .05 : .3; orbit.maxPolarAngle = on ? 3.0 : 1.62; orbit.enablePan = !on; orbit.rotateSpeed = on ? -.35 : 1; cam.fov = fov || 34; cam.updateProjectionMatrix(); if (worker) worker.visible = !on && wantWorker; }
+let wantWorker = true;
 let fly = null;
 function setView(k, now) {
-  const [p, t] = VIEWS[k], w = stage.clientWidth / stage.clientHeight, P = new T.Vector3(p[0], p[2], -p[1]), G = new T.Vector3(t[0], t[2], -t[1]);
+  const [, p, t, x, fov] = VIEWS[k], w = stage.clientWidth / stage.clientHeight, V = q => new T.Vector3(q[0], q[2], -q[1]); let P, G;
+  if (p === 'in') { P = V(t); G = V(x); if (N.upper) { P.applyMatrix4(N.upper.matrixWorld); G.applyMatrix4(N.upper.matrixWorld); } lens(true, fov); now = true; }
+  else { if (inside) now = true; lens(false); if (p === 'bucket') { P = V(t).applyMatrix4(N.bucket.matrixWorld); G = V(x).applyMatrix4(N.bucket.matrixWorld); } else { P = V(p); G = V(t); if (['apar', 'mesin', 'slang'].includes(k) && N.upper) { const y = v().set(0, 1, 0); P.applyAxisAngle(y, rad(pose.swing)); G.applyAxisAngle(y, rad(pose.swing)); } } }
+  torch.intensity = k === 'dalam' ? 16 : 0;
+  if (k in SUNV && $('s-sun')) { $('s-sun').value = SUNV[k]; $('s-sun').oninput(); }
   const wide = { utama: 1.45, samping: 1.5, depan: 1, kanan: 1.3, belakang: 1.3 }[k]; if (wide && w < wide) P.sub(G).multiplyScalar(Math.min(wide / w, 78 / P.length())).add(G);
   if (now || calm) { cam.position.copy(P); orbit.target.copy(G); fly = null; orbit.update(); } else fly = { a: cam.position.clone(), b: P, c: orbit.target.clone(), d: G, t: 0 };
   redraw();
 }
+// klik dua kali: dekati titik yang ditunjuk
+const ray = new T.Raycaster();
+canvas.addEventListener('dblclick', e => {
+  if (!root || inside) return; const r = canvas.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam);
+  const h = ray.intersectObjects([root], true).find(q => q.object.visible && q.object.type !== 'Sprite'); if (!h) return;
+  const d = cam.position.distanceTo(h.point), n = Math.max(.9, d * .38); fly = { a: cam.position.clone(), b: h.point.clone().add(cam.position.clone().sub(h.point).setLength(n)), c: orbit.target.clone(), d: h.point, t: 0 }; redraw();
+});
 
 // ---------------------------------------------------------------- pose, siklus, kendali
-const POSE = { dimensi: ['Seperti brosur', { swing: 0, boom: 0, stick: 0, bucket: 0 }], gali: ['Menggali', { swing: 0, boom: 12, stick: 60, bucket: 78 }], angkat: ['Mengangkat', { swing: 0, boom: 16, stick: 14, bucket: -4 }], tuang: ['Menuang', { swing: 0, boom: 28, stick: 55, bucket: 76 }] };
+const POSE = { dimensi: ['Seperti brosur', { swing: 0, boom: 0, stick: 0, bucket: 0 }], gali: ['Menggali', { swing: 0, boom: 12, stick: 60, bucket: 78 }], angkat: ['Mengangkat', { swing: 0, boom: 23, stick: 21, bucket: -7 }], tuang: ['Menuang', { swing: 0, boom: 28, stick: 55, bucket: 76 }] };
 const SL = [['swing', 'Ayun', -180, 180, '°'], ['boom', 'Boom', -12, 34, '°'], ['stick', 'Stick', -4, 66, '°'], ['bucket', 'Bucket', -8, 84, '°'], ['ladder', 'Tangga', 0, 100, '%']];
+const SUNV = { utama: 0, samping: 0, depan: 0, kanan: -130, belakang: 82, apar: 82, mesin: 172, gigi: 15, dalam: 40, slang: 0, track: 40 };
+const FILL = [[0, 0], [2.2, .12], [4.2, .75], [6, 1], [12.3, 1], [13.1, .5], [13.9, .06], [14.4, 0], [19.4, 0]];
 const CYC = [[0, 0, 12, 60, 78], [2.2, 0, 11, 50, 62], [4.2, 0, 13, 36, 34], [6, 0, 15, 22, 4], [7.6, 0, 22, 20, -4], [11, 82, 28, 36, 2], [12.2, 90, 28, 44, 20], [13.8, 90, 28, 56, 76], [15, 88, 27, 56, 74], [18.6, 0, 16, 60, 78], [19.4, 0, 12, 60, 78]];
 let move = null, cyc = null;
 const ease = t => t * t * (3 - 2 * t);
 function setPose(k, now) {
   stopCycle(); const to = POSE[k][1]; if (k !== 'dimensi') setDimsOff();
+  setLoad(k === 'angkat' ? 1 : 0); rocks.length = 0; if (drops) drops.count = 0;
   if (now || calm) { Object.assign(pose, to); applyPose(); move = null; } else move = { a: { ...pose }, b: to, t: 0 };
   press('poses', POSE[k][0]); sync();
 }
@@ -268,20 +357,22 @@ function sync() { for (const [k, , , , u] of SL) { const i = $('s-' + k); i.valu
 const btn = (box, t, f, p) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.id = box + '-' + t.toLowerCase().replace(/\W+/g, '-'); if (p !== undefined) b.setAttribute('aria-pressed', p); b.onclick = () => root && f(b); $(box).append(b); };
 for (const k in POSE) btn('poses', POSE[k][0], () => setPose(k), false);
 btn('poses', 'Siklus gali', () => { if (cyc !== null) return stopCycle(); setDimsOff(); move = null; pose.ladder = 0; cyc = 0; press('poses', 'Siklus gali'); redraw(); }, false);
-for (const k in VIEWS) btn('views', VN[k], () => setView(k));
+for (const k in VIEWS) btn(['utama', 'samping', 'kanan', 'depan', 'belakang'].includes(k) ? 'views' : 'near', VIEWS[k][0], () => { if (k === 'dalam') { stopCycle(); setLoad(0); } setView(k); });
 btn('shows', 'Garis dimensi', () => setDims(!dimG.visible), false);
 btn('shows', 'Malam', b => { setNight(!night); b.setAttribute('aria-pressed', night); }, false);
-btn('shows', 'Pekerja 1,80 m', b => { worker.visible = !worker.visible; b.setAttribute('aria-pressed', worker.visible); R.shadowMap.needsUpdate = true; redraw(3); }, true);
+btn('shows', 'Muatan batu', b => { wantLoad = !wantLoad; b.setAttribute('aria-pressed', wantLoad); setLoad(amount); R.shadowMap.needsUpdate = true; redraw(3); }, true);
+btn('shows', 'Pekerja 1,80 m', b => { wantWorker = !wantWorker; worker.visible = wantWorker && !inside; b.setAttribute('aria-pressed', wantWorker); R.shadowMap.needsUpdate = true; redraw(3); }, true);
 for (const [k, n, a, b, u] of SL) {
   const l = document.createElement('label'); l.innerHTML = `<span>${n}</span><input type="range" id="s-${k}" min="${a}" max="${b}" step=".5" value="0"><output id="o-${k}">0${u}</output>`; $('sliders').append(l);
   l.querySelector('input').oninput = e => { if (!root) return; stopCycle(); setDimsOff(); move = null; pose[k] = +e.target.value; press('poses', null); applyPose(); sync(); };
 }
+{ const l = document.createElement('label'); l.innerHTML = '<span>Matahari</span><input type="range" id="s-sun" min="-180" max="180" step="1" value="0"><output id="o-sun">0°</output>'; $('sun').append(l); $('s-sun').oninput = () => { setSun(+$('s-sun').value); $('o-sun').textContent = $('s-sun').value + '°'; }; setSun(0); }
 fetch('./model/dimensi.json').then(r => r.json()).then(rows => {
   for (const r of rows) { const tr = document.createElement('tr'), a = document.createElement('td'), s = document.createElement('small'); a.textContent = r.k.length > 2 ? '' : r.k; s.textContent = r.nama; a.append(s); tr.append(a); for (const v of [r.resmi, r.model]) { const td = document.createElement('td'); td.textContent = v.toLocaleString('id-ID'); tr.append(td); } $('dims').append(tr); }
 });
 
 // ---------------------------------------------------------------- putaran gambar: hanya saat ada yang berubah
-function resize() { const w = stage.clientWidth, h = stage.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); redraw(3); }
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; R.setSize(w, h, false); const q = R.getDrawingBufferSize(new T.Vector2()); one.setSize(q.x, q.y); sum.setSize(q.x, q.y); cam.aspect = w / h; cam.updateProjectionMatrix(); redraw(3); }
 new ResizeObserver(resize).observe(stage);
 let last = 0;
 function step(dt) {
@@ -291,14 +382,40 @@ function step(dt) {
     const a = CYC[i], b = CYC[i + 1], at = j => CYC[Math.max(0, Math.min(CYC.length - 1, j))], u = (cyc - a[0]) / (b[0] - a[0]);
     ['swing', 'boom', 'stick', 'bucket'].forEach((k, n) => { const c = n + 1, h = b[0] - a[0], m0 = i ? (b[c] - at(i - 1)[c]) / (b[0] - at(i - 1)[0]) * h : 0, m1 = i + 2 < CYC.length ? (at(i + 2)[c] - a[c]) / (at(i + 2)[0] - a[0]) * h : 0, u2 = u * u, u3 = u2 * u;
       const lo = Math.min(a[c], b[c]) - 2, hi = Math.max(a[c], b[c]) + 2; pose[k] = Math.min(hi, Math.max(lo, (2 * u3 - 3 * u2 + 1) * a[c] + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * b[c] + (u3 - u2) * m1)); });
-    applyPose(); sync();
+    let j = 0; while (FILL[j + 1][0] <= cyc) j++; const f = FILL[j], g = FILL[j + 1]; setLoad(f[1] + (g[1] - f[1]) * (cyc - f[0]) / (g[0] - f[0]));
+    if (cyc < .4) { rocks.length = 0; drops.count = 0; }
+    applyPose(); sync(); spill(dt, cyc > 12.35 && cyc < 14.2);
   }
+  if (cyc === null) spill(dt, tip(dt));
   if (fly) { fly.t = Math.min(1, fly.t + dt / 1.2); const e = ease(fly.t); cam.position.lerpVectors(fly.a, fly.b, e); orbit.target.lerpVectors(fly.c, fly.d, e); redraw(); if (fly.t === 1) fly = null; }
 }
 canvas.addEventListener('pointerdown', () => { fly = null; });
 canvas.addEventListener('wheel', () => { fly = null; }, { passive: true });
-function draw() { cam.updateMatrixWorld(); placeTags(); R.render(scene, cam); }
-function loop(t = 0) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000 || 0); last = t; if (root) step(dt); orbit.update(); if (dirty > 0) { dirty--; draw(); } }
+// Render progresif: selama diam, tiap bingkai digeser sub-piksel dan matahari digeser sedikit, lalu dirata-rata.
+// Hasilnya tepi halus dan bayangan lunak tanpa pola titik.
+const HALF = { type: T.HalfFloatType, magFilter: T.LinearFilter, minFilter: T.LinearFilter }, one = new T.WebGLRenderTarget(4, 4, { ...HALF, samples: 4 }), sum = new T.WebGLRenderTarget(4, 4, { ...HALF, depthBuffer: false });
+const flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), VS = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+const blend = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: { t: { value: one.texture }, k: { value: 1 } }, vertexShader: VS, fragmentShader: 'varying vec2 u; uniform sampler2D t; uniform float k; void main(){ gl_FragColor = vec4(min(texture2D(t, u).rgb, vec3(14.)), k); }', transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+const show = new T.Mesh(blend.geometry, new T.ShaderMaterial({ uniforms: { t: { value: sum.texture } }, vertexShader: VS, fragmentShader: 'varying vec2 u; uniform sampler2D t; void main(){ vec3 c = texture2D(t, u).rgb; vec2 d = u - .5; c *= 1. - .34 * dot(d, d); gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}', depthTest: false, depthWrite: false }));
+const blendS = new T.Scene().add(blend), showS = new T.Scene().add(show);
+const MAX = small ? 10 : 30, halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+let count = 0;
+function sample() {
+  torch.position.copy(cam.position);
+  const w = one.width, h = one.height, i = count;
+  cam.near = inside ? .03 : Math.min(.3, orbit.getDistance() * .06); cam.updateProjectionMatrix();
+  if (i) { cam.setViewOffset(w, h, halton(i, 2) - .5, halton(i, 3) - .5, w, h); const r = Math.sqrt(halton(i, 5)) * .0085, a = halton(i, 7) * 6.283; sun.position.copy(sunDir).addScaledVector(sunA, r * Math.cos(a)).addScaledVector(sunB, r * Math.sin(a)).multiplyScalar(70); if (!small || i % 2) R.shadowMap.needsUpdate = true; }
+  else { cam.clearViewOffset(); sun.position.copy(sunDir).multiplyScalar(70); cam.updateMatrixWorld(); placeTags(); }
+  R.setRenderTarget(one); R.render(scene, cam);
+  blend.material.uniforms.k.value = 1 / (i + 1); const c = R.autoClear; R.autoClear = i === 0; R.setRenderTarget(sum); R.render(blendS, flat); R.autoClear = c;
+  R.setRenderTarget(null); R.render(showS, flat); cam.clearViewOffset(); count++;
+}
+function draw(n = 1) { count = 0; for (let i = 0; i < n; i++) sample(); }
+function loop(t = 0) {
+  requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000 || 0); last = t; if (root) step(dt); orbit.update();
+  if (window.hold) return;
+  if (dirty) { dirty = 0; if (count > 1) R.shadowMap.needsUpdate = true; draw(); } else if (root && count < MAX) sample();
+}
 
 // ---------------------------------------------------------------- unduh berkas model
 (async () => {
@@ -312,5 +429,5 @@ function loop(t = 0) { requestAnimationFrame(loop); const dt = Math.min(.05, (t 
 })();
 
 // untuk pengambilan gambar otomatis
-window.R9 = { hoses, geo: () => hoseGeo, setPose, setView, setNight, setDims, pose, applyPose, sync, cam, orbit, draw, seek: s => { cyc = s; step(0); cyc = null; } };
+window.R9 = { T, N, step, rocks, state: () => ({ amount, shown: load.visible, cyc, night, inside, tags: tags.filter(t => !t.e.hidden).length }), setSun, setLoad, spill, lens, scene, sun, R, hoses, geo: () => hoseGeo, setPose, setView, setNight, setDims, pose, applyPose, sync, cam, orbit, draw, seek: s => { cyc = s; step(0); cyc = null; } };
 start().catch(e => { console.error(e); msg.textContent = 'Model gagal dimuat. Muat ulang halaman untuk mencoba lagi.'; });

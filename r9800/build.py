@@ -6,14 +6,16 @@ import time
 
 import numpy as np
 
-from . import attachment, bake, hydraulics, rig, undercarriage, upper
-from .imgio import GLB, jpeg_bytes
-from .mesh import MATS, MID, cat, take, tube, unit
+from . import attachment, bake, cab, decals, hydraulics, rig, undercarriage, upper
+from .imgio import GLB, jpeg_bytes, png_bytes
+from .mesh import MATS, MID, cat, take, unit
+from .upper import fixwind
 from .spec import OFFICIAL, PAD_N, PV, TRACK_Y
 
 I3 = np.eye(3)
 C = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)      # mesin (x maju, y kiri, z atas) -> glTF (y atas)
-FREE = {MID[n] for n in ("glass", "lamp", "amber")}          # material polos, tidak masuk atlas
+FREE = {MID[n] for n in ("glass", "lamp", "amber", "decal", "screen", "gdust")}      # material sendiri, tidak masuk atlas
+SEE = [MID["glass"], MID["gdust"]]                           # tembus cahaya: bukan penghalang AO
 PARENT = dict(undercarriage=None, upper=None, ladder="upper", boom="upper", stick="boom", bucket="stick", rocker="stick", link="rocker")
 for _n, _a, _b in (("boomcyl", "boom", "upper"), ("stickcyl", "boom", "stick"), ("bucketcyl", "stick", "rocker")):
     for _t in "LR":
@@ -46,6 +48,9 @@ def collect(log=print):
             for s in "LR":
                 k = f"{n}_{tag}_{s}"
                 G[k] = dict(m=me, A=M[k][0], t=M[k][1], kind=2, share=None if s == "L" else f"{n}_{tag}_L")
+    for g_ in G.values():
+        if not g_.get("share"):
+            g_["m"] = fixwind(g_["m"])
     log(f"geometri {sum(len(g['m']) for g in G.values() if not g.get('share')):,} segitiga, {time.time() - t0:.1f} s")
     return G, pad, frames, M
 
@@ -68,11 +73,12 @@ def weld(P, N, UV):
 def add_prim(g, m, uv, mat, wrap=False):
     f, idx = weld(m.P, m.N, uv)
     P = (m.P.reshape(-1, 3)[f] @ C.T).astype("<f4")
-    N = unit(m.N.reshape(-1, 3)[f] @ C.T).astype("<f4")
+    N = np.zeros((len(f), 4), np.int8)                       # normal 8 bit (KHR_mesh_quantization): separuh ukuran berkas
+    N[:, :3] = np.rint(unit(m.N.reshape(-1, 3)[f] @ C.T) * 127)
     T = uv.reshape(-1, 2)[f]
     T = T.astype("<f4") if wrap else np.clip(np.rint(T * 65535), 0, 65535).astype("<u2")
     i = idx.astype("<u4") if len(f) > 65535 else idx.astype("<u2")
-    return dict(attributes=dict(POSITION=g.accessor(P, "VEC3", minmax=True), NORMAL=g.accessor(N, "VEC3"),
+    return dict(attributes=dict(POSITION=g.accessor(P, "VEC3", minmax=True), NORMAL=g.accessor(N, "VEC3", normalized=True, stride=4),
                                 TEXCOORD_0=g.accessor(T, "VEC2", normalized=not wrap)),
                 indices=g.accessor(i, "SCALAR", 34963), material=mat)
 
@@ -99,7 +105,7 @@ def node(name, A, t, **k):
     return dict(name=name, rotation=quat(C @ A @ C.T), translation=[round(float(v), 6) for v in C @ t], **k)
 
 
-def build(out, size=4096, natlas=3, ndir=128, quality=(90, 88, 86), log=print):
+def build(out, size=4096, natlas=3, ndir=96, quality=(90, 88, 86), log=print):
     t0 = time.time()
     G, pad, frames, M = collect(log)
     world = {k: g["m"].xf(g["A"], g["t"]) for k, g in G.items()}
@@ -109,31 +115,36 @@ def build(out, size=4096, natlas=3, ndir=128, quality=(90, 88, 86), log=print):
     hose_m = {h[0]: hydraulics.hose_mesh(X, h[-1], 12 if h[-1] > .02 else 7) for h, X in hoses}
 
     # buang segitiga yang tertutup total oleh bagiannya sendiri (tak pernah terlihat di pose mana pun)
+    own = [k for k, gr in G.items() if not gr.get("share")]
+    global _VIS
+    _VIS = world
+    bake.THREADS = 1
     n0 = n1 = 0
-    for k, gr in G.items():
-        if gr.get("share"):
-            continue
-        tm, _ = bake.chart_visibility(world[k], bake.occluder_points(world[k].P, .022))
-        keep = tm > .012
-        n0, n1 = n0 + len(keep), n1 + keep.sum()
-        world[k], gr["m"] = take(world[k], keep), take(gr["m"], keep)
-    log(f"segitiga tersembunyi dibuang: {n0 - n1:,} dari {n0:,}")
+    with mp.get_context("fork").Pool(4) as pool:
+        for k, keep in zip(own, pool.map(_visible, own, chunksize=1)):
+            n0, n1 = n0 + len(keep), n1 + keep.sum()
+            world[k], G[k]["m"] = take(world[k], keep), take(G[k]["m"], keep)
+    log(f"segitiga tersembunyi dibuang: {n0 - n1:,} dari {n0:,}, {time.time() - t0:.0f} s")
 
     # ---------------- atlas utama
-    names = [k for k, g in G.items() if not g.get("share")]
+    names = own
     big = cat([world[k] for k in names])
     gid = np.concatenate([np.full(len(world[k]), i) for i, k in enumerate(names)])
     kind = np.concatenate([np.full(len(world[k]), G[k]["kind"]) for k in names])
     use = ~np.isin(big.M, list(FREE))
     sub = take(big, use)
-    occ = np.concatenate([bake.occluder_points(w.P) for w in world.values()] + [bake.occluder_points(w.P, .025) for w in pads_w]
+    solid = lambda w: w.P[~np.isin(w.M, SEE)]
+    occ = np.concatenate([bake.occluder_points(solid(w)) for w in world.values()] + [bake.occluder_points(w.P, .025) for w in pads_w]
                          + [bake.occluder_points(m.P, .03) for m in hose_m.values()])
-    log(f"titik penghalang AO {len(occ):,}")
-    _, cv = bake.chart_visibility(sub, occ)
+    D = bake.Depth(occ, ndir, procs=4)
+    log(f"titik penghalang AO {len(occ):,}, {ndir} arah, {time.time() - t0:.0f} s")
+    bake.THREADS = 4
+    _, cv = bake.chart_visibility(sub, D)
     sub.D *= np.clip(cv / .30, .16, 1)          # chart yang nyaris tak terlihat cukup beresolusi rendah
     px, at, ppm, p = bake.pack(sub, size, 190, natlas=natlas)
-    log(f"atlas {natlas} x {size}: {len(np.unique(sub.C)):,} chart, {p:.0f} piksel/m ({1000 / p:.1f} mm/texel), {bake.pack.info}")
+    log(f"atlas {natlas} x {size}: {len(np.unique(sub.C)):,} chart, {p:.0f} piksel/m ({1000 / p:.1f} mm/texel), {bake.pack.info}, {time.time() - t0:.0f} s")
     g = GLB("r9800 (Python + NumPy)")
+    g.j["extensionsUsed"] = g.j["extensionsRequired"] = ["KHR_mesh_quantization"]
     qb, qn, qo = quality
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 
@@ -153,14 +164,15 @@ def build(out, size=4096, natlas=3, ndir=128, quality=(90, 88, 86), log=print):
     ppx, pat, pppm, pp = bake.pack(pm, ps, 380, natlas=1)
     step = undercarriage.pins()[1]
     pocc = np.concatenate([bake.occluder_points(pad.P + [d * step, 0, 0], .006) for d in (-1, 0, 1)])
+    pocc = bake.Depth(pocc, min(ndir, 96), 1200, procs=4)
     pvar = np.repeat(np.arange(nv), len(pad))
     def encode(r):
         return jpeg_bytes(r[0], qb), jpeg_bytes(r[1], qn, sub=False), jpeg_bytes(bake.half(r[2]), qo)
 
     def job(a):
         if a == natlas:
-            return encode(bake_pads(pm, ppx, pppm, ps, pocc, pvar, ndir, lambda *_: 0))
-        return encode(bake.bake_atlas(sub, at == a, px, ppm, size, occ, kind[use], lambda *_: 0, ndir))
+            return encode(bake_pads(pm, ppx, pppm, ps, pocc, pvar, lambda *_: 0))
+        return encode(bake.bake_atlas(sub, at == a, px, ppm, size, D, kind[use], lambda *_: 0))
     global _JOB
     _JOB = job
     bake.THREADS = 2
@@ -172,7 +184,7 @@ def build(out, size=4096, natlas=3, ndir=128, quality=(90, 88, 86), log=print):
 
     # ---------------- material polos
     glass = g.add("materials", dict(name="kaca", alphaMode="BLEND", doubleSided=True,
-                                    pbrMetallicRoughness=dict(baseColorFactor=[.045, .13, .115, .52], metallicFactor=0, roughnessFactor=.06)))
+                                    pbrMetallicRoughness=dict(baseColorFactor=[.10, .20, .17, .30], metallicFactor=0, roughnessFactor=.04)))
     lamp = g.add("materials", dict(name="lampu_kerja", emissiveFactor=[.10, .10, .09], pbrMetallicRoughness=dict(baseColorFactor=[.86, .87, .84, 1], metallicFactor=.1, roughnessFactor=.22)))
     amber = g.add("materials", dict(name="lampu_putar", emissiveFactor=[.25, .08, 0], pbrMetallicRoughness=dict(baseColorFactor=[1, .30, .01, 1], metallicFactor=0, roughnessFactor=.25)))
     hb, hnr, ho = hydraulics.hose_texture()
@@ -181,10 +193,19 @@ def build(out, size=4096, natlas=3, ndir=128, quality=(90, 88, 86), log=print):
     to = g.texture(jpeg_bytes(bake.half(ho), 86), "image/jpeg", "slang_orm", 1)
     rubber = g.add("materials", dict(name="slang_karet", pbrMetallicRoughness=dict(baseColorTexture=dict(index=tb), metallicRoughnessTexture=dict(index=to), metallicFactor=0, roughnessFactor=1),
                                      normalTexture=dict(index=tn, scale=.8), occlusionTexture=dict(index=to)))
-    free = {MID["glass"]: glass, MID["lamp"]: lamp, MID["amber"]: amber}
+    sheet = decals.draw().astype(np.float32)
+    grime = bake.fbm(np.stack([*np.meshgrid(np.arange(decals.W) / 90, np.arange(decals.H) / 90), np.zeros((decals.H, decals.W))], -1).reshape(-1, 3).astype(np.float32), 1., 5, 900, .6).reshape(decals.H, decals.W, 1)
+    worn = sheet * (1 - .42 * bake.sstep(.42, .75, grime)) + np.array([150, 136, 116]) * .42 * bake.sstep(.42, .75, grime)
+    td = g.texture(jpeg_bytes(np.rint(worn).clip(0, 255).astype(np.uint8), 90, sub=False), "image/jpeg", "label")
+    ts = g.texture(jpeg_bytes(sheet.astype(np.uint8), 90, sub=False), "image/jpeg", "layar")
+    tg = g.texture(png_bytes(cab.dust_texture()), "image/png", "debu_kaca")
+    label = g.add("materials", dict(name="label", pbrMetallicRoughness=dict(baseColorTexture=dict(index=td), metallicFactor=0, roughnessFactor=.55)))
+    screen = g.add("materials", dict(name="layar", emissiveFactor=[.9, .9, .9], emissiveTexture=dict(index=ts), pbrMetallicRoughness=dict(baseColorFactor=[.01, .01, .012, 1], metallicFactor=0, roughnessFactor=.18)))
+    gdust = g.add("materials", dict(name="debu_kaca", alphaMode="BLEND", doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=dict(index=tg), metallicFactor=0, roughnessFactor=.95)))
+    free = {MID["decal"]: label, MID["screen"]: screen, MID["gdust"]: gdust, MID["glass"]: glass, MID["lamp"]: lamp, MID["amber"]: amber}
 
     # ---------------- mesh dan simpul
-    uv_all = np.zeros((len(big), 3, 2))
+    uv_all = np.where(np.isin(big.M, [MID["decal"], MID["screen"], MID["gdust"]])[:, None, None], big.UV, 0.0)
     uv_all[use] = px / size
     at_all = np.full(len(big), -1)
     at_all[use] = at
@@ -247,14 +268,21 @@ def build(out, size=4096, natlas=3, ndir=128, quality=(90, 88, 86), log=print):
     log(f"{out}: {os.path.getsize(out) / 1e6:.1f} MB, {time.time() - t0:.0f} s")
 
 
-_JOB = None
+_JOB = _VIS = None
+
+
+def _visible(k):
+    w = _VIS[k]
+    f = ~np.isin(w.M, SEE)
+    tm, _ = bake.chart_visibility(w, bake.Depth(bake.occluder_points(w.P[f], .022), 48, 1400))
+    return tm > .012
 
 
 def _run(a):
     return _JOB(a)
 
 
-def bake_pads(pm, ppx, pppm, ps, pocc, pvar, ndir, log):
+def bake_pads(pm, ppx, pppm, ps, pocc, pvar, log):
     """Pad memakai koordinat lokal; tiap varian digeser di ruang noise."""
     sh0 = bake.shade
 
@@ -262,7 +290,7 @@ def bake_pads(pm, ppx, pppm, ps, pocc, pvar, ndir, log):
         return sh0(mat, P + np.float32([1, .7, 0]) * np.float32(kind - 100) * 17.3, N, ao, W, dz * 0 + 9, ed, 3)
     bake.shade = shifted
     try:
-        return bake.bake_atlas(pm, np.ones(len(pm), bool), ppx, pppm, ps, pocc, pvar + 100, log, ndir)
+        return bake.bake_atlas(pm, np.ones(len(pm), bool), ppx, pppm, ps, pocc, pvar + 100, log)
     finally:
         bake.shade = sh0
 
@@ -271,7 +299,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("-o", "--out", default=os.path.join(os.path.dirname(__file__), "web", "model", "liebherr-r9800.glb"))
     ap.add_argument("--size", type=int, default=4096, help="sisi atlas dalam piksel")
-    ap.add_argument("--ndir", type=int, default=128, help="jumlah arah AO")
+    ap.add_argument("--ndir", type=int, default=96, help="jumlah arah AO")
     ap.add_argument("--cepat", action="store_true", help="pratinjau: atlas 2048, 32 arah AO")
     a = ap.parse_args()
     build(a.out, 2048 if a.cepat else a.size, ndir=32 if a.cepat else a.ndir)

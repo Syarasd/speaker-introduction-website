@@ -1,6 +1,6 @@
 [
-{"k": "A", "nama": "lebar rumah + tangga", "resmi": 8480, "model": 8485},
-{"k": "A1", "nama": "lebar s.d. lampu", "resmi": 10315, "model": 10317},
+{"k": "A", "nama": "lebar rumah + tangga", "resmi": 8480, "model": 8498},
+{"k": "A1", "nama": "lebar s.d. lampu", "resmi": 10315, "model": 10320},
 {"k": "A2", "nama": "lebar s.d. spion", "resmi": 10550, "model": 10551},
 {"k": "B", "nama": "lebar undercarriage", "resmi": 8330, "model": 8330},
 {"k": "C", "nama": "tinggi kabin", "resmi": 10350, "model": 10350},
@@ -25,6 +25,6 @@
 {"k": "X", "nama": "panjang total", "resmi": 23910, "model": 23906},
 {"k": "Z", "nama": "track depan - ekor", "resmi": 14020, "model": 14020},
 {"k": "BOOM", "nama": "mono boom", "resmi": 11750, "model": 11749},
-{"k": "BUCKET", "nama": "lebar bucket", "resmi": 4800, "model": 4800},
+{"k": "BUCKET", "nama": "lebar bucket", "resmi": 4800, "model": 4818},
 {"k": "STICK", "nama": "stick", "resmi": 5000, "model": 5006}
 ]

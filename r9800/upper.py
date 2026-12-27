@@ -2,6 +2,8 @@
 import numpy as np
 
 from .mesh import *
+from .parts import (bead, beacon, boltrow, decal, decal_cyl, extinguisher, frame_out, grab, grille, hinge, hose, lamp, latch, suppression)
+from . import cab as cab_
 from .profiles import GLYPHS, P
 from .spec import OFFICIAL, PV
 from .undercarriage import text
@@ -79,32 +81,6 @@ def railing(path, h=1.0, posts=None, mid=.5, foot=.06, spacing=1.1, ends=True, r
             out.append(tube([q - [0, 0, foot], q + up], r * .9, 6, "dark", dens=.6))
             F = np.stack([d, np.cross([0, 0, 1.], d), [0, 0, 1.]], 1)
             out.append(box(-.05, .05, -.012, .012, -foot - .05, .12, .003, "dark", .6).xf(F, q))
-    return cat(out)
-
-
-def lamp(c, d, w=.26, h=.17, t=.14, body="dark"):
-    """Lampu kerja kotak LED menghadap arah d."""
-    F = frame_from(d)
-    out = [prism(rect(-w / 2, -h / 2, w / 2, h / 2, .015, 2), -t, 0, F, .012, mat=body, dens=.8),
-           prism(rect(-w / 2 + .02, -h / 2 + .02, w / 2 - .02, h / 2 - .02, .01, 1), -.002, .006, F, 0, mat="lamp", caps=(False, True))]
-    for x in (-w / 6, w / 6):
-        out.append(prism(rect(x - .004, -h / 2 + .02, x + .004, h / 2 - .02), .005, .010, F, 0, mat="black", caps=(False, True), dens=.5))
-    out.append(prism(rect(-w / 2 - .02, -.03, w / 2 + .02, .03), -t * .8, -t * .5, F, .004, mat="dark", dens=.5))
-    return cat(out).xf(t=c)
-
-
-def beacon(c, mat="amber"):
-    c = np.asarray(c, float)
-    return cat(cyl(c, c + [0, 0, .035], .062, 16, "black", .005, .6),
-               lathe([(.05, 0), (.05, .07), (.038, .095), (0, .10)], c + [0, 0, .035], (0, 0, 1), 16, mat, .8))
-
-
-def extinguisher(c, r=.10, h=.60, d=(1, 0, 0)):
-    c = np.asarray(c, float)
-    out = [lathe([(0, 0), (r * .9, 0), (r, .02), (r, h * .82), (r * .85, h * .93), (r * .35, h)], c, (0, 0, 1), 20, "red"),
-           cyl(c + [0, 0, h], c + [0, 0, h + .07], r * .3, 10, "pin", .005, .6),
-           lathe([(r + .004, h * .35), (r + .004, h * .62)], c, (0, 0, 1), 20, "white", .8),
-           tube([c + [0, 0, h + .05], c + np.array(d) * .12 + [0, 0, h + .04], c + np.array(d) * .13 + [0, 0, h * .3]], .013, 6, "rubber", bend=.05)]
     return cat(out)
 
 
@@ -316,7 +292,9 @@ def platform():
     out.append(beacon((-2.05, 2.4, 8.68)))
     out.append(extinguisher((-2.15, 4.80, 7.84), .09, .55, (0, -1, 0)))
     out.append(extinguisher((2.55, 4.42, 7.84), .10, .58, (0, 1, 0)))
-    out.append(box(2.68, 2.70, 4.72, 5.02, 7.95, 8.22, .003, "green"))
+    out.append(box(2.68, 2.70, 4.71, 5.03, 7.95, 8.26, .003, "green"))
+    for x, sx in ((2.7015, 1), (2.6785, -1)):
+        out += [decal((x, 4.87, 8.185), (0, sx, 0), (0, 0, 1), .29, "exit"), decal((x, 4.87, 8.035), (0, sx, 0), (0, 0, 1), .13, "aid")]
     # lampu bawah platform
     out.append(lamp((.75, 5.14, 7.42), (0, 1, -.9), .34, .13, .12))
     out.append(lamp((.75, 5.10, 7.27), (0, 1, -.9), .34, .13, .12))
@@ -360,10 +338,15 @@ def cab():
     out.append(tube(w3, .018, 6, "rubber", closed=True, dens=.5))
     out.append(box(org[0] - .02, org[0] + .03, 3.70, 3.72, 7.95, 9.8, 0, "rubber", .4).dens(.6).warp(
         lambda X: np.c_[X[:, 0] + (X[:, 2] - 7.83) * .1188 - .012, X[:, 1:]]))
-    # wiper
+    # wiper jajaran genjang: motor, dua lengan, bilah karet
     wp = lambda u, v, d=.02: org + F @ np.array([u, v, d])
-    out.append(tube([wp(2.78, .55), wp(3.30, 1.92)], .010, 6, "black"))
-    out.append(tube([wp(2.78, .62), wp(2.80, 1.55)], .014, 6, "black"))
+    for du in (0, .055):
+        out.append(tube([wp(3.34 + du, .07, .03), wp(3.02 + du * .4, 1.02, .034)], .007, 7, "black", dens=1.2))
+        out.append(cyl(wp(3.34 + du, .07, -.01), wp(3.34 + du, .07, .045), .017, 14, "black", .003, 1.2))
+    out.append(box(-.05, .05, -.016, .016, 0, .018, .004, "black", 1.2).xf(F, wp(3.045, 1.02, .022)))
+    out.append(tube([wp(3.03, .34, .012), wp(3.025, 1.72, .012)], .006, 6, "rubber", dens=1.2))
+    out.append(tube([wp(3.03, .40, .022), wp(3.032, 1.02, .034), wp(3.026, 1.66, .022)], .005, 6, "black", dens=1.2))
+    out.append(tube([wp(3.34, .07, .04), wp(3.12, .50, .044), wp(3.05, .98, .044)], .004, 5, "rubber"))
     # dinding belakang
     dw = rect(2.62, 7.95, 3.42, 9.72, .08, 3)
     w1, w2 = rect(2.72, 8.90, 3.32, 9.58, .08, 3), rect(2.78, 8.05, 3.26, 8.76, .08, 3)
@@ -404,21 +387,17 @@ def cab():
     for x in (1.0, 1.62):
         out.append(box(x - .015, x + .015, y - .03, y + .04, 7.86, 9.84, .004, "white"))
     out.append(tube([(slope(7.86) - .02, y, 7.86), (slope(9.84) - .02, y, 9.84)], .02, 6, "white"))
-    # interior
-    out.append(box(-.18, 2.10, y0 + .07, y1 - .07, 7.83, 7.86, 0, "inside", .5))
-    out.append(quad([(-.17, y0 + .06, 9.86), (-.17, y1 - .06, 9.86), (2.36, y1 - .06, 9.86), (2.36, y0 + .06, 9.86)], "tan", .4, (0, 0, -1)))
-    c = 3.42
-    out.append(box(.62, 1.18, c - .28, c + .28, 8.28, 8.42, .05, "seat", r=.06))
-    out.append(prism(fillet(np.array([(.56, 8.38), (.72, 8.36), (.58, 9.10), (.44, 9.08)]), .05, 3), c - .27, c + .27, "xz", .04, mat="seat"))
-    out.append(prism(fillet(np.array([(.45, 9.12), (.57, 9.13), (.53, 9.38), (.41, 9.36)]), .04, 3), c - .15, c + .15, "xz", .03, mat="seat"))
-    out.append(cyl((.88, c, 7.86), (.88, c, 8.28), .11, 14, "dark", .01, .5))
-    for s in (-1, 1):
-        out.append(box(.55, 1.30, c + s * .40 - .09, c + s * .40 + .09, 8.36, 8.58, .03, "dark"))
-        out.append(tube([(1.22, c + s * .40, 8.58), (1.25, c + s * .40, 8.80)], .018, 6, "black"))
-        out.append(cyl((1.25, c + s * .40, 8.78), (1.26, c + s * .40, 8.92), .028, 8, "black", .008))
-    out.append(box(1.62, 1.68, 2.62, 2.92, 8.62, 8.86, .01, "black"))
-    out.append(quad([(1.615, 2.90, 8.64), (1.615, 2.64, 8.64), (1.615, 2.64, 8.84), (1.615, 2.90, 8.84)], "mirror", .6))
-    out.append(box(.2, 1.7, y0 + .08, y0 + .42, 7.86, 8.45, .02, "dark", .6))
+    # gagang, engsel pintu, wiper ganda, slang air, debu kaca
+    for z in (8.15, 8.85, 9.55):
+        out.append(hinge((.985, y1 + .002, z), (0, 1, 0), .11, "white"))
+    out.append(latch((.06, y1 + .002, 8.62), (0, 1, 0)))
+    dst = lambda *q: org + F @ np.array(q)
+    out.append(cab_.dust([dst(y0 + .13, .10, -.016), dst(y1 - .13, .10, -.016), dst(y1 - .13, H - .08, -.016), dst(y0 + .13, H - .08, -.016)], True))
+    for w in (win1, win2):
+        q = np.array([w[:, 0].min(), w[:, 1].min(), w[:, 0].max(), w[:, 1].max()])
+        out.append(cab_.dust([(q[2], y1 - .024, q[1]), (q[0], y1 - .024, q[1]), (q[0], y1 - .024, q[3]), (q[2], y1 - .024, q[3])]))
+        out.append(cab_.dust([(q[0], y0 + .024, q[1]), (q[2], y0 + .024, q[1]), (q[2], y0 + .024, q[3]), (q[0], y0 + .024, q[3])]))
+    out.append(cab_.interior())
     return cat(out)
 
 
@@ -709,15 +688,17 @@ def counterweight():
     out.append(railing(path, 1.02, spacing=1.0))
     out.append(railing([(-4.90, YW - .03, 7.39), (-2.50, YW - .03, 7.39)], 1.02))
     out.append(railing([(-7.32, -YW + .10, 7.36), (-2.55, -YW + .10, 7.36)], 1.02))
-    for i, y in enumerate((2.75, 1.85, .95, -.75, -1.65, -2.55)):
-        x = np.interp(abs(y), [0, 3.5], [-8.02, -7.62])
-        out.append(extinguisher((x, y, 7.42), .135, .80, (1, 0, 0)))
-        out.append(box(x - .26, x - .16, y - .19, y + .19, 7.40, 7.92, .01, "blue"))
-        out.append(box(x - .20, x + .16, y - .20, y + .20, 7.355, 7.41, .01, "blue"))
+    from .fire import system
+    out.append(system())
     for y, sx in ((3.0, 1), (-3.0, 1)):
         x = -7.95
-        out.append(cyl((x, y, 7.36), (x, y, 9.15), .055, 12, "dark", .008))
-        out.append(cyl((x, y, 9.15), (x, y, 9.24), .085, 14, "yellow", .012))
+        out.append(cyl((x, y, 7.36), (x, y, 9.12), .055, 18, "dark", .008, .8))
+        out.append(lathe([(.057, 0), (.070, .01), (.070, .05), (.060, .06), (.060, .10), (.088, .12), (.088, .175), (.074, .20), (.03, .212), (0, .212)], (x, y, 9.05), (0, 0, 1), 22, "yellow", 1, mats=["dark"] * 5 + ["yellow"] * 4))
+        out.append(lathe([(.13, 0), (.13, .014), (.075, .02), (.066, .10), (.056, .11)], (x, y, 7.355), (0, 0, 1), 22, "dark", .8))
+        out.append(boltrow((x + .10, y, 7.369), (x - .10, y, 7.369), (0, 0, 1), 2, .012))
+        for z in (7.62, 8.10, 8.55, 8.95):
+            out.append(tube([(x + .058, y, z - .02), (x + .058, y, z + .02)], .012, 6, "black"))
+        out.append(tube([(x + .064, y, 7.50), (x + .062, y, 8.3), (x + .066, y + .02, 9.0), (x + .03, y, 9.09)], .008, 6, "rubber", dens=1))
     # kamera belakang: titik terluar = dimensi D1
     d1 = -OFFICIAL["D1"]
     out.append(box(d1, d1 + .22, -.09, .09, 7.80, 7.96, .02, "dark"))
@@ -782,6 +763,120 @@ def numerals(h, lw, mat="black", depth=.001):
 
 
 # ---------------------------------------------------------------- akses
+def details():
+    """Perincian luar: engsel, kunci, label, las, baut, kabel, saluran, pegangan."""
+    out = []
+    y = YW
+    # modul kabin: las pelat, baut lantai, palka servis, label
+    out += [boltrow((x, y + .002, 3.93), (x + 1.3, y + .002, 3.93), (0, 1, 0), 6, .013) for x in (-2.3, -.85, .6)]
+    out.append(decal((-2.10, y + .003, 5.95), (-1, 0, 0), (0, 0, 1), .30, "keep")), out.append(decal((2.02, y + .003, 5.95), (-1, 0, 0), (0, 0, 1), .17, "warn"))
+    out.append(decal((2.02, y + .003, 5.62), (-1, 0, 0), (0, 0, 1), .17, "hyd")), out.append(decal((-2.15, y + .003, 5.60), (-1, 0, 0), (0, 0, 1), .26, "plate"))
+    out.append(prism(rect(.10, 4.95, .95, 5.85, .05, 4), y, y + .010, "xz", .003, mat="white"))
+    for z in (5.10, 5.70):
+        out.append(hinge((.085, y + .004, z), (0, 1, 0), .12, "white"))
+    out += [latch((.86, y + .011, 5.40), (0, 1, 0)), decal((.52, y + .0112, 5.68), (-1, 0, 0), (0, 0, 1), .16, "nostep")]
+    # muka depan modul kabin dan modul pendingin
+    out += [decal((2.3165, 3.18, 6.6), (0, 1, 0), (0, 0, 1), .26, "warn"), decal((2.3165, 2.95, 5.8), (0, 1, 0), (0, 0, 1), .22, "nostep")]
+    xf = OFFICIAL["F"]
+    out += [decal((xf + .002, -2.75, 6.5), (0, 1, 0), (0, 0, 1), .42, "keep"), decal((xf + .002, -2.6, 5.75), (0, 1, 0), (0, 0, 1), .24, "hyd"), decal((xf + .002, -3.0, 5.75), (0, 1, 0), (0, 0, 1), .24, "warn")]
+    for z in (4.02, 7.22):
+        out.append(boltrow((xf + .001, -3.62, z), (xf + .001, -1.95, z), (1, 0, 0), 9, .013))
+    for yy in (-3.62, -1.92):
+        out.append(boltrow((xf + .001, yy, 5.3 if yy > -3 else 4.2), (xf + .001, yy, 7.05), (1, 0, 0), 7 if yy > -3 else 10, .013))
+    # sisi kanan: kunci pintu, engsel, label, baut bingkai kisi, pegangan
+    for x0, x1 in ((-4.86, -2.54), (-7.29, -4.90)):
+        for z in (4.6, 6.0, 7.0):
+            out.append(hinge((x0 + .05, -y - .002, z), (0, -1, 0), .16, "white"))
+        out += [latch((x1 - .14, -y - .002, 5.0), (0, -1, 0)), latch((x1 - .14, -y - .002, 6.6), (0, -1, 0))]
+        c = (x0 + x1) / 2 + .1
+        out += [decal((c - .55, -y - .002, 7.08), (1, 0, 0), (0, 0, 1), .15, "hot"), decal((c - .30, -y - .002, 7.08), (1, 0, 0), (0, 0, 1), .15, "warn"), decal((c + .55, -y - .002, 4.55), (1, 0, 0), (0, 0, 1), .17, "nostep")]
+        out.append(boltrow((x0 + .2, -y - .001, 3.99), (x1 - .2, -y - .001, 3.99), (0, -1, 0), 9, .013))
+    for z in (4.05, 5.11, 6.17, 7.23):
+        out.append(boltrow((-2.44, -y - .001, z), (xf - .06, -y - .001, z), (0, -1, 0), 26, .011, .008))
+    for x in (1.79, .53, -.73, -1.98):
+        out.append(grab((x, -y - .001, 6.45), (x, -y - .001, 6.85), (0, -1, 0), .06, .012, "white"))
+    out.append(decal((xf - .20, -y - .002, 3.95), (1, 0, 0), (0, 0, 1), .10, "nostep"))
+    # sisi kiri modul mesin: engsel, kunci, label panas
+    yo = 3.70
+    for x0, x1 in ((-7.31, -4.90), (-4.86, -2.45)):
+        for z in (4.4, 5.8, 7.0):
+            out.append(hinge((x1 - .05, yo + .002, z), (0, 1, 0), .15, "white"))
+        out.append(latch((x0 + .13, yo + .002, 5.6), (0, 1, 0)))
+        out += [decal((x0 + .14, yo + .003, 6.4), (-1, 0, 0), (0, 0, 1), .15, "hot"), decal((x0 + .14, yo + .003, 6.12), (-1, 0, 0), (0, 0, 1), .15, "warn")]
+    out.append(decal((-2.795, yo + .2075, 5.915), (-1, 0, 0), (0, 0, 1), .24, "switch", h=.24)), out.append(decal((-2.85, yo + .2465, 4.36), (-1, 0, 0), (0, 0, 1), .28, "plate"))
+    # saluran kabel dan pipa di bawah platform kabin serta sepanjang tepi bawah rumah
+    for k, z in enumerate((7.40, 7.435)):
+        out.append(tube([(2.2, y + .62 + .04 * k, z), (-2.3, y + .62 + .04 * k, z)], .012, 7, "rubber", dens=.8))
+    for x in np.linspace(-2.2, 2.1, 9):
+        out.append(box(x - .012, x + .012, y + .59, y + .69, z - .055, z + .030, .003, "zinc", .7))
+    for k in range(3):
+        out.append(tube([(-7.2, 3.30 - .06 * k, 3.70), (2.1, 3.30 - .06 * k, 3.70)], .018, 8, "dark", dens=.7))
+    # kabel lampu sudut dan kamera, dengan pita pengikat
+    out.append(tube([(2.6, 4.72, 7.86), (2.72, 5.10, 7.81), (2.72, 5.44, 7.81), (2.745, 5.755, 8.18), (2.745, 5.755, 8.85), (2.80, 5.60, 9.07)], .008, 6, "rubber", bend=.05, dens=1))
+    for q in ((2.72, 5.25, 7.79), (2.735, 5.757, 8.45), (2.735, 5.757, 8.75)):
+        out.append(cyl(np.array(q) - [0, 0, .010], np.array(q) + [0, 0, .010], .030, 10, "black", .002, .8))
+    # tangki dan dek tengah: pengukur, tutup, pipa napas, label
+    out += [decal((-.9495, -1.2, 8.3), (0, 1, 0), (0, 0, 1), .22, "oil"), decal((-.9495, -.7, 8.35), (0, 1, 0), (0, 0, 1), .16, "hot"), decal((-.9495, -.45, 8.35), (0, 1, 0), (0, 0, 1), .16, "hyd")]
+    out += [cyl((-.945, -1.45, 7.75), (-.925, -1.45, 7.75), .028, 14, "zinc", .003, 1), cyl((-.945, -1.45, 8.55), (-.925, -1.45, 8.55), .028, 14, "zinc", .003, 1), tube([(-.930, -1.45, 7.77), (-.930, -1.45, 8.53)], .011, 10, "amber")]
+    for y_ in (-1.45, .15):
+        out.append(lathe([(.05, 0), (.05, .10), (.085, .11), (.095, .16), (.085, .23), (.04, .25), (0, .25)], (-2.15, y_, 8.84), (0, 0, 1), 20, "black", 1))
+    for x_, y_ in ((-1.2, -1.55), (-2.2, .40), (-1.0, .42)):
+        out.append(tube([(x_, y_, 8.84), (x_, y_, 8.93), (x_ + .16, y_, 8.93), (x_ + .16, y_, 8.84)], .016, 9, "orange", bend=.04))
+    # dek mesin: baut penutup, pegangan, batang penyangga, klem pipa buang, label
+    for x0, x1 in ((-4.86, -2.52), (-7.29, -4.95)):
+        for yy in (-1.60, 3.20):
+            out.append(boltrow((x0 + .12, yy, 8.8755), (x1 - .12, yy, 8.8755), (0, 0, 1), 11, .013))
+        out.append(boltrow((x0 + .1, 3.3405, 8.66), (x1 - .1, 3.3405, 8.66), (0, 1, 0), 8, .011))
+        out.append(grab((x0 + .75, 3.34, 8.64), (x0 + 1.15, 3.34, 8.64), (0, 1, 0), .06, .012))
+        out += [decal((x0 + .36, 3.3405, 8.66), (-1, 0, 0), (0, 0, 1), .11, "hot"), decal((x1 - .30, 3.3405, 8.66), (-1, 0, 0), (0, 0, 1), .11, "nostep")]
+        # tudung: baut rusuk, engsel, tombol tarik
+        for xr in (x1 - .74, x1 - 1.50):
+            out.append(boltrow((xr, 2.125, 8.92), (xr, 2.125, 9.20), (0, 1, 0), 3, .012))
+        for x in np.linspace(x0 + .25, x1 - .35, 3):
+            out.append(hinge((x, 2.122, 8.86), (0, 1, 0), .10, "dark", (1, 0, 0)))
+    for i in range(4):
+        x = -2.95 - .78 * i
+        # pipa udara masuk bergelombang dari kotak saringan ke modul mesin
+        out.append(bellows([(x, -2.36, 7.95), (x, -2.10, 7.95), (x, -1.96, 8.28), (x, -1.69, 8.28)], .115))
+        out += [lathe([(.15, 0), (.15, .012), (.118, .02)], (x, -1.70, 8.28), (0, -1, 0), 24, "dark", .8), lathe([(.15, 0), (.15, .012), (.118, .02)], (x, -2.35, 7.95), (0, 1, 0), 24, "dark", .8)]
+        out += [boltrow((x - .28, -3.1505, 7.52), (x + .28, -3.1505, 7.52), (0, -1, 0), 4, .012), decal((x, -3.1515, 7.66), (1, 0, 0), (0, 0, 1), .26, "tag")]
+        for dx in (-.165, .165):
+            for t in (45, 165, 285):
+                q = np.array([x + dx + .148 * np.cos(np.radians(t)), -3.17, 7.98 + .148 * np.sin(np.radians(t))])
+                out.append(box(q[0] - .014, q[0] + .014, q[1] - .05, q[1] + .03, q[2] - .012, q[2] + .012, .003, "zinc", .8))
+    # counterweight: telinga angkat, baut pengunci besar, garis sambungan bawah
+    for yy in (-2.9, 2.9):
+        out.append(prism(fillet(np.array([(-7.62, 7.35), (-7.30, 7.35), (-7.36, 7.62), (-7.56, 7.62)]), .05, 3), yy * 1.14 - .03, yy * 1.14 + .03, "xz", .008, holes=[circle((-7.46, 7.52), .045, 16)], mat="orange"))
+    for yy in np.linspace(-2.6, 2.6, 6):
+        out.append(lathe([(.10, .012), (.10, .001), (.094, .0), (.074, .0), (.070, .006)], (-7.9, yy, 3.600), (0, 0, 1), 24, "zinc", .7))
+        out.append(cyl((-7.9, yy, 3.62), (-7.9, yy, 3.601), .055, 6, "pin", .004, .8))          # terbenam: tidak mengurangi celah K
+    return cat(out)
+
+
+def bellows(path, r, mat="rubber"):
+    """Pipa udara karet bergelombang dengan klem baja di ujung."""
+    P0 = fillet3(np.asarray(path, float), .16, 5)
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P0, axis=0), axis=1))]
+    n = int(s[-1] / .010)
+    t = np.linspace(0, s[-1], n)
+    X = np.stack([np.interp(t, s, P0[:, i]) for i in range(3)], 1)
+    m = tube(X, 1.0, 20, mat, caps=False)
+    # geser jari-jari per cincin: bentuk gelombang
+    c = np.stack([np.interp(m.UV[:, :, 1].ravel(), t, X[:, i]) for i in range(3)], 1).reshape(m.P.shape)
+    v = m.UV[:, :, 1:2]
+    e = np.minimum(v, s[-1] - v)
+    k = r * (1 + .075 * np.sin(v * 2 * np.pi / .042) * (e > .07))
+    m.P = c + (m.P - c) * k
+    m.UV[:, :, 0] *= r
+    d0, d1 = unit(X[1] - X[0]), unit(X[-1] - X[-2])
+    out = [m]
+    for p, d in ((X[3], d0), (X[-4], d1)):
+        out.append(lathe([(r * 1.01, -.012), (r * 1.05, -.010), (r * 1.05, .010), (r * 1.01, .012)], p, d, 22, "zinc", 1))
+        F = frame_from(d)
+        out.append(cyl(p + F @ [r * 1.06, -.02, 0], p + F @ [r * 1.06, .03, 0], .008, 8, "zinc", .001, .8))
+    return cat(out)
+
+
 def access():
     out = []
     # tangga putih dari platform kabin ke bordes bawah (gambar 1169)
@@ -888,5 +983,5 @@ def ladder_angle(lowered=False):
 
 
 def build():
-    return dict(upper=cat(frame(), tanks(), cab_module(), platform(), cab(), engine_modules(), cooler_module(), counterweight(), access()),
+    return dict(upper=cat(frame(), tanks(), cab_module(), platform(), cab(), engine_modules(), cooler_module(), counterweight(), access(), details()),
                 ladder=ladder())

@@ -1,8 +1,24 @@
-"""Penulis JPEG (baseline) dan GLB murni NumPy + pustaka standar."""
+"""Penulis PNG, JPEG (baseline) dan GLB murni NumPy + pustaka standar."""
 import json
 import struct
+import zlib
 
 import numpy as np
+
+
+# ------------------------------------------------------------------ PNG (untuk tekstur beralfa)
+def png_bytes(a, level=8):
+    h, w, c = a.shape
+    d = a.astype(np.int16)
+    d[1:] -= a[:-1].astype(np.int16)                  # filter "Up"
+    raw = np.empty((h, 1 + w * c), np.uint8)
+    raw[:, 0] = 2
+    raw[:, 1:] = (d & 255).astype(np.uint8).reshape(h, -1)
+
+    def chunk(t, x):
+        return struct.pack(">I", len(x)) + t + x + struct.pack(">I", zlib.crc32(t + x) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, {1: 0, 3: 2, 4: 6}[c], 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw.tobytes(), level)) + chunk(b"IEND", b""))
 
 
 # ------------------------------------------------------------------ JPEG
@@ -189,13 +205,16 @@ class GLB:
         self.j["bufferViews"].append(v)
         return len(self.j["bufferViews"]) - 1
 
-    def accessor(self, a, typ, target=34962, normalized=False, minmax=False):
+    def accessor(self, a, typ, target=34962, normalized=False, minmax=False, stride=0):
         ct = {"float32": 5126, "uint32": 5125, "uint16": 5123, "int8": 5120, "uint8": 5121}[a.dtype.name]
         acc = dict(bufferView=self._view(a.tobytes(), target), componentType=ct, count=len(a), type=typ)
         if normalized:
             acc["normalized"] = True
         if minmax:
             acc["min"], acc["max"] = a.min(0).tolist(), a.max(0).tolist()
+        if stride:
+            acc["count"] = len(a)
+            self.j["bufferViews"][acc["bufferView"]]["byteStride"] = stride
         self.j["accessors"].append(acc)
         return len(self.j["accessors"]) - 1
 

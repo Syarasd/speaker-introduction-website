@@ -23,6 +23,15 @@ export function thingKit(name, size, seed, look) {
   if (name === 'panel') { const c = pick(['#d8d3c6', '#c6cdc6', '#d6c8b2', '#cfd3d2']), P = [], n = 9; for (let i = 0; i < n; i++) { const a = -(i / n) * 6.283, q = 0.72 + 0.4 * r(); P.push([Math.cos(a) * w * 0.55 * q, Math.sin(a) * d * 0.55 * q]); } const t = h / 2; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; k.tri([0, t, 0], [a[0], t, a[1]], [b[0], t, b[1]], rgbOf(c), S.PLASTER); k.tri([0, -t, 0], [b[0], -t, b[1]], [a[0], -t, a[1]], rgbOf('#b9b3a6'), S.CONCRETE); k.quad([a[0], t, a[1]], [a[0], -t, a[1]], [b[0], -t, b[1]], [b[0], t, b[1]], r() < 0.5 ? '#a5583c' : '#b0aa9c', S.STONE); } return k; }
   k.soft(0, 0, 0, w, h, d, 0.015, '#7a5a3d', S.WOOD); k.box(0, 0, d / 2 + 0.006, w * 0.9, h * 0.4, 0.012, '#8f6d4b', S.WOOD); return k;
 }
+/** The same objects with a handful of faces, for when they are far away. */
+export function thingPlain(name, size, seed, look) {
+  const r = rng(seed * 131 + 7), k = new Kit(), [w, h, d] = size, pick = (l) => l[Math.floor(r() * l.length)], bend = 0.15 * (r() - 0.5) * w;
+  if (name === 'frame') { const c = r() < 0.6 ? '#dcdcd6' : look.frame; for (const y of [-1, 1]) k.box(0, (y * h) / 2, 0, w, 0.07, 0.06, c, S.METAL); for (const x of [-1, 0, 1]) k.box((x * w) / 2, 0, 0, 0.07, h, 0.06, c, S.METAL); return k; }
+  if (name === 'rail') { const c = r() < 0.5 ? '#c9c9c2' : look.rail; for (const y of [-h / 2 + 0.08, h / 2]) k.box(0, y, 0, w, 0.05, 0.05, c, S.METAL); for (let i = 0; i <= 6; i++) k.box(-w / 2 + (i * w) / 6, 0, 0, 0.03, h, 0.03, c, S.METAL, { skip: 'pyny' }); return k; }
+  if (name === 'sheet' || name === 'curtain') { const c = name === 'sheet' ? pick(['#8f9594', '#a7aaa6', '#7d8583']) : ['#8c4436', '#5b6d78', '#b59a63', '#6f7f63', '#7a5f7c'][Math.floor(r() * 5)], n = 4, at = (i, z) => [(i / n - 0.5) * w, bend * Math.sin((i / n) * 3.1), z]; for (let i = 0; i < n; i++) { k.quad(at(i, -d / 2), at(i, d / 2), at(i + 1, d / 2), at(i + 1, -d / 2), c, name === 'sheet' ? S.METAL : S.FABRIC); } return k; }
+  if (name === 'mattress') { k.box(0, 0, 0, w, h, d, ['#e4e0d4', '#d9dcdc', '#dfd3bf'][Math.floor(r() * 3)], S.FABRIC); return k; }
+  const c = { headboard: '#7a5638', wardrobe: '#8b6a47', door: '#7d5a3c', ac: '#d6d5cc', pipe: '#9a9c98', panel: '#d8d3c6' }[name] || '#7a5a3d'; k.box(0, 0, 0, w, name === 'pipe' ? h * 0.8 : h, name === 'pipe' ? h * 0.8 : d, c, name === 'panel' ? S.PLASTER : name === 'ac' || name === 'pipe' ? S.PAINT : S.WOOD); return k;
+}
 const cc = new THREE.Color(), rgbOf = (c) => { cc.set(c); return [cc.r, cc.g, cc.b]; };
 /** Mattress or curtain over what lies under it. h: heights of its underside in its own axes, nu x nv, or null. */
 export function soft(name, size, seed, h) {

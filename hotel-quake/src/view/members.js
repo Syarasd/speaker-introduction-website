@@ -8,6 +8,7 @@ import { writeSection, SECTION_FIELDS } from '../physics/rebar.js';
 import { surfaceMaterial, TEX } from './materials.js';
 import { Member, Joint, Rods, concreteMaterial, steelMaterial } from './rcmember.js';
 import { Soup, FACE, pieceMaterial } from './pieces.js';
+import { TieBars } from './ties.js';
 
 const SEG = 14, WALL = 1e6;
 /** Same bend as Curve in physics/curve.js. */
@@ -70,7 +71,7 @@ export class Members {
       if (m) { const j = this.jo.get(n), s = [ex[0] - j.gz * ex[1], ex[1] + j.gz * ex[0] - j.gx * ex[2], ex[2] + j.gx * ex[1]], st = { o: c, up: ey, side: s, k: j.d, top: 0, bottom: j.sink, width: j.w }; m.o.carve(st); m.o.pose(st); M.fill(0, o, o + 16); continue; }
       M[o] = ex[0] * b; M[o + 1] = ex[1] * b; M[o + 2] = ex[2] * b; M[o + 4] = ey[0] * h; M[o + 5] = ey[1] * h; M[o + 6] = ey[2] * h; M[o + 8] = ez[0] * b; M[o + 9] = ez[1] * b; M[o + 10] = ez[2] * b; M[o + 12] = c[0]; M[o + 13] = c[1]; M[o + 14] = c[2]; M[o + 15] = 1; const j = this.jo.get(n); this.jd.array[n * 4 + 1] = j ? Math.min(1, j.d * 1.6) : 0; this.jd.array[n * 4 + 2] = j ? j.d : 0;
     }
-    this.joints.instanceMatrix.needsUpdate = this.jd.needsUpdate = true; this.drawTies(X, Q, bodyPose); for (const [P, R, n, d] of this.barsNow || []) this.rods.rod(P, R, n, d, 6); this.barsNow = []; this.rods.finish();
+    this.joints.instanceMatrix.needsUpdate = this.jd.needsUpdate = true; this.drawTies(X, Q, bodyPose, camera.position); for (const [P, R, n, d] of this.barsNow || []) this.rods.rod(P, R, n, d, 6); this.barsNow = []; this.rods.finish();
   }
   /** A core wall near the camera: X cracks, crushed corners, bars at its two ends that bow out. */
   wall(i, ex, ey, ez, p, k) {
@@ -79,14 +80,7 @@ export class Members {
     for (const s of [-1, 1]) for (let q = 0; q < 6; q++) { const x0 = s * (X - Math.floor(q / 2) * 0.13), z0 = (q % 2 ? 1 : -1) * (w.thick / 2 - 0.05); for (let j = 0; j < 12; j++) { const t = j / 11, y = (t - 0.5) * 2 * H, low = Math.max(0, Math.sin(Math.PI * Math.min(1, Math.min(t, 1 - t) / 0.24))), b = (k - 0.4) * 0.16 * low * low, xx = x0 + s * b, zz = z0 + Math.sign(z0) * b * 0.8; for (let v = 0; v < 3; v++) P[j * 3 + v] = p[v] + ex[v] * xx + ey[v] * y + z[v] * zz; } this.barsNow.push([P.slice(), R, 12, 0.02]); } return true;
   }
   /** Surviving bars between a joint (or a piece) and the piece that hangs on them. */
-  drawTies(X, Q, bodyPose) {
-    const rot = (q, v) => { const [x, y, z, w] = q, a = 2 * (y * v[2] - z * v[1]), b = 2 * (z * v[0] - x * v[2]), c = 2 * (x * v[1] - y * v[0]); return [v[0] + w * a + y * c - z * b, v[1] + w * b + z * a - x * c, v[2] + w * c + x * b - y * a]; }, P = new Float32Array(21), R = new Float32Array(7); let left = 500;
-    for (const t of this.ties.values()) {
-      const b = bodyPose(t.body); if (!b || left <= 0) continue; let q0, c0; if (t.node >= 0) { const n = t.node; q0 = [Q[n * 4 + 1], Q[n * 4 + 2], Q[n * 4 + 3], Q[n * 4]]; c0 = [X[n * 3], X[n * 3 + 1] - BEAM_D / 2, X[n * 3 + 2]]; } else { const o = bodyPose(t.other); if (!o) continue; q0 = o.q; c0 = o.p; }
-      const w = rot(b.q, t.la), at = [b.p[0] + w[0], b.p[1] + w[1], b.p[2] + w[2]], da = norm([at[0] - c0[0], at[1] - c0[1], at[2] - c0[2]]), db = norm([-w[0], -w[1], -w[2]]), n = Math.min(12, t.bars), side = norm(Math.abs(da[1]) < 0.9 ? [da[2], 0, -da[0]] : [1, 0, 0]), up = [side[1] * da[2] - side[2] * da[1], side[2] * da[0] - side[0] * da[2], side[0] * da[1] - side[1] * da[0]], wide = t.d > 0.015 ? 0.26 : 0.1 * n; R.fill(t.d / 2);
-      for (let i = 0; i < n; i++) { const u = n > 1 ? (i / (n - 1) - 0.5) * 2 : 0, s = u * wide, h = t.d > 0.015 ? (i % 2 ? 0.26 : -0.26) : 0; for (let k = 0; k < 7; k++) { const f = k / 6, a = (1 - f) * (1 - f), c = f * f; for (let v = 0; v < 3; v++) P[k * 3 + v] = at[v] - da[v] * 0.4 * a + db[v] * 0.4 * c + side[v] * s + up[v] * h * (1 - 0.5 * Math.sin(Math.PI * f)) - (v === 1 ? 0.05 * Math.sin(Math.PI * f) : 0); } this.rods.rod(P, R, 7, t.d, 5); left--; }
-    }
-  }
+  drawTies(X, Q, bodyPose, eye) { (this.tieBars ||= new TieBars()).draw(this.rods, this.ties, bodyPose, (n) => ({ p: [X[n * 3], X[n * 3 + 1], X[n * 3 + 2]], q: [Q[n * 4 + 1], Q[n * 4 + 2], Q[n * 4 + 3], Q[n * 4]] }), eye); }
   /** Shape of a member just before it broke, for the piece that comes from it: exactly what was on screen. */
   bake(raw, pose, part) {
     const m = this.near.get(raw.e); if (!m) return null; const s = this.sectionOf(raw.e), st = { ...expand(raw, s, this.model.props), pose }; m.o.carve(st); const rods = (this.spare ||= new Rods(this.steelMat, 40000)); rods.start(); m.o.pose(st, rods); const k = m.o.skins.find((q) => q.mesh.visible && (part === 0 || q.part === part)); if (!k) return null;

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Column test bench</title>
+<title>Concrete test bench</title>
 <style>/*FONTS*/
 /*CSS*/
 #side{left:12px;top:12px;width:276px;max-height:calc(100% - 24px);overflow-y:auto;padding:10px;display:grid;gap:8px;scrollbar-width:thin}
@@ -10,22 +10,26 @@
 #log{width:100%;border-collapse:collapse;font-size:13px}#log td{padding:3px 0;border-top:1px solid var(--rule)}#log td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}#log .want{color:var(--soft);font-weight:500;font-size:12px}
 #loop{width:100%;height:150px;background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r);display:block}
 #views{right:12px;top:12px;padding:5px;display:flex;gap:4px}#views button{border-color:transparent;background:none}#views button.on{background:var(--ink);color:var(--paper)}
-.bare .panel{display:none}</style>
+.bare .panel{display:none}.dropping .push,.pushing .drop,.gap .fall{display:none!important}#how{flex-wrap:wrap}</style>
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Test specimen, drag to turn"></canvas>
 <div class="panel" id="side">
-  <h1>Column test bench</h1>
+  <h1>Test bench</h1>
   <p class="fact" id="what"></p>
   <fieldset><legend>Built as</legend><div class="seg" id="era"><button data-v="1970">1970s concrete</button><button data-v="modern">Modern code</button></div></fieldset>
-  <fieldset><legend>What gives way</legend><div class="seg" id="part"><button data-v="column">Column</button><button data-v="joint">Joint</button></div></fieldset>
+  <fieldset><legend>Test</legend><div class="seg" id="mode"><button data-v="push">Push a column</button><button data-v="drop">Drop a part</button></div></fieldset>
+  <fieldset class="drop"><legend>Part</legend><div class="seg" id="dpart"><button data-v="beam">Beam</button><button data-v="column">Column</button><button data-v="slab">Slab</button></div></fieldset>
+  <fieldset class="drop"><legend>How it lands</legend><div class="seg" id="how"><button data-v="flat">Flat</button><button data-v="end">On end</button><button data-v="across">Across a block</button><button data-v="gap">Loaded across a gap</button></div></fieldset>
+  <fieldset class="drop fall"><legend>Height of the drop</legend><div class="seg" id="height"><button data-v="1">1 m</button><button data-v="3">3 m</button><button data-v="10">10 m</button></div></fieldset>
+  <fieldset class="push"><legend>What gives way</legend><div class="seg" id="part"><button data-v="column">Column</button><button data-v="joint">Joint</button></div></fieldset>
   <div class="row"><button class="primary" id="run">Start test</button><button id="reset">Reset</button><label class="fact">Speed <select id="speed"><option value="1">1x</option><option value="4" selected>4x</option><option value="12">12x</option></select></label></div>
   <div id="stats" class="fact"></div>
-  <canvas id="loop" aria-label="Sideways force against drift"></canvas>
-  <table id="log"></table>
+  <canvas id="loop" class="push" aria-label="Sideways force against drift"></canvas>
+  <table id="log" class="push"></table>
   <p class="fact">A simulation for learning, not for engineering decisions.</p>
 </div>
-<div class="panel" id="views"><button data-v="all">Whole specimen</button><button data-v="end">Column top</button><button data-v="mid">Shaft</button><button data-v="joint">Joint</button></div>
+<div class="panel push" id="views"><button data-v="all">Whole specimen</button><button data-v="end">Column top</button><button data-v="mid">Shaft</button><button data-v="joint">Joint</button></div>
 <script>/*APP*/</script>
 </body>
 </html>

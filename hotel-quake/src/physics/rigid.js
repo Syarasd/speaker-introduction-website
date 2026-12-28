@@ -3,7 +3,7 @@ import wasmB64 from './rigid-wasm.js';
 const bytes = () => { if (typeof Buffer !== 'undefined') return Buffer.from(wasmB64, 'base64'); const s = atob(wasmB64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 let compiled = null;
 export const NONE = 0, DYN = 1, FROZEN = 2, KIN = 3, MB = 65536, KIN0 = 52000, NC = 12; const MP = 8, NV = 16, NF = 14;       // ids from KIN0 up are floors, columns and joints of the building
-export const HIT = 0, SNAP = 1, CRACK = 2, CRUSH = 3, REST = 4, WAKE = 5;                                // events
+export const HIT = 0, SNAP = 1, CRACK = 2, CRUSH = 3, REST = 4, WAKE = 5, INTO = 6;                                // events
 /** Convex hull of [x, y] points, counter-clockwise, at most eight corners. */
 export function outline(pts) {
   const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], hi = [];
@@ -32,6 +32,9 @@ const BOX = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1
 export const boxSolid = (s) => ({ p: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [(i & 1 ? 0.5 : -0.5) * s[0], (i & 2 ? 0.5 : -0.5) * s[1], (i & 4 ? 0.5 : -0.5) * s[2]]), f: BOX });
 /** Corners and faces of the prism from wrap(). */
 const prismSolid = (w) => { const A = w.axes || [w.axis === 0 ? 1 : 0, 0, 0], n = w.poly.length, u = w.axes ? A.slice(0, 3) : [0, 1, 2].map((k) => (k === (w.axis === 0 ? 1 : 0) ? 1 : 0)), h = w.axes ? A.slice(3, 6) : [0, 1, 2].map((k) => (k === w.axis ? 1 : 0)), v = w.axes ? A.slice(6, 9) : [0, 1, 2].map((k) => (k === (w.axis === 2 ? 1 : 2) ? 1 : 0)), p = []; for (const s of [-1, 1]) for (const c of w.poly) p.push([0, 1, 2].map((k) => u[k] * c[0] + v[k] * c[1] + h[k] * (w.mid + s * w.half))); const f = [w.poly.map((_, i) => i), w.poly.map((_, i) => n + i)]; for (let i = 0; i < n; i++) f.push([i, (i + 1) % n, n + ((i + 1) % n), n + i]); return { p, f }; };
+/** The same solid with corners that lie close together made one. */
+function welded(g, near) { const p = [], to = g.p.map((a) => { let i = p.findIndex((b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < near); if (i < 0) { i = p.length; p.push(a); } return i; }), f = []; for (const L of g.f) { const c = L.map((i) => to[i]).filter((v, i, A) => v !== A[(i + 1) % A.length]); if (new Set(c).size === c.length && c.length > 2 && areaOfFace(p, c) > 6e-4) f.push(c); } return { p, f }; }
+const areaOfFace = (P, L) => { let x = 0, y = 0, z = 0; for (let i = 0; i < L.length; i++) { const a = P[L[i]], b = P[L[(i + 1) % L.length]]; x += (a[1] - b[1]) * (a[2] + b[2]); y += (a[2] - b[2]) * (a[0] + b[0]); z += (a[0] - b[0]) * (a[1] + b[1]); } return Math.hypot(x, y, z); };
 export class Rigid {
   reset({ x0, z0, x1, z1, height }) { this.x.init(x0, z0, Math.ceil((x1 - x0) / 2), Math.ceil((z1 - z0) / 2), Math.ceil(height / 2) + 2); }
   constructor(area) {
@@ -44,8 +47,8 @@ export class Rigid {
    */
   add(id, { solid, size, flat = false, p, q, v = [0, 0, 0], w = [0, 0, 0], mass, mu = 0.7, crush = 3e6, state = DYN, flag = 0 }) {
     let g = solid || boxSolid(size); if (solid) { // faces too small to have a direction say nothing about the shape
-      const area = (L) => { let x = 0, y = 0, z = 0; for (let i = 0; i < L.length; i++) { const a = g.p[L[i]], b = g.p[L[(i + 1) % L.length]]; x += (a[1] - b[1]) * (a[2] + b[2]); y += (a[2] - b[2]) * (a[0] + b[0]); z += (a[0] - b[0]) * (a[1] + b[1]); } return Math.hypot(x, y, z); }, f = g.f.filter((L) => area(L) > 2e-4); if (f.length !== g.f.length) g = { p: g.p, f }; if (f.length < 4) g = boxSolid(size); }
-    if (g.p.length > NV || g.f.length > NF || g.f.some((c) => c.length > 8)) g = prismSolid(wrap(g.p, flat));
+      const f = g.f.filter((L) => areaOfFace(g.p, L) > 2e-4); if (f.length !== g.f.length) g = { p: g.p, f }; if (f.length < 4) g = boxSolid(size); }
+    const fits = (h) => h.p.length <= NV && h.f.length <= NF && h.f.length > 3 && !h.f.some((c) => c.length > 8); if (!fits(g)) for (const near of [0.012, 0.025, 0.05, 0.09, 0.14]) { const h = welded(g, near); if (fits(h)) { g = h; break; } } if (!fits(g)) g = prismSolid(wrap(g.p, flat));
     // the directions in which it is longest and thinnest, for its inertia and for edges against edges
     let A = AXES; if (flat) { const n = thinnest(g.p), u = unit(cross3(Math.abs(n[0]) < 0.7 ? [1, 0, 0] : [0, 0, 1], n)); A = [...u, ...n, ...cross3(u, n)]; } const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const c of g.p) for (let k = 0; k < 3; k++) { const d = c[0] * A[k * 3] + c[1] * A[k * 3 + 1] + c[2] * A[k * 3 + 2]; if (d < lo[k]) lo[k] = d; if (d > hi[k]) hi[k] = d; }
     const P = this.P, o = id * 7, i3 = id * 3, nv = g.p.length, n4 = Math.ceil(nv / 4) * 4, nf = g.f.length, at = this.x.outline(id, n4, nf); if (!at) return false; const F = this.F32, U = this.U8, a4 = at >> 2;
@@ -58,6 +61,8 @@ export class Rigid {
     P[o] = p[0]; P[o + 1] = p[1]; P[o + 2] = p[2]; P[o + 3] = q[0]; P[o + 4] = q[1]; P[o + 5] = q[2]; P[o + 6] = q[3]; for (let k = 0; k < 3; k++) { this.V[i3 + k] = v[k]; this.W[i3 + k] = w[k]; } this.MU[id] = mu; this.CRU[id] = crush; this.FLAG[id] = flag; this.x.put(id, state); this.n = Math.max(this.n, id + 1); return true;
   }
   remove(id) { this.x.drop(id); }
+  /** Gives a loose box another size where it is. */
+  reshape(id, size, mass) { const o = id * 7, i = id * 3; this.add(id, { size, p: [...this.P.subarray(o, o + 3)], q: [...this.P.subarray(o + 3, o + 7)], v: [...this.V.subarray(i, i + 3)], w: [...this.W.subarray(i, i + 3)], mass, mu: this.MU[id], crush: this.CRU[id] }); }
   /** Where a floor or column has to be at the end of the next step. */
   target(id, p, q) { const o = id * 7, K = this.KT; K[o] = p[0]; K[o + 1] = p[1]; K[o + 2] = p[2]; K[o + 3] = q[0]; K[o + 4] = q[1]; K[o + 5] = q[2]; K[o + 6] = q[3]; }
   /** Where a long piece can break. sets: [{ axis, lo, hi, cuts: [...], strength: [...], cap: [moment, moment, shear] }]; moments are about the next two axes in order. */
@@ -65,12 +70,14 @@ export class Rigid {
     const at = this.x.slot(id); if (!at) return; const I = new Int32Array(this.mem, at, 5), F = new Float32Array(this.mem, at, this.ss / 4), L0 = 5, H0 = 7, C0 = 9, F0 = C0 + 2 * NC, W0 = F0 + 2 * NC, K0 = W0 + 2 * NC;
     sets.forEach((s, q) => { const n = Math.min(NC, s.cuts.length); I[1 + q] = n; I[3 + q] = s.axis; F[L0 + q] = s.lo; F[H0 + q] = s.hi; for (let i = 0; i < n; i++) { F[C0 + q * NC + i] = s.cuts[i]; F[F0 + q * NC + i] = s.strength ? s.strength[i] : 1; F[W0 + q * NC + i] = s.wear?.[i] || 0; } for (let k = 0; k < 3; k++) F[K0 + q * 3 + k] = s.cap[k]; });
   }
+  /** From now on this plane of a piece holds so many times more. */
+  firmer(id, q, k, by) { this.x.firmer(id, q, k, by); }
   /** How far each plane of a piece was loaded in the last step (1: cracks). */
   peaks(id) { const s = this.x.peaks(id); return s ? new Float32Array(this.mem, s, 2 * NC) : null; }
   /** Bars from a to b through one place. moment: what the bare bars resist in bending; full: what the whole section does before its concrete is gone; most: how far they can be bent in all before they snap, rad. */
   join(a, b, at, cap, moment, most, full = 0) { return this.x.join(a, b, at[0], at[1], at[2], cap, moment, most, full); }
   unjoin(j) { this.x.unjoin(j); }
-  step(dt, g, iters = 8, mayRest = true) { return this.x.step(dt, g[0], g[1], g[2], iters, mayRest ? 1 : 0); }
+  step(dt, g, iters = 5, mayRest = true) { return this.x.step(dt, g[0], g[1], g[2], iters, mayRest ? 1 : 0); }
   /** Calls fn(kind, body, a, b, x, y, z, v) for everything that happened in the last step. */
   events(fn) { const n = this.x.count(4), E = this.EV; for (let i = 0, o = 0; i < n; i++, o += 8) fn(E[o], E[o + 1], E[o + 2], E[o + 3], E[o + 4], E[o + 5], E[o + 6], E[o + 7]); }
   ray(x, y, z, far, skip = -1) { const b = this.x.ray(x, y, z, far, skip); this.hit = b; return this.x.rayY(); }

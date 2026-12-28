@@ -5,7 +5,7 @@
 import { B as BD, PER_FLOOR, NCOL, NELEM, NPANEL, SLAB_T, G0, colSize, elemStory, panelInfo } from './building.js';
 import { KIND, MAT } from './shapes.js';
 import { columnPose, panelPose } from './pose.js';
-import { Rigid, KIN, DYN, KIN0, HIT, SNAP, CRUSH, REST, WAKE } from './rigid.js';
+import { Rigid, KIN, DYN, KIN0, HIT, SNAP, CRACK, CRUSH, REST, WAKE, INTO } from './rigid.js';
 import { baryQuad, qRot, quatMul } from './sim.js';
 const TICK = 0.008, PG = 4, SG = 2.5, W4 = [0, 0, 0, 0], NONE = [], SPAN = { below: 0, panel: -1, above: 1e9, over: -1, vUp: 0, vLow: 0 };
 /** Most force one contact passes on before the material there is crushed, N. */
@@ -13,6 +13,7 @@ const crushOf = (mat, size, fc) => { const s = size.slice().sort((a, b) => a - b
 
 export const Support = {
   startSupport() {
+    this.spare = []; this.spareAt = 0; this.uids = 0;
     const reach = 30 + BD.height * 0.35, box = { x0: BD.x0 - reach, z0: -reach, x1: BD.x1 + reach, z1: BD.depth + reach, height: BD.height + 12 }; if (this.R) this.R.reset(box); else this.R = new Rigid(box);
     this.kPanel = KIN0; this.kCol = KIN0 + NPANEL; this.kNode = this.kCol + NCOL; this.hasPanel = new Uint8Array(NPANEL); this.hasCol = new Uint8Array(NCOL); this.anchors = new Set(); this.jointOf = new Map();
     this.pgx = BD.x0 - reach; this.pgz = -reach; this.pgw = Math.ceil((BD.length + 2 * reach) / PG); this.pgd = Math.ceil((BD.depth + 2 * reach) / PG); this.panelCells = Array.from({ length: this.pgw * this.pgd }, () => []); this.usedCells = [];
@@ -49,7 +50,7 @@ export const Support = {
   // ---- bodies ------------------------------------------------------------------------------------------------------------------
   activeCount() { return this.activeN || 0; },
   makeRigid(id, { kind, size, mass, friction, solid, mat = MAT.CORE }, p, q, v, w) { const c = kind === KIND.CAR ? 2.5e5 : kind === KIND.FURN ? 2e4 : kind === KIND.PIECE ? crushOf(mat, size, BD.params.fc) : 4e5; this.R.add(id, { solid, flat: mat === MAT.SLAB, size, p, q, v, w, mass, mu: friction, crush: c }); },
-  removeBody(b) { this.cutTies(b); if (b.counted && b.state === 1) this.activeN--; b.state = 0; this.R.remove(b.id); this.fallFrom(b.id); },
+  removeBody(b) { if (b.root) b.root.lumps -= b.mass; this.cutTies(b); if (b.counted && b.state === 1) this.activeN--; b.state = 0; this.R.remove(b.id); this.fallFrom(b.id); this.spare.push([b.id, this.ticks]); this.emit('gone', 0, 0, 0, 0, { id: b.uid }); },
   /** Floors, columns and the joints that bars hang on go where the building solver has them. */
   syncProxies() {
     const f = this.frame, X = f.X, P = this.pose, R = this.R, fc = BD.params.fc, deep = SLAB_T - 0.03, punch = 0.33e6 * Math.sqrt(fc) * deep * 4 * (0.45 + deep);         // a lump that carries more than this goes through the slab
@@ -76,24 +77,27 @@ export const Support = {
   },
   /** One step of everything loose. */
   stepBodies(g, shaking) {
-    this.R.step(TICK, g, this.iters || 8, shaking < 1.2); if (this.debrisActive) this.handBack(); const blows = [], slip = []; this.fast = 0;
+    this.R.step(TICK, g, this.iters || 5, shaking < 1.2); if (this.debrisActive) this.handBack(); const blows = [], slip = [], cracks = [], squeezed = [], into = []; this.fast = 0;
     this.R.events((kind, id, a, b, x, y, z, v) => {
       if (kind === SNAP) { const t = this.jointOf.get(id); if (t) this.untie(t, true); return; } const B = this.bodies[id]; if (!B || !B.state) return;
       if (kind === REST) { if (B.state !== 1) return;
         // gripped by its sides alone, with air under it: it may not stay there, so it loses its grip and slides on down
         if (B.kind === KIND.PIECE && !B.tied?.size && this.R.x.air(id, 0.3) > 0.045) { slip.push(B); return; } if (B.slick) { B.slick = false; this.R.MU[id] = B.friction; }
-        B.state = 5; if (B.counted) this.activeN--; if (B.kind === KIND.PIECE) { if (B.thing === 'mattress' || B.thing === 'curtain') this.drape(B); else if (B.mat <= MAT.SLAB && !B.wired) this.wires(B); } }
+        B.state = 5; if (B.sets) this.workedLoose(B, this.R.peaks(id) || NONE, 0.02); if (B.counted) this.activeN--; if (B.kind === KIND.PIECE) { if (B.thing === 'mattress' || B.thing === 'curtain') this.drape(B); else if (B.mat <= MAT.SLAB && !B.wired) this.wires(B); } }
       else if (kind === WAKE) { if (B.state === 5) { B.state = 1; if (B.counted) this.activeN++; } this.fallFrom(id); }
-      else if (kind === HIT) { if (a > 0.9 && v > 1.2) { if (this.time - B.hit > 0.12) { B.hit = this.time; this.emit('hit', x, Math.max(0.05, y), z, 0.5 * B.mass * Math.min(a, v) ** 2, { kind: B.kind }); } if (a > 2.6 && v > 2.2) blows.push([B, Math.min(a, v * 1.2), [x, y, z]]); if (B.kind === KIND.CAR) this.crushed[id] = Math.min(250, Math.max(this.crushed[id], a * 22)); } }
-      else if (kind === CRUSH) { if (B.kind === KIND.CAR) this.crushed[id] = Math.min(250, Math.max(this.crushed[id], a / 1200)); else B.squeezed = (B.squeezed || 0) + 1; if (B.kind === KIND.PIECE && B.squeezed > 6 && B.state === 1) { B.squeezed = 0; blows.push([B, 9, [x, y, z]]); } }
+      else if (kind === HIT) { if (this.time - (B.blowAt ?? -1) > 0.05) { B.blow = 0; B.from = v; } B.blow += a; B.blowAt = this.time; const dv = Math.min(B.blow, B.from * 1.2);      // one landing can take several steps; what counts is the speed lost in all of it
+        if (a > 0.9 && v > 1.2) { if (this.time - B.hit > 0.12) { B.hit = this.time; this.emit('hit', x, Math.max(0.05, y), z, 0.5 * B.mass * Math.min(a, v) ** 2, { kind: B.kind }); } if (dv > 2.4 && B.from > 2 && B.kind === KIND.PIECE) blows.push([B, dv, [x, y, z]]); if (B.kind === KIND.CAR) this.crushed[id] = Math.min(250, Math.max(this.crushed[id], a * 22)); } }
+      else if (kind === CRUSH) { if (B.kind === KIND.CAR) this.crushed[id] = Math.min(250, Math.max(this.crushed[id], a / 1200)); else if (B.kind === KIND.PIECE) squeezed.push([B, a, [x, y, z]]); }
+      else if (kind === INTO) { const n = [Math.floor(v / 65536) / 127.5 - 1, (Math.floor(v / 256) % 256) / 127.5 - 1, (v % 256) / 127.5 - 1]; into.push([B, a < this.bodies.length ? this.bodies[a] : null, b, [x, y, z], n]); }
+      else if (kind === CRACK) { if (B.kind === KIND.PIECE) cracks.push([B, a, b, v]); }
     });
-    for (const b of slip) { b.slick = true; this.R.MU[b.id] = 0.02; this.R.x.free(b.id); } for (const [b, dv] of blows) this.breakBody(b, dv);
-    const P = this.BP; for (const b of this.bodies) { if (b.state !== 1) { if (b.state === 4) this.followNode(b); continue; } const o = b.id * 7, y = P[o + 1]; if (b.counted && b.vel[0] ** 2 + b.vel[1] ** 2 + b.vel[2] ** 2 > 1) this.fast++; if (!(y > -3) || Math.abs(P[o]) > 280 || Math.abs(P[o + 2]) > 280) { if (b.kind === KIND.PIECE) this.heapMass += b.mass; this.removeBody(b); P[o + 1] = -50; } }
+    for (const b of slip) { b.slick = true; this.R.MU[b.id] = 0.02; this.R.x.free(b.id); } this.breakUp(blows, cracks, squeezed); this.grindInto(into);
+    const P = this.BP; for (const b of this.bodies) { if (b.state !== 1) { if (b.state === 4) this.followNode(b); continue; } const o = b.id * 7, y = P[o + 1]; if (b.counted && b.vel[0] ** 2 + b.vel[1] ** 2 + b.vel[2] ** 2 > 1) this.fast++; if (!(y > -3) || Math.abs(P[o]) > 280 || Math.abs(P[o + 2]) > 280) { if (b.kind === KIND.PIECE) this.heapMass += b.mass; this.removeBody(b); } }
   },
   /** New shaking: everything on top of the heap can move again, and loose material can slide. */
   wakeHeap() { this.stood = 1; this.mapTop(); for (const b of this.bodies) if (b.state === 5) { const o = b.id * 7, c = this.cellAt(this.BP[o], this.BP[o + 2]); if (c < 0 || this.BP[o + 1] + b.size[1] > this.top[c] - 1.6) this.free(b); } this.loosen(); },
   /** Ground to grit and small pieces. */
-  crushAway(b, P) { this.removeBody(b); this.emit('gone', P[0], P[1], P[2], 0, { id: b.id }); const v = [...b.vel]; this.BP[b.id * 7 + 1] = -50; this.toFines(P, b.mass, v, 0.4, 1); },
+  crushAway(b, P) { this.removeBody(b); const v = [...b.vel]; this.toFines(P, b.mass, v, 0.4, 1); },
   free(b) { this.R.x.free(b.id); if (b.state === 5) { b.state = 1; if (b.counted) this.activeN++; } },
   /** Anything that breaks or is hit while everything rests sets the building going again. */
   wake() { this.resting = false; this.quiet = 0; this.stillFor = 0; },
@@ -116,7 +120,7 @@ export const Support = {
     if (this.ties.length > 20000 || b.state !== 1 || (typeof to !== 'number' && (!to.state || to.state === 4))) return null; const f = this.frame, node = typeof to === 'number', P = this.bodyPos(b), o = b.id * 7, inv = (q) => [-q[0], -q[1], -q[2], q[3]], la = qRot(inv([this.BP[o + 3], this.BP[o + 4], this.BP[o + 5], this.BP[o + 6]]), at.map((v, k) => v - P[k])); let lb;
     if (node) lb = qRot(inv([f.Q[to * 4 + 1], f.Q[to * 4 + 2], f.Q[to * 4 + 3], f.Q[to * 4]]), at.map((v, k) => v - f.X[to * 3 + k])); else { const O = this.bodyPos(to), i = to.id * 7; lb = qRot(inv([this.BP[i + 3], this.BP[i + 4], this.BP[i + 5], this.BP[i + 6]]), at.map((v, k) => v - O[k])); }
     const j = this.R.join(node ? this.anchor(to) : to.id, b.id, at, bars * 0.785 * d * d * 4.2e8, (bars * d * d * d * 4.5e8) / 6, most, full); if (j < 0) return null;
-    const t = { id: this.tieId = (this.tieId || 0) + 1, j, b, to, bars, d, la, lb, most }; this.ties.push(t); this.jointOf.set(j, t); (b.tied ||= new Set()).add(t); if (!node) (to.tied ||= new Set()).add(t); this.emit('tie', at[0], at[1], at[2], 0, { id: t.id, body: b.id, node: node ? to : -1, other: node ? -1 : to.id, la, lb, bars: Math.round(bars), d }); return t;
+    const t = { id: this.tieId = (this.tieId || 0) + 1, j, b, to, bars, d, la, lb, most }; this.ties.push(t); this.jointOf.set(j, t); (b.tied ||= new Set()).add(t); if (!node) (to.tied ||= new Set()).add(t); this.emit('tie', at[0], at[1], at[2], 0, { id: t.id, body: b.uid, node: node ? to : -1, other: node ? -1 : to.uid, la, lb, bars: Math.round(bars), d }); return t;
   },
   untie(t, snapped = false) { this.jointOf.delete(t.j); if (!snapped) this.R.unjoin(t.j); else this.emit('rebar', ...this.bodyPos(t.b), 2e4); this.emit('untie', 0, 0, 0, 0, { id: t.id }); const i = this.ties.indexOf(t); if (i >= 0) { this.ties[i] = this.ties[this.ties.length - 1]; this.ties.pop(); } t.b.tied?.delete(t); if (typeof t.to !== 'number') t.to.tied?.delete(t); },
   cutTies(b) { if (b.tied) for (const t of [...b.tied]) this.untie(t); },
@@ -144,7 +148,7 @@ export const Support = {
   },
   /** Tangled bars and rubble take the last movement out of parts that already lie on something. What is in the air is not touched. */
   calmFrame() {
-    const f = this.frame, k0 = Math.max(0.9, 0.985 - 0.012 * this.quiet), M = this.blockList; if (!M.size) return;
+    const f = this.frame, k0 = Math.max(0.86, 0.95 - 0.02 * this.quiet), M = this.blockList; if (!M.size) return;
     for (let i = PER_FLOOR; i < f.nn; i++) { const r = this.blockOf[i]; if (r < 0 || !M.get(r)?.held) continue; const o = i * 3; if (f.V[o] ** 2 + f.V[o + 1] ** 2 + f.V[o + 2] ** 2 < 0.25) for (let k = 0; k < 3; k++) { f.V[o + k] *= k0; f.W[o + k] *= k0; } }
   },
 };

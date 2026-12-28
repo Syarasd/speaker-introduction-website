@@ -76,7 +76,7 @@ const handlers = {
   scene: () => { scene = 1; running = true; resync(); schedule(); },
   stop: () => { sim.motion.stop(); },
   // for tests/drawn.mjs: where the solver has every piece and joint right now
-  where: () => { const n = sim.bodies.length; postMessage({ type: 'where', time: sim.time, P: sim.BP.slice(0, n * 7), state: Uint8Array.from(sim.bodies, (b) => (b.kind === 13 && b.state ? 1 : 0)), X: Float32Array.from(sim.frame.X) }); },
+  where: () => { const n = sim.uids, P = new Float32Array(n * 7), state = new Uint8Array(n); for (const b of sim.bodies) if (b.kind === 13 && b.state) { state[b.uid] = 1; P.set(sim.BP.subarray(b.id * 7, b.id * 7 + 7), b.uid * 7); } postMessage({ type: 'where', time: sim.time, P, state, X: Float32Array.from(sim.frame.X) }); },
   remove: (m) => { for (const e of m.elements) if (!sim.frame.dead(e)) sim.columnGone(e); },
 };
 self.onmessage = async ({ data }) => { try { await handlers[data.type]?.(data); if (data.type !== 'recycle') schedule(); } catch (e) { postMessage({ type: 'error', message: String(e && e.stack || e) }); } };

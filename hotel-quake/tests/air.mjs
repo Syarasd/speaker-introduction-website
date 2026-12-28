@@ -5,7 +5,7 @@ import { KIND } from '../src/physics/shapes.js'; import { NPANEL, NCOL, SLAB_T, 
 const P = makePose();
 /** only: ids to measure (all pieces when left out); alone: a Set that receives those that touch nothing at all. Returns Map id -> metres of air (0 when touching). */
 /** How deep each piece reaches into any other thing, by the same separate world. */
-export const overlaps = (s) => airUnder(s, null, null, new Map());
+export const overlaps = (s, who = false) => airUnder(s, null, null, Object.assign(new Map(), who ? { who: new Map() } : {}));
 export function airUnder(s, only, alone = null, deep = null) {
   const R = RAPIER, W = new R.World({ x: 0, y: 0, z: 0 }), f = s.frame, B = s.BP, at = new Map(), out = new Map(); W.createCollider(R.ColliderDesc.cuboid(400, 5, 400).setTranslation(0, -5, 0));
   for (let p = 0; p < NPANEL; p++) if (s.panelState[p] !== 2) { panelPose(f.X, ...s.panelN[p], P); const i = panelInfo(p); W.createCollider(R.ColliderDesc.cuboid(i.w / 2, SLAB_T / 2, i.d / 2).setTranslation(...P.p).setRotation({ x: P.q[0], y: P.q[1], z: P.q[2], w: P.q[3] })); }
@@ -16,7 +16,7 @@ export function airUnder(s, only, alone = null, deep = null) {
     c ||= R.ColliderDesc.cuboid(...(b.block || b.size).map((v) => Math.max(0.01, v / 2)));
     at.set(b.id, W.createCollider(c.setTranslation(B[o], B[o + 1], B[o + 2]).setRotation({ x: B[o + 3], y: B[o + 4], z: B[o + 5], w: B[o + 6] })));
   }
-  if (deep) { W.step(); for (const [id, c] of at) { if (s.bodies[id].kind !== KIND.PIECE) continue; let d = 0; W.intersectionsWithShape(c.translation(), c.rotation(), c.shape, (o) => { const k = c.contactCollider(o, 0.01); if (k) d = Math.max(d, -k.distance); return true; }, undefined, undefined, c); deep.set(id, d); } W.free(); return deep; }
+  if (deep) { W.step(); if (deep.who) { deep.of = new Map(); for (const [id, c] of at) deep.of.set(c.handle, id); } for (const [id, c] of at) { if (s.bodies[id].kind !== KIND.PIECE) continue; let d = 0; W.intersectionsWithShape(c.translation(), c.rotation(), c.shape, (o) => { const k = c.contactCollider(o, 0.01); if (k && -k.distance > d) { d = -k.distance; deep.who?.set(id, o.handle); } return true; }, undefined, undefined, c); deep.set(id, d); } W.free(); return deep; }
   W.step(); const down = { x: 0, y: -1, z: 0 };
   for (const b of s.bodies) { if (!at.has(b.id) || b.kind === KIND.CAR || (only && !only.has(b.id))) continue; const c = at.get(b.id), hit = W.castShape(c.translation(), c.rotation(), down, c.shape, 0.0, 120, false, undefined, undefined, c); if (alone) { let near = false; const grow = 0.05 + 0.012 * (Math.hypot(...b.vel) + 8), wide = R.ColliderDesc.roundConvexHull(Float32Array.from((b.hull || [0, 1, 2, 3, 4, 5, 6, 7].map((i) => b.size.map((v, k) => ((i >> k) & 1 ? 0.5 : -0.5) * v))).flat()), grow).shape; W.intersectionsWithShape(c.translation(), c.rotation(), wide, () => { near = true; return false; }, undefined, undefined, c); if (!near) alone.add(b.id); } let a = hit ? Math.max(0, hit.time_of_impact ?? hit.timeOfImpact ?? hit.toi ?? 0) : 120;
     // overlapping a neighbour that pushes it up is lying on it

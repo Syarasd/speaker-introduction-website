@@ -6,6 +6,7 @@ import { Detailing, plan } from './detailing.js';
 import { Fragments } from './fragments.js';
 import { Rubble } from './rubble.js';
 import { Support } from './support.js';
+import { Breaking } from './breaking.js';
 import { rawState, lookOf } from './memberstate.js';
 import { box } from './poly.js';
 import { DETAIL, NTIE } from './rebar.js';
@@ -23,10 +24,10 @@ export const TICK = 0.008;
 /** Solver steps per tick: about a quarter of the largest step the stiffest part of the building allows. */
 export const stepsFor = (omegaMax) => Math.max(8, 4 * Math.ceil((TICK * omegaMax) / (2 * 0.27) / 4));
 export { MAXB } from './limits.js';
-import { MAXB } from './limits.js';
+import { MAXB, MAXU } from './limits.js';
 const SMALL_PIECE = 2;                // a joint or two with what still hangs on them become rigid bodies; larger parts fall as the connected floors they are
 const CK = DETAIL.end(2) + NTIE + 1;
-const KEEP = new Set(['spawn', 'gone', 'root', 'tie', 'untie', 'detail', 'joint', 'cut', 'bend', 'grit', 'heap', 'drape', 'wires']);   // the picture depends on these
+const KEEP = new Set(['spawn', 'gone', 'root', 'tie', 'untie', 'detail', 'joint', 'cut', 'bend', 'grit', 'heap', 'drape', 'wires', 'crackline', 'squash']);   // the picture depends on these
 
 // Height of the rubble layer on the ground, on a 1.5 m grid. It makes sure crushed material keeps its volume:
 // floors that come down later land on it instead of passing through.
@@ -82,7 +83,7 @@ export class Simulation {
     this.contactPanel = new Int32Array(f.nn).fill(-2); this.space = new Float64Array(f.nn).fill(BEAM_D + 1.35);
     this.contactFn = new Float64Array(f.nn); this.contactPen = new Float64Array(f.nn); this.restLoad = new Float64Array(f.nn * 3); this.restMean = new Float64Array(f.nn * 3);
     // loose pieces
-    this.bodies = []; this.startSupport(); this.BP = this.R.P.subarray(0, MAXB * 7); this.crushed = new Uint8Array(MAXB); this.activeN = 0; this.sentFor = null;
+    this.bodies = []; this.startSupport(); this.startBreaking(); this.BP = this.R.P.subarray(0, MAXB * 7); this.crushed = new Uint8Array(MAXB); this.activeN = 0; this.sentFor = null;
     this.ties = []; this.roots = []; this.moduleGone = new Uint8Array(MODULES.length); this.startRubble(); this.bodiesOf = new Map(); this.looks = new Int32Array(NELEM); this.jlooks = new Int32Array(f.nn); this.sent = new Float32Array(NELEM * 8); this.nowBend = new Float64Array(8); this.landings = []; this.hitCount = new Uint8Array(f.nn); this.splitSent = new Uint8Array(NELEM);
     const reach = 30 + BD.height * 0.35; RX = BD.x0 - reach; RZ = -reach; RW = Math.ceil((BD.length + 2 * reach) / RC); RD = Math.ceil((BD.depth + 2 * reach) / RC); this.rubble = new Float32Array(RW * RD);
     this.panelN = Array.from({ length: NPANEL }, (_, p) => panelNodes(p));
@@ -127,7 +128,7 @@ export class Simulation {
     if (!still || !this.collapsed) { this.quiet = 0; this.stillFor = 0; return; }
     if (this.ticks % 15 === 0) this.settleFrame();
     this.quiet = this.unheld || this.frameMoved > 0.06 || this.fast > 0 ? 0 : this.quiet + TICK;
-    if (this.quiet > 0.25) this.calmFrame();
+    if (this.collapsed) this.calmFrame();
     if (this.stillFor >= 4) { this.resting = true; f.V.fill(0); f.W.fill(0); }
   }
   run(seconds, cb) { const n = Math.round(seconds / TICK); for (let i = 0; i < n; i++) { this.tick(); if (cb && cb(this) === false) break; } }
@@ -442,10 +443,11 @@ this.moduleGone[m.id] = 1;
 
   // ---- rigid bodies ----------------------------------------------------------------------------
   addBody({ kind, shape = 0, p, q, size, v, w, mass, small = false, friction = 0.6, solid = null, mat = MAT.CORE, extra = null }) {
-    if (this.bodies.length >= MAXB) return -1;
-    const id = this.bodies.length; this.makeRigid(id, { kind, size, mass, friction, solid, mat }, p, q, v, w); const loose = kind !== KIND.CAR && kind !== KIND.FURN; if (loose) this.activeN++;
-    this.bodies.push({ id, kind, shape, size, mass, friction, hull: solid?.p || null, state: 1, small, vel: this.R.V.subarray(id * 3, id * 3 + 3), born: this.time, hit: 0, attach: null, counted: loose });
-    this.emit('spawn', p[0], p[1], p[2], 0, { id, kind, shape, size: size.slice(), seed: (id * 7919) % 1000, ...(extra ? { q: q.slice() } : null), ...extra });
+    // places of pieces that no longer exist are used again, a few steps later
+    const S = this.spare, again = S.length > this.spareAt && S[this.spareAt][1] < this.ticks - 4; if (!again && this.bodies.length >= MAXB || this.uids >= MAXU) return -1;
+    const id = again ? S[this.spareAt++][0] : this.bodies.length, uid = this.uids++; if (this.spareAt > 5000) { S.splice(0, this.spareAt); this.spareAt = 0; } if (this.sentAt) this.sentAt[id * 7] = 1e9; this.makeRigid(id, { kind, size, mass, friction, solid, mat }, p, q, v, w); const loose = kind !== KIND.CAR && kind !== KIND.FURN; if (loose) this.activeN++;
+    this.bodies[id] = { id, uid, kind, shape, size, mass, friction, hull: solid?.p || null, state: 1, small, vel: this.R.V.subarray(id * 3, id * 3 + 3), born: this.time, hit: 0, attach: null, counted: loose };
+    this.emit('spawn', p[0], p[1], p[2], 0, { id: uid, kind, shape, size: size.slice(), seed: (uid * 7919) % 1000, ...(extra ? { q: q.slice() } : null), ...extra });
     return id;
   }
   beginDebris() {
@@ -539,7 +541,7 @@ this.moduleGone[m.id] = 1;
   }
 }
 
-Object.assign(Simulation.prototype, Fragments, Rubble, Support);
+Object.assign(Simulation.prototype, Fragments, Rubble, Support, Breaking);
 
 // ---- small maths ----
 export function quatMul(a, b) { return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; }

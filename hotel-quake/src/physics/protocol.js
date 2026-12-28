@@ -31,14 +31,14 @@ export function packFrame(sim, reuse) {
   if (sim.sentFor !== sim.bodies) { sim.sentAt.fill(1e9); sim.sentFor = sim.bodies; }
   const list = sim.moveList ||= []; list.length = 0;
   const B = sim.BP, S = sim.sentAt;
-  for (let i = 0; i < sim.bodies.length; i++) { const o = i * 7; let d = 0; for (let k = 0; k < 7; k++) d += Math.abs(B[o + k] - S[o + k]); if (d > 4e-4) list.push(i); }
+  for (let i = 0; i < sim.bodies.length; i++) { if (!sim.bodies[i].state) continue; const o = i * 7; let d = 0; for (let k = 0; k < 7; k++) d += Math.abs(B[o + k] - S[o + k]); if (d > 4e-4) list.push(i); }
   moved = list.length;
   const need = FIXED_BYTES + moved * 32;
   const buffer = reuse && reuse.byteLength >= need ? reuse : new ArrayBuffer(FIXED_BYTES + Math.max(256, Math.ceil(moved * 1.3)) * 32);
   new Float32Array(buffer, 0, HEAD)[H.moved] = moved;
   const v = viewFrame(buffer), h = v.head, m = sim.motion;
   h[0] = sim.time; h.set(m.a, H.a); h.set(m.v, H.v); h.set(m.d, H.d); h.set(sim.roof, H.roof); h.set(f.react, H.react);
-  h[H.peakRoof] = sim.peakRoof; h[H.bodies] = sim.bodies.length; h[H.active] = sim.activeCount(); h[H.kinetic] = f.x.kinetic(); h[H.roomAlive] = sim.interior?.alive ? 1 : 0; h[H.plastic] = f.energy[3]; h[H.car] = sim.oscCar[0].x; h[H.car + 1] = sim.oscCar[0].z; if (sim.interior) { h[H.pend] = sim.interior.pend[0]; h[H.pend + 1] = sim.interior.pend[1]; }
+  h[H.peakRoof] = sim.peakRoof; h[H.bodies] = sim.uids; h[H.active] = sim.activeCount(); h[H.kinetic] = f.x.kinetic(); h[H.roomAlive] = sim.interior?.alive ? 1 : 0; h[H.plastic] = f.energy[3]; h[H.car] = sim.oscCar[0].x; h[H.car + 1] = sim.oscCar[0].z; if (sim.interior) { h[H.pend] = sim.interior.pend[0]; h[H.pend + 1] = sim.interior.pend[1]; }
   v.drift.set(sim.drift); v.peak.set(sim.peakDrift); v.X.set(f.X); v.Q.set(f.Q);
   if (sim.interior) v.room.set(sim.interior.P);
   sim.oscLamp.forEach((o, i) => { v.lamp[i * 2] = o.x; v.lamp[i * 2 + 1] = o.z; });
@@ -47,6 +47,6 @@ export function packFrame(sim, reuse) {
   v.damage.set(sim.elemDamage); v.shear.set(sim.elemShear); v.crush.set(sim.elemCrush); v.state.set(sim.elemState); v.walls.fill(0); v.walls.set(sim.wallState);
   v.panel.set(sim.panelState); v.crack.set(sim.panelCrack); v.module.set(sim.moduleState); v.gone.set(sim.nodeGone);
   sim.carIds.forEach((id, i) => { v.cars[i] = sim.crushed[id]; });
-  list.forEach((id, i) => { const o = i * 8, p = id * 7; v.moved[o] = id; for (let k = 0; k < 7; k++) { v.moved[o + 1 + k] = B[p + k]; S[p + k] = B[p + k]; } });
+  list.forEach((id, i) => { const o = i * 8, p = id * 7; v.moved[o] = sim.bodies[id].uid; for (let k = 0; k < 7; k++) { v.moved[o + 1 + k] = B[p + k]; S[p + k] = B[p + k]; } });
   return { buffer };
 }

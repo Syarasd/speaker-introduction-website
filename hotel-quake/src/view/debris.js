@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { KIND, slabShapes, PANEL_SIZE, rockShapes } from '../physics/shapes.js';
 import { SLAB_T } from '../physics/model.js';
-import { MAXB } from '../physics/limits.js';
+import { MAXU } from '../physics/limits.js';
 import { Kit, SURF as S } from './kit.js';
 import { surfaceMaterial } from './materials.js';
 import { carGeometry } from './cars.js';
@@ -74,7 +74,7 @@ class Pool {
 export class Bodies {
   constructor(look, carMat, app) {
     this.group = new THREE.Group(); this.look = look; const M = surfaceMaterial({ instanced: true, damage: true, old: look.solid }); this.mat = M; this.plain = surfaceMaterial({}); this.carMat = carMat;
-    this.pools = {}; this.slot = new Array(MAXB).fill(null); this.cur = new Float32Array(MAXB * 7); this.prev = new Float32Array(MAXB * 7); this.count = 0; this.cars = []; this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.p = new THREE.Vector3(); this.s = new THREE.Vector3(); this.birth = new Float32Array(MAXB).fill(1e9); this.live = new Set();
+    this.pools = {}; this.slot = new Array(MAXU).fill(null); this.cur = new Float32Array(MAXU * 7); this.prev = new Float32Array(MAXU * 7); this.count = 0; this.cars = []; this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.p = new THREE.Vector3(); this.s = new THREE.Vector3(); this.birth = new Float32Array(MAXU).fill(1e9); this.live = new Set();
     this.pieces = new Pieces(app); this.group.add(this.pieces.group); this.death = new Map(); this.t0 = 0; this.t1 = 0;
     this.make = { block: (v) => new Pool(this.group, blockGeo(v + 1), M, 900, true), beam: (v) => new Pool(this.group, blockGeo(v + 11, true, '#b5afa2'), M, 500, true), slab: (i) => new Pool(this.group, slabGeo(slabShapes[i], i + 1), M, 140, true), plate: (t) => new Pool(this.group, plateGeo(PANEL_SIZE[t][0] - 0.1, PANEL_SIZE[t][1] - 0.1, 70 + t), M, 200, true), rock: (v) => new Pool(this.group, rockGeo(rockShapes[v], v + 40), M, 260, true), wall: (v) => new Pool(this.group, wallGeo(look, v + 21), M, 700, true), balcony: () => new Pool(this.group, balconyGeo(look), M, 420, true) };
   }
@@ -104,7 +104,7 @@ export class Bodies {
     const { m, q, p, s, prev: A, cur: B } = this, dirty = new Set();
     for (const id of this.live) {
       const S0 = this.slot[id]; if (!S0) continue; const o = id * 7; let still = true;
-      const shown = this.birth[id] <= time + 0.02 && B[o + 1] > -40;
+      const shown = this.birth[id] <= time + 0.02 && !(this.death.get(id) <= time) && B[o + 1] > -40;
       let f = Math.min(1, Math.max(0, alpha)); if (S0.piece && this.birth[id] > this.t0 && this.birth[id] <= time) f = Math.min(1, Math.max(0, (time - this.birth[id]) / Math.max(1e-4, this.t1 - this.birth[id]))); const ends = B[o + 1] < -40 && A[o + 1] > -40 && this.death.get(id) > time; if (ends) f = 0; const dq = A[o + 3] * B[o + 3] + A[o + 4] * B[o + 4] + A[o + 5] * B[o + 5] + A[o + 6] * B[o + 6], g = dq < 0 ? -f : f;
       p.set(A[o] + (B[o] - A[o]) * f, A[o + 1] + (B[o + 1] - A[o + 1]) * f, A[o + 2] + (B[o + 2] - A[o + 2]) * f);
       q.set(A[o + 3] * (1 - f) + B[o + 3] * g, A[o + 4] * (1 - f) + B[o + 4] * g, A[o + 5] * (1 - f) + B[o + 5] * g, A[o + 6] * (1 - f) + B[o + 6] * g).normalize();

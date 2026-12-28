@@ -75,15 +75,18 @@ export const Rubble = {
       this.flying = stay;
     }
     if (this.failing && this.ticks % 24 === 0) { this.mapTop(); this.recheck(); }
-    if (this.hot.size && this.ticks % 3 === 0) for (let k = 0; k < 3 && this.hot.size; k++) this.slide();
+    if (this.ticks % 3 === 0) this.shakeLoose(); if (this.hot.size && this.ticks % 3 === 0) for (let k = 0; k < 3 && this.hot.size; k++) this.slide();
     if (this.ticks % 24 === 12 && this.heapMass > 0) { const id = [], h = []; for (let c = 0; c < this.heap.length; c++) if (Math.abs(this.heap[c] - this.heapSent[c]) > 0.002) { this.heapSent[c] = this.heap[c]; id.push(c); h.push(this.heap[c]); } if (id.length) this.emit('heap', 0, 0, 0, 0, { cells: Uint32Array.from(id), h: Float32Array.from(h) }); }
     if (this.hops.length) { this.emit('grit', 0, 0, 0, 0, { d: Float32Array.from(this.hops) }); this.hops.length = 0; }
   },
   /** Small pieces whose support has gone fall again; a sixth of them per call. */
   recheck() { const P = this.sP, k = (this.turn = ((this.turn || 0) + 1) % 6), fly = new Set(this.flying); for (let i = k; i < this.sN; i += 6) { const o = i * 3, c = this.cellAt(P[o], P[o + 2]); if (c < 0 || fly.has(i)) continue; const s = this.sS[i], floor = this.layer(c) + this.stones[c]; if (P[o + 1] - s * 0.36 < floor + 0.12) continue; const g = Math.max(floor, this.ray(P[o], P[o + 1] + s * 0.2, P[o + 2], P[o + 1] + s + 1, null)); if (P[o + 1] - s * 0.36 > g + 0.14) { this.stones[c] = Math.max(0, this.stones[c] - (s * s * s * 0.52) / (CELL * CELL * SOLID)); this.sHop[i] = 4; this.flying.push(i); this.hop(i, 0); } } },
   /** Loose material keeps no slope steeper than 35 degrees (less while the ground shakes). */
+  steepest() { const a = this.motion.a; return Math.max(0.55, 1 - Math.hypot(a[0], a[2]) / G0); },
+  /** The harder it shakes, the flatter a slope has to be to stay: look at the whole heap again each time that falls. */
+  shakeLoose() { const l = this.steepest(); if (l < (this.stood ?? 1) - 0.02) { this.stood = l; this.loosen(); } },
   slide() {
-    const w = this.gw, a = this.motion.a, lim = TALUS * CELL * Math.max(0.55, 1 - Math.hypot(a[0], a[2]) / G0), next = new Set(), H = this.heap, k = CELL * CELL * SOLID;
+    const w = this.gw, lim = TALUS * CELL * this.steepest(), next = new Set(), H = this.heap, k = CELL * CELL * SOLID;
     for (const c of this.hot) { const i = c % w; if (i < 1 || i >= w - 1 || c < w || c >= H.length - w || H[c] <= 1e-6) continue; const h = H[c] / k; let best = 0, to = -1; for (const d of [1, -1, w, -w]) { const e = h - H[c + d] / k; if (e > best) { best = e; to = c + d; } } if (best > lim * 1.02) { const m = Math.min(H[c], (best - lim) * 0.5 * k); H[c] -= m; H[to] += m; for (const q of [c, to, c - 1, c + 1, c - w, c + w]) next.add(q); } } this.hot = next;
   },
   /** An aftershock loosens the heap again. */
@@ -152,7 +155,7 @@ export const Rubble = {
   /** What lay on or against a piece that goes away starts to move again. */
   disturb(b) { if (!this.collapsed && !this.failing) return; const o = b.id * 7, B = this.BP, R = Math.max(...b.size) * 0.6 + 0.8; for (const c of this.bodies) if (c.state === 5) { const q = c.id * 7, r = R + Math.max(...c.size) * 0.5; if (Math.abs(B[q] - B[o]) < r && Math.abs(B[q + 2] - B[o + 2]) < r && B[q + 1] > B[o + 1] - 0.6 && B[q + 1] - B[o + 1] < r + 0.5) this.thaw(c); } },
   /** New shaking: everything on top of the heap can move again, and loose material can slide. */
-  wakeHeap() { this.mapTop(); for (const b of this.bodies) if (b.state === 5 || b.state === 3) { const o = b.id * 7, c = this.cellAt(this.BP[o], this.BP[o + 2]); if (c < 0 || this.BP[o + 1] + b.size[1] > this.top[c] - 1.6) { if (b.state === 3) { b.state = 5; b.attach = { panel: -1, y: 0 }; } this.thaw(b); } } this.loosen(); },
+  wakeHeap() { this.stood = 1; this.mapTop(); for (const b of this.bodies) if (b.state === 5 || b.state === 3) { const o = b.id * 7, c = this.cellAt(this.BP[o], this.BP[o + 2]); if (c < 0 || this.BP[o + 1] + b.size[1] > this.top[c] - 1.6) { if (b.state === 3) { b.state = 5; b.attach = { panel: -1, y: 0 }; } this.thaw(b); } } this.loosen(); },
   ray(x, y, z, far, skip) { const h = this.world.castRay(new RAPIER.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), far, true, undefined, undefined, undefined, skip || undefined); return h ? y - h.timeOfImpact : y - far; },
   /** A mattress or curtain takes the shape of what is under it. */
   drape(b) {

@@ -1,6 +1,6 @@
 // Draws one reinforced concrete member from the solver's state: a bent solid with real missing parts, every bar and every tie.
 import * as THREE from 'three';
-import { MemberField, JointField, polygonise, lostPieces } from './rcfield.js';
+import { MemberField, JointField, work, lostPieces } from './rcfield.js';
 import { TEX } from './materials.js';
 import { rng } from '../physics/rng.js';
 import { Curve } from '../physics/curve.js';
@@ -61,9 +61,11 @@ export class Rods {
     this.idx = new THREE.BufferAttribute(new Uint32Array(max * 6), 1); this.idx.setUsage(THREE.DynamicDrawUsage); this.g.setIndex(this.idx); this.mesh = new THREE.Mesh(this.g, material); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.start();
   }
   start() { this.v = 0; this.i = 0; }
+  /** most: corner numbers per picture; the first of them, which are the nearest, also throw shadows. */
+  budget(most, shade) { this.most = most * 3; const g = this.g; this.mesh.onBeforeShadow = () => { g.drawRange.count = Math.min(this.i, shade * 3); }; this.mesh.onAfterShadow = () => { g.drawRange.count = this.i; }; }
   /** pts: flat positions; rad: radius per point; cap ends closed with a cone. */
   rod(pts, rad, n, d, sides = 8, along0 = 0) {
-    if (n < 2 || this.v + (n + 2) * (sides + 1) > this.max) return; const P = this.g.attributes.position.array, N = this.g.attributes.normal.array, A = this.g.attributes.aRod.array, I = this.idx.array, base = this.v; let ux = 0, uy = 0, uz = 0, s = along0;
+    if (n < 2 || this.v + (n + 2) * (sides + 1) > this.max || this.i > (this.most || 1e9)) return; const P = this.g.attributes.position.array, N = this.g.attributes.normal.array, A = this.g.attributes.aRod.array, I = this.idx.array, base = this.v; let ux = 0, uy = 0, uz = 0, s = along0;
     for (let i = 0; i < n; i++) {
       const a = Math.max(0, i - 1) * 3, b = Math.min(n - 1, i + 1) * 3; let tx = pts[b] - pts[a], ty = pts[b + 1] - pts[a + 1], tz = pts[b + 2] - pts[a + 2]; const l = 1 / (Math.hypot(tx, ty, tz) || 1); tx *= l; ty *= l; tz *= l;
       if (!i) { if (Math.abs(ty) < 0.9) { ux = -tz; uy = 0; uz = tx; } else { ux = 0; uy = tz; uz = -ty; } } const q = ux * tx + uy * ty + uz * tz; ux -= q * tx; uy -= q * ty; uz -= q * tz; const m = 1 / (Math.hypot(ux, uy, uz) || 1); ux *= m; uy *= m; uz *= m; const vx = ty * uz - tz * uy, vy = tz * ux - tx * uz, vz = tx * uy - ty * ux;
@@ -74,18 +76,22 @@ export class Rods {
     for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const a = base + i * (sides + 1) + k, b = a + sides + 1; I[this.i++] = a; I[this.i++] = b; I[this.i++] = a + 1; I[this.i++] = b; I[this.i++] = b + 1; I[this.i++] = a + 1; }
     for (const e of [0, n - 1]) { const r = base + e * (sides + 1); for (let k = 1; k < sides - 1; k++) { I[this.i++] = r; I[this.i++] = e ? r + k : r + k + 1; I[this.i++] = e ? r + k + 1 : r + k; } }
   }
+  /** Remembers everything drawn since `from`, so that it can be put down again without working it out. */
+  keep([v0, i0]) { const g = this.g.attributes, n = this.v - v0, c = { n, P: g.position.array.slice(v0 * 3, this.v * 3), N: g.normal.array.slice(v0 * 3, this.v * 3), A: g.aRod.array.slice(v0 * 3, this.v * 3), I: this.idx.array.slice(i0, this.i) }; for (let i = 0; i < c.I.length; i++) c.I[i] -= v0; return c; }
+  here() { return [this.v, this.i]; }
+  again(c, x, y, z) { if (this.v + c.n > this.max || this.i > (this.most || 1e9)) return; const g = this.g.attributes, o = this.v * 3, P = g.position.array, I = this.idx.array, v = this.v; P.set(c.P, o); g.normal.array.set(c.N, o); g.aRod.array.set(c.A, o); if (x || y || z) for (let i = 0; i < c.n; i++) { P[o + i * 3] += x; P[o + i * 3 + 1] += y; P[o + i * 3 + 2] += z; } for (let i = 0; i < c.I.length; i++) I[this.i++] = c.I[i] + v; this.v += c.n; }
   finish() { this.g.setDrawRange(0, this.i); for (const n in this.g.attributes) { const a = this.g.attributes[n]; a.clearUpdateRanges(); a.addUpdateRange(0, this.v * a.itemSize); a.needsUpdate = true; } this.idx.clearUpdateRanges(); this.idx.addUpdateRange(0, this.i); this.idx.needsUpdate = true; }
 }
 
 // ---- concrete surfaces --------------------------------------------------------------------------------
 class Skin {
   constructor(material, group) { this.g = new THREE.BufferGeometry(); this.mesh = new THREE.Mesh(this.g, material); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; group.add(this.mesh); }
-  fill(m, raw, cracks, half) {
-    this.g.dispose(); this.g = new THREE.BufferGeometry(); this.at = m.pos; { const w = raw(m.pos), p = m.pos, h = (i) => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v) - 0.5; }; for (let i = 0; i < w.length; i++) if (w[i] > 0.5) for (let k = 0; k < 3; k++) p[i * 3 + k] += h(i * 3 + k) * m.a * 0.75; } const n = m.pos.length / 3; this.n = n; this.nor = normals(m); if (half) for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) if (half[k] && half[k] - Math.abs(m.pos[i * 3 + k]) < 0.16 * m.a) { this.nor[i * 3] = this.nor[i * 3 + 1] = this.nor[i * 3 + 2] = 0; this.nor[i * 3 + k] = Math.sign(m.pos[i * 3 + k]); break; } this.g.setIndex(new THREE.BufferAttribute(m.tri, 1));
-    this.g.setAttribute('aAt', new THREE.BufferAttribute(m.pos, 3)); this.g.setAttribute('aRaw', new THREE.BufferAttribute(raw(m.pos), 1)); this.cr = new THREE.BufferAttribute(new Float32Array(n * 4), 4); this.g.setAttribute('aCr', this.cr); this.p = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.q = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.g.setAttribute('position', this.p); this.g.setAttribute('normal', this.q); this.mesh.geometry = this.g; cracks(m.pos, this.cr.array);
+  /** d: a surface from dress() in rcfield.js. */
+  fill(d) {
+    this.g.dispose(); this.g = new THREE.BufferGeometry(); this.at = d.pos; const n = (this.n = d.pos.length / 3); this.nor = d.nor; this.g.setIndex(new THREE.BufferAttribute(d.tri, 1));
+    this.g.setAttribute('aAt', new THREE.BufferAttribute(d.pos, 3)); this.g.setAttribute('aRaw', new THREE.BufferAttribute(d.raw, 1)); this.cr = new THREE.BufferAttribute(new Float32Array(n * 4), 4); this.g.setAttribute('aCr', this.cr); this.p = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.q = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.g.setAttribute('position', this.p); this.g.setAttribute('normal', this.q); this.mesh.geometry = this.g;
   }
 }
-function normals(m) { const n = new Float32Array(m.pos.length), p = m.pos, t = m.tri; for (let i = 0; i < t.length; i += 3) { const a = t[i] * 3, b = t[i + 1] * 3, c = t[i + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { n[q] += x; n[q + 1] += y; n[q + 2] += z; } } for (let i = 0; i < n.length; i += 3) { const l = 1 / (Math.hypot(n[i], n[i + 1], n[i + 2]) || 1); n[i] *= l; n[i + 1] *= l; n[i + 2] *= l; } return n; }
 
 /** Stones that stick out of broken faces. */
 let pebble = null;
@@ -101,15 +107,18 @@ export class Member {
     pebble ||= stoneGeometry(); this.stones = new THREE.InstancedMesh(pebble, mats.stone, 2600); this.stones.castShadow = this.stones.receiveShadow = true; this.stones.frustumCulled = false; this.stones.count = 0; group.add(this.stones); this.spots = [];
   }
   /** Re-carves the solid when the damage has changed enough to see. Returns the pieces that came off. */
-  carve(st) {
+  carve(st, shop = null) {
     const ck = st.ck && { ...st.ck, spall: st.ck.spall }, key = st.loss.map((l) => Array.from(l, (v) => Math.round(v * 5)).join('')).join('|') + (ck ? `${Math.round(ck.w * 60)},${Math.round(ck.crush * 40)},${Math.round(ck.spall * 20)},${ck.split}` : '') + (st.bl ? st.bl.map((q) => `${q.u.toFixed(2)},${q.r.toFixed(2)},${q.part.toFixed(2)}`).join('|') : '');
-    if (key === this.key) { this.tint(st); return []; } this.key = key; this.field.set({ loss: st.loss, ck, bl: st.bl }); let pieces = [];
-    const parts = ck?.split ? [-1, 1] : [0], old = this.solid; this.solid = parts.map((s) => polygonise(this.field, this.cell, s)); const f = this.field, hy = this.h / 2, hz = this.b / 2, cs = Math.max(1, this.cell / 0.025) * 1.12;
-    parts.forEach((s, i) => { this.skins[i].part = s; this.skins[i].fill(this.solid[i], (p) => { const r = new Float32Array(p.length / 3); for (let q = 0; q < r.length; q++) r[q] = smooth(0.014 * cs, 0.022 * cs, Math.min(hy - Math.abs(p[q * 3 + 1]), hz - Math.abs(p[q * 3 + 2]))) ; return r; }, () => {}, [0, hy, hz]); }); this.skins[1].mesh.visible = parts.length > 1;
-    if (old) { const join = (l) => (l.length === 1 ? l[0] : { ...l[0], vol: l[0].vol + l[1].vol, val: l[0].val.map((v, q) => Math.max(v, l[1].val[q])) }); pieces = lostPieces(join(old), join(this.solid), Math.round(this.jit[0] * 1e6) + this.spots.length); }
+    if (key === this.key || key === this.asked) { if (this.solid) this.tint(st); return []; } const parts = ck?.split ? [-1, 1] : [0], job = { kind: 'member', make: { h: this.h, b: this.b, L: this.L, seed: this.seed, over: this.over }, dmg: { loss: st.loss, ck, bl: st.bl }, cell: this.cell, parts, half: [0, this.h / 2, this.b / 2] };
+    this.field.set(job.dmg); if (shop) { this.asked = key; shop.ask(job, (d) => { if (this.asked === key) this.wear(d, parts, key, st); }); return []; }
+    const old = this.solid, d = work(job, this.field); this.wear(d, parts, key, st); if (!old) return []; const join = (l) => (l.length === 1 ? l[0] : { ...l[0], vol: l[0].vol + l[1].vol, val: l[0].val.map((v, q) => Math.max(v, l[1].val[q])) }); return lostPieces(join(old), join(this.solid), Math.round(this.jit[0] * 1e6) + this.spots.length);
+  }
+  /** Puts a finished surface on. */
+  wear(d, parts, key, st) {
+    this.key = key; this.asked = null; this.solid = d; this.fresh = true; parts.forEach((s, i) => { this.skins[i].part = s; this.skins[i].fill(d[i]); }); this.skins[1].mesh.visible = parts.length > 1;
     // stones on the broken faces
     this.spots = []; for (const k of this.skins.slice(0, parts.length)) { const raw = k.g.attributes.aRaw.array, r = this.r; for (let q = 0; q < raw.length && this.spots.length < 2600; q++) if (raw[q] > 0.9 && r() < 0.13) this.spots.push([k, q, 0.005 + 0.012 * r() * r(), r() * 6.28, r(), (r() - 0.5) * 0.026, (r() - 0.5) * 0.026, (r() - 0.5) * 0.026]); }
-    this.tint(st); return pieces;
+    this.tint(st);
   }
   tint(st) {
     const ck = st.ck, L = this.L, f = this.field; for (const k of this.skins) { if (!k.mesh.visible || !k.at) continue; const c = k.cr.array, p = k.at; for (let i = 0, n = k.n; i < n; i++) { const u = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], fy = Math.abs(y) / this.h > Math.abs(z) / this.b; let w = 0;
@@ -163,11 +172,14 @@ const C_at = (C, u, y, z, part, o, k) => C.at(u, y, z, part, o, k);
 
 /** The block where column and beams meet. Column faces turn with the column, beam faces with the beams: it shears. */
 export class Joint {
-  constructor({ bx, bz, h, seed, cell = 0.025, mats, group, wall = false }) { Object.assign(this, { bx, bz, h, cell }); this.field = new JointField({ bx, bz, h, seed, wall }); this.skin = new Skin(mats.concrete, group); this.key = ''; this.r = rng(seed * 311 + 9); this.stones = new THREE.InstancedMesh((pebble ||= stoneGeometry()), mats.stone, 1400); this.stones.frustumCulled = false; this.stones.castShadow = this.stones.receiveShadow = true; this.stones.count = 0; group.add(this.stones); this.spots = []; }
-  carve(st) {
-    const key = [Math.round(st.k * 25), Math.round(st.top * 60), Math.round(st.bottom * 60)].join(); if (key === this.key) { this.tint(st); return []; } this.key = key; this.field.set(st); const old = this.solid; this.solid = polygonise(this.field, this.cell); const b = this, cs = Math.max(1, this.cell / 0.025) * 1.12;
-    this.skin.part = 0; this.skin.fill(this.solid, (p) => { const r = new Float32Array(p.length / 3); for (let q = 0; q < r.length; q++) r[q] = smooth(0.014 * cs, 0.022 * cs, Math.min(b.bx / 2 - Math.abs(p[q * 3]), b.bz / 2 - Math.abs(p[q * 3 + 2]), b.h / 2 - Math.abs(p[q * 3 + 1]))); return r; }, () => {}, [b.bx / 2, b.h / 2, b.bz / 2]);
-    this.spots = []; const raw = this.skin.g.attributes.aRaw.array; for (let q = 0; q < raw.length && this.spots.length < 1400; q++) if (raw[q] > 0.9 && this.r() < 0.13) this.spots.push([q, 0.005 + 0.012 * this.r() * this.r(), this.r() * 6.28, this.r(), (this.r() - 0.5) * 0.026, (this.r() - 0.5) * 0.026]); this.tint(st); return old ? lostPieces(old, this.solid, this.spots.length + 1) : [];
+  constructor({ bx, bz, h, seed, cell = 0.025, mats, group, wall = false }) { Object.assign(this, { bx, bz, h, cell, seed, wall }); this.field = new JointField({ bx, bz, h, seed, wall }); this.skin = new Skin(mats.concrete, group); this.key = ''; this.r = rng(seed * 311 + 9); this.stones = new THREE.InstancedMesh((pebble ||= stoneGeometry()), mats.stone, 1400); this.stones.frustumCulled = false; this.stones.castShadow = this.stones.receiveShadow = true; this.stones.count = 0; group.add(this.stones); this.spots = []; }
+  carve(st, shop = null) {
+    const key = [Math.round(st.k * 25), Math.round(st.top * 60), Math.round(st.bottom * 60)].join(); if (key === this.key || key === this.asked) { if (this.solid) this.tint(st); return []; } const job = { kind: 'joint', make: { bx: this.bx, bz: this.bz, h: this.h, seed: this.seed, wall: this.wall }, dmg: { k: st.k, top: st.top, bottom: st.bottom }, cell: this.cell, parts: [0], half: [this.bx / 2, this.h / 2, this.bz / 2] };
+    this.field.set(st); if (shop) { this.asked = key; shop.ask(job, (d) => { if (this.asked === key) this.wear(d, key, st); }); return []; } const old = this.solid; this.wear(work(job, this.field), key, st); return old ? lostPieces(old, this.solid, this.spots.length + 1) : [];
+  }
+  wear(d, key, st) {
+    this.key = key; this.asked = null; this.fresh = true; this.solid = d[0]; this.skin.part = 0; this.skin.fill(d[0]);
+    this.spots = []; const raw = this.skin.g.attributes.aRaw.array; for (let q = 0; q < raw.length && this.spots.length < 1400; q++) if (raw[q] > 0.9 && this.r() < 0.13) this.spots.push([q, 0.005 + 0.012 * this.r() * this.r(), this.r() * 6.28, this.r(), (this.r() - 0.5) * 0.026, (this.r() - 0.5) * 0.026]); this.tint(st);
   }
   tint(st) { const k = this.skin, c = k.cr.array, p = k.at; for (let i = 0; i < k.n; i++) { const X = p[i * 3] / (this.bx / 2), U = p[i * 3 + 1] / (this.h / 2); c[i * 4] = 0; c[i * 4 + 1] = Math.abs(p[i * 3 + 2]) > this.bz / 2 - 0.03 ? Math.min(3, st.width) : 0; c[i * 4 + 2] = (X - U) * 0.3; c[i * 4 + 3] = (X + U) * 0.3; } k.cr.needsUpdate = true; }
   /** o: centre; up, side: directions of the column and of the beams through the block */

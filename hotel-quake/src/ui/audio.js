@@ -1,5 +1,6 @@
 // Sound, synthesized live. Rumble follows ground velocity, creaking follows drift, and single sounds are
 // triggered by solver events, delayed and softened with distance from the camera.
+const VOICES = 44;
 export class Sound {
   constructor() { this.on = true; this.ctx = null; this.last = {}; this.creakAt = 0; }
   start() {
@@ -27,12 +28,14 @@ export class Sound {
     k(this.rattle.g, Math.min(0.09, 0.03 * Math.pow(groundSpeed * 3, 1.2) * (0.35 + near))); k(this.roar.g, Math.min(1.5, Math.pow(falling / 1.2e9, 0.55) * 1.5));
     const act = driftRate * 26; if (drift > 0.0006 && t > this.creakAt && Math.random() < act) { this.creakAt = t + 0.07 + Math.random() * 0.25; this.creak(Math.min(0.5, act * 0.5) * (0.3 + near), drift); }
   }
-  burst(buf, dur, type, freq, q, gain, when, f2) { const c = this.ctx, s = c.createBufferSource(); s.buffer = buf; const f = c.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, when); if (f2) f.frequency.exponentialRampToValueAtTime(f2, when + dur); f.Q.value = q; const g = c.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(gain, when + 0.003); g.gain.exponentialRampToValueAtTime(0.0008, when + dur); s.connect(f); f.connect(g); g.connect(this.out); s.start(when, Math.random() * 3, dur + 0.05); }
-  tone(f0, f1, dur, gain, when, type = 'sine') { const c = this.ctx, o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, when); o.frequency.exponentialRampToValueAtTime(Math.max(18, f1), when + dur); const g = c.createGain(); g.gain.setValueAtTime(0.0001, when); g.gain.linearRampToValueAtTime(gain, when + 0.004); g.gain.exponentialRampToValueAtTime(0.0006, when + dur); o.connect(g); g.connect(this.out); o.start(when); o.stop(when + dur + 0.02); }
+  /** At most so many sounds at the same time: what is quietest is not missed among them. */
+  voice(n, gain) { if ((this.voices ||= 0) >= (gain > 0.6 ? VOICES : VOICES * 0.7) || !(gain > 0)) return false; this.voices++; n.onended = () => { this.voices--; n.disconnect(); }; return true; }
+  burst(buf, dur, type, freq, q, gain, when, f2) { const c = this.ctx, s = c.createBufferSource(); if (!this.voice(s, gain)) return; s.buffer = buf; const f = c.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, when); if (f2) f.frequency.exponentialRampToValueAtTime(f2, when + dur); f.Q.value = q; const g = c.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(gain, when + 0.003); g.gain.exponentialRampToValueAtTime(0.0008, when + dur); s.connect(f); f.connect(g); g.connect(this.out); s.start(when, Math.random() * 3, dur + 0.05); }
+  tone(f0, f1, dur, gain, when, type = 'sine') { const c = this.ctx, o = c.createOscillator(); if (!this.voice(o, gain * 3)) return; o.type = type; o.frequency.setValueAtTime(f0, when); o.frequency.exponentialRampToValueAtTime(Math.max(18, f1), when + dur); const g = c.createGain(); g.gain.setValueAtTime(0.0001, when); g.gain.linearRampToValueAtTime(gain, when + 0.004); g.gain.exponentialRampToValueAtTime(0.0006, when + dur); o.connect(g); g.connect(this.out); o.start(when); o.stop(when + dur + 0.02); }
   creak(gain, drift) { const c = this.ctx, t = c.currentTime, base = 90 + Math.random() * 260, n = 5 + Math.random() * 12 | 0; let at = t; for (let i = 0; i < n; i++) { this.burst(this.white, 0.03, 'bandpass', base * (6 + Math.random()), 14, gain * 0.55 * (1 - i / n), at); at += 0.012 + Math.random() * 0.028 * (1 + drift * 20); } this.tone(base, base * (0.8 + Math.random() * 0.5), 0.12 + Math.random() * 0.2, gain * 0.05, t, 'sawtooth'); }
   event(e, camera, near) {
-    if (!this.ctx || !this.on) return; const d = Math.hypot(e.x - camera.x, e.y - camera.y, e.z - camera.z), now = this.ctx.currentTime, gate = { crush: 0.05, impact: 0.05, hit: 0.03, glass: 0.05, shear: 0.03, crack: 0.05, partition: 0.05, thud: 0.04 }[e.k] ?? 0.05; if (now - (this.last[e.k] || 0) < gate) return; this.last[e.k] = now;
-    const t = now + Math.min(0.35, d / 343), g = Math.min(1, 14 / (8 + d)) , E = Math.min(2.2, Math.pow((e.e || 1) / 1e5, 0.3)), r = Math.random();
+    if (!this.ctx || !this.on) return; if (!(near >= 0)) near = 0; const d = Math.hypot(e.x - camera.x, e.y - camera.y, e.z - camera.z), now = this.ctx.currentTime, gate = { crush: 0.05, impact: 0.05, hit: 0.03, glass: 0.05, shear: 0.03, crack: 0.05, partition: 0.05, thud: 0.04 }[e.k] ?? 0.05; if (now - (this.last[e.k] || 0) < gate) return; this.last[e.k] = now;
+    const t = now + Math.min(0.35, d / 343), g = Math.min(1, 14 / (8 + d)) , E = Math.min(2.2, Math.pow(Math.max(0, e.e || 1) / 1e5, 0.3)), r = Math.random();
     switch (e.k) {
       case 'shear': this.burst(this.white, 0.09, 'bandpass', 900 + r * 900, 0.8, 0.95 * g, t); this.burst(this.white, 0.3, 'lowpass', 500, 0.7, 0.9 * g, t); this.tone(120, 45, 0.25, 0.6 * g, t); break;
       case 'crack': case 'rebar': this.burst(this.white, 0.06, 'bandpass', 1400 + r * 1600, 1, 0.4 * g, t); break;

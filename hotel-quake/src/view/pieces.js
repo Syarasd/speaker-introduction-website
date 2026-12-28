@@ -1,5 +1,6 @@
 // Broken pieces: each one is built from its own cut outline, with rough broken faces, layered slab edges and torn bars.
 // All of them share two draw calls (concrete and steel).
+import { budget } from './budget.js';
 import * as THREE from 'three';
 import { unpack, clip, extent, measure } from '../physics/poly.js';
 import { placer } from '../physics/place.js';
@@ -104,8 +105,10 @@ const slabLook = (id) => ({ seed: id % 97, slab: true, amp: 0.075, edge: 0.2, to
 export class Floors {
   constructor(group, material) { this.group = new THREE.Group(); group.add(this.group); this.mat = material; this.near = new Map(); this.shape = new Map(); this.n = 0; }
   update(X, f, camera, nodes) {
-    if (this.n++ % 8 === 0) { const c = camera.position, list = []; for (let p = 0; p < f.panel.length; p++) if (f.crack[p] > 30 && f.panel[p] !== 2 && !(STAIR && p % PANELS_PER_FLOOR === STAIR.panel)) { const a = nodes[p][0] * 3, d = (X[a] - c.x) ** 2 + (X[a + 1] - c.y) ** 2 + (X[a + 2] - c.z) ** 2; if (d < 2500) list.push([d, p]); } list.sort((a, b) => a[0] - b[0]); const keep = new Set(list.slice(0, 36).map((q) => q[1])); for (const [p, m] of this.near) if (!keep.has(p)) { this.group.remove(m); m.geometry.dispose(); this.near.delete(p); } for (const p of keep) if (!this.near.has(p)) this.make(p); }
-    const o = [0, 0, 0], q = [0, 0, 0]; for (const [p, m] of this.near) {
+    if (this.n++ % 8 === 0) { const c = camera.position, list = []; for (let p = 0; p < f.panel.length; p++) if (f.crack[p] > 30 && f.panel[p] !== 2 && !(STAIR && p % PANELS_PER_FLOOR === STAIR.panel)) { const a = nodes[p][0] * 3, d = (X[a] - c.x) ** 2 + (X[a + 1] - c.y) ** 2 + (X[a + 2] - c.z) ** 2; if (d < 2500) list.push([d, p]); } list.sort((a, b) => a[0] - b[0]); const keep = new Set(list.slice(0, 36).map((q) => q[1])); for (const [p, m] of this.near) if (!keep.has(p)) { this.group.remove(m); m.geometry.dispose(); this.near.delete(p); } this.want = [...keep].filter((p) => !this.near.has(p)); } if (this.want?.length && (this.exact || !budget.over())) do this.make(this.want.shift()); while (this.exact && this.want.length);
+    const o = [0, 0, 0], q = [0, 0, 0], t0 = performance.now(), all = [...this.near], from = (this.turn = (this.turn || 0) + 1) % (all.length || 1); for (let z = 0; z < all.length; z++) { const [p, m] = all[(z + from) % all.length]; {
+      // bent anew only when its corners have moved against each other; carried along when there is no time for that now
+      const V = [], mid = [0, 0, 0]; for (const n of nodes[p]) for (let k = 0; k < 3; k++) mid[k] += X[n * 3 + k] / 4; for (const n of nodes[p]) for (let k = 0; k < 3; k++) V.push(X[n * 3 + k] - mid[k]); V.push(f.crack[p] * 0.002); const c = camera.position, tol = 0.0012 + 0.0007 * Math.hypot(mid[0] - c.x, mid[1] - c.y, mid[2] - c.z); let far = !m.was; if (m.was) for (let k = 0; k < V.length && !far; k++) if (Math.abs(V[k] - m.was[k]) > tol) far = true; if (m.was && (!far || (!this.exact && performance.now() - t0 > 2.5))) { m.position.set(mid[0] - m.at[0], mid[1] - m.at[1], mid[2] - m.at[2]); continue; } m.was = V; m.at = mid; m.position.set(0, 0, 0); }
       const S = this.shape.get(p), { w, d } = panelInfo(p), c = []; for (const n of nodes[p]) c.push(X[n * 3], X[n * 3 + 1], X[n * 3 + 2]); const at = placer({ type: 'slab', c, w, d, sag: 0.16 * (f.crack[p] / 240) ** 2 }), P = m.geometry.attributes.position.array, N = m.geometry.attributes.normal.array;
       for (let i = 0; i < S.p.length; i += 3) { at(S.p[i], S.p[i + 1], S.p[i + 2], 0, o); at(S.p[i] + S.n[i] * 0.02, S.p[i + 1] + S.n[i + 1] * 0.02, S.p[i + 2] + S.n[i + 2] * 0.02, 0, q); for (let k = 0; k < 3; k++) { P[i + k] = o[k]; N[i + k] = (q[k] - o[k]) * 50; } } m.geometry.attributes.position.needsUpdate = m.geometry.attributes.normal.needsUpdate = true;
     }
@@ -174,22 +177,24 @@ export class Pieces {
   /** A piece that has just appeared joins the end of the list; the next refresh gives it its place and detail. */
   fresh(s) { const c = s.L[1] || s.L[2]; if (c && s.shownAt !== this.frame) { s.kind.show(c); if (s.size > 0.7) s.kind.cast(s.L[2] || c); s.shownAt = this.frame; } }
   /** Final shapes: bars that have sagged onto the heap, cloth that lies on it, cracks. Shown from the moment they are reached. */
-  mark(e) {
+  mark(e, now = false) {
     const s = this.list.get(e.id); if (!s) return;
     if (e.k === 'squash') { s.size0 ||= s.e.size; const lost = e.size.reduce((t, v, k) => t + (s.size0[k] - v) / Math.max(0.3, s.size0[k]), 0); s.e = METAL.has(s.R.src.thing) ? { ...s.e, bent: Math.min(3, lost) } : { ...s.e, size: e.size }; /* light metal keeps its length and buckles */ s.squash = true; this.stale(s); if (s.L[2]) { this.old ||= []; this.old.push([s.kind, s.L[2]]); s.L[2] = null; this.build(s, 2); } return; }
     if (e.k === 'crackline') { s.marks.push({ n: e.n, d: e.d }); this.stale(s); return; }
+    if (!now) { (this.later ||= []).push(e); return; }      /* bent bars and draped cloth are shaped a few per picture */
     if (e.k === 'wires') { if (!this.barSlot(s)) return; if (!s.W || s.W.t !== e.t) { const c = this.bars.add(s.bslot, ...rodMesh(e.list.map((w) => ({ r: w.d / 2, p: Array.from({ length: w.p.length / 3 }, (_, i) => [w.p[i * 3], w.p[i * 3 + 1], w.p[i * 3 + 2]]) })), 3)); if (c) s.W = { t: e.t, c }; } if (s.W) s.W.on = true; }
     else if (!s.D) { const c = this.stuff.add(s.slot, ...weldKit(soft(s.R.src.thing, s.e.size, e.id, e.h), true)); if (c) s.D = { c, on: true }; } else s.D.on = true;
     this.wait = Math.min(this.wait, 4);
   }
   /** Its broken shape has changed: made anew when it is needed. */
   stale(s) { for (const l of [0, 1]) if (s.L[l]) { this.old ||= []; this.old.push([s.kind, s.L[l]]); s.L[l] = null; } this.wait = Math.min(this.wait, 4); }
-  unmark() { for (const s of this.list.values()) { if (s.W) s.W.on = false; if (s.D) s.D.on = false; if (s.squash) { s.e = { ...s.e, size: s.size0, bent: 0 }; s.squash = false; this.stale(s); if (s.L[2]) { this.old ||= []; this.old.push([s.kind, s.L[2]]); s.L[2] = null; this.build(s, 2); } } if (s.marks.length) { s.marks = []; this.stale(s); } } this.wait = 0; }
+  unmark() { this.later = []; for (const s of this.list.values()) { if (s.W) s.W.on = false; if (s.D) s.D.on = false; if (s.squash) { s.e = { ...s.e, size: s.size0, bent: 0 }; s.squash = false; this.stale(s); if (s.L[2]) { this.old ||= []; this.old.push([s.kind, s.L[2]]); s.L[2] = null; this.build(s, 2); } } if (s.marks.length) { s.marks = []; this.stale(s); } } this.wait = 0; }
   set(id, c, o) { const s = this.list.get(id); if (!s) return; s.kind.set(s.slot, c, o); if (s.bslot >= 0) this.bars.set(s.bslot, c, o); (s.at ||= new Float32Array(7)).set(c.subarray(o, o + 7)); }
   /** Once per picture: sends what moved; now and then chooses anew what is drawn and how finely, within the limit of triangles. */
   update(camera, height, limit, force = false) {
     this.frame++; const C = camera.position, d = camera.getWorldDirection(this.dir), turned = this.was ? 1 - d.dot(this.was) > 0.006 || this.eye.distanceToSquared(C) > 0.04 * Math.max(4, this.nearest || 4) : true;
-    const work = (most) => { const t0 = performance.now(); let any = false; while (this.queue.length && performance.now() - t0 < most) { const [s, l] = this.queue.pop(); if (!this.list.has(s.uid)) continue; if (l === 3) this.buildBars(s); else this.build(s, l); any = true; } return any; };
+    const work = (most) => { const t0 = performance.now(); let any = false; while (this.queue.length && performance.now() - t0 < most && (most > 1e6 || !any || !budget.over())) { const [s, l] = this.queue.pop(); if (!this.list.has(s.uid)) continue; if (l === 3) this.buildBars(s); else this.build(s, l); any = true; } return any; };
+    if (this.later?.length) { const t0 = performance.now(); let n = 0; while (n < this.later.length && (force || performance.now() - t0 < 2.5)) this.mark(this.later[n++], true); this.later.splice(0, n); }
     if (force) { this.refresh(camera, height, limit); for (let i = 0; i < 3 && this.queue.length; i++) { work(1e9); this.refresh(camera, height, limit); } }      // for pictures: nothing is left for later
     else { if (this.queue.length && work(3.5) && !this.queue.length) this.wait = Math.min(this.wait, 2); if (--this.wait <= 0 || (turned && this.wait < 10)) { (this.was ||= new THREE.Vector3()).copy(d); this.eye.copy(C); this.wait = 16; this.refresh(camera, height, limit); } }
     this.solid.flush(); this.bars.flush(); this.stuff.flush();

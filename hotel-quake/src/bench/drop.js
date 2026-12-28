@@ -20,6 +20,6 @@ export class DropView {
     for (const e of M) if (e.k === 'grit' || e.k === 'heap') this.rubble.mark(e); else this.pieces.mark(e);
   }
   run(t) { for (this.left += t; this.left > 1e-6; this.left -= TICK) this.lab.step(); this.take(); }
-  draw(all = false) { if (!this.group) return; this.rubble.update(this.lab.s.time); this.pieces.update(this.camera, this.R.domElement.height, 5e5, all); this.rods.start(); this.bars.draw(this.rods, this.ties, (id) => this.pose.get(id), () => null, this.camera.position, 900, 60); this.rods.finish(); }
+  draw(all = false) { if (!this.group) return; if (all) this.rubble.finish(this.camera.position); this.rubble.update(this.lab.s.time, this.camera.position); this.pieces.update(this.camera, this.R.domElement.height, 5e5, all); this.rods.start(); this.bars.draw(this.rods, this.ties, (id) => this.pose.get(id), () => null, this.camera.position, 900, 60); this.rods.finish(); }
   says() { const q = this.lab.look(); return this.o.how === 'gap' ? (this.lab.cracked ? `It cracked with ${(this.lab.cracked / 1000).toFixed(1)} tonnes on its middle, and folded at ${this.lab.folded ? (this.lab.folded / 1000).toFixed(1) + ' tonnes' : 'more than that'}.` : `${(this.lab.load / 1000).toFixed(1)} tonnes on its middle.`) : `${q.lumps} lump${q.lumps === 1 ? '' : 's'}, the longest ${q.biggest.toFixed(1)} m. ${Math.round(q.held * 100)}% still hangs together on its bars, ${Math.round((1 - q.pieces) * 100)}% has become loose rubble.`; }
 }

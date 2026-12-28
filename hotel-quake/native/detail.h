@@ -117,6 +117,7 @@ static inline void solve3(const d T[6], d a0, d a1, d a2, const d r[3], d x[3]) 
 /** What a section gave when it was last solved: the same strain gives the same again, so it need not be worked out twice. */
 typedef struct { d f[3], T[6], ok; } Seen;
 static Seen *SEEN;
+#ifdef __wasm_simd128__
 #include <wasm_simd128.h>
 typedef v128_t w2;
 #define w2s wasm_f64x2_splat
@@ -157,6 +158,10 @@ static void trial(const Section *S, const End *q, d side, const d x[3], d f[3], 
   }
 }
 
+#else
+/** For devices without SIMD: one cell at a time. */
+static void trial(const Section *S, const End *q, d side, const d x[3], d f[3], d T[6], Cell *nc_, Bar *nb_) { static End e; __builtin_memcpy(&e, q, sizeof(End)); section(S, &e, side, x, f, T, 1); __builtin_memcpy(nc_, e.c, sizeof(e.c)); __builtin_memcpy(nb_, e.b, sizeof(e.b)); }
+#endif
 /** One solver step of a detailed hinge. want: moment the member would carry with no hinge rotation; Kz, Ky: member stiffness there. */
 static void hinge(const Section *S, End *q, Seen *w, d side, d wantz, d wanty, d Kz, d Ky, d kA, d *N, d *Mz, d *My, d *work) {
   d x[3] = { q->u, q->phi[0], q->phi[1] }; const d u0 = q->u, p0 = q->phi[0], p1 = q->phi[1], N0 = *N;

@@ -66,7 +66,7 @@ export const Rubble = {
       if (n) this.emit('grit', 0, 0, 0, 0, { d: H.slice(0, n) }); for (let i = 0; i < k; i += 2) { const on = this.keyOf(L[i]); if (on !== -1) this.lieOn(on, L[i + 1]); }
     }
     for (const [k, L] of this.smallFloor) { const p = -2 - k; let off = this.panelState[p] === 2; if (!off) { const m = this.panelMark(p); for (let i = 0; i < m.length; i++) if (Math.abs(m[i] - L.y[i]) > 0.02) { off = true; break; } } if (off) this.fallFrom(k); }
-    if (this.failing && this.ticks % 24 === 0) { this.mapTop(); this.recheck(); }
+    if (this.failing && this.ticks % 24 === 0) { this.mapTop(); this.recheck(); if (this.heapMass > 0) this.R.x.bed(this.gx0, this.gz0, this.gw, this.gd, CELL, CELL * CELL * SOLID, 0.92); }
     if (this.ticks % 3 === 0) this.shakeLoose(); if (this.hot.size && this.ticks % 3 === 0) for (let k = 0; k < 3 && this.hot.size; k++) this.slide();
     if (this.ticks % 24 === 12 && this.heapMass > 0) { const id = [], h = []; for (let c = 0; c < this.heap.length; c++) if (Math.abs(this.heap[c] - this.heapSent[c]) > 0.002) { this.heapSent[c] = this.heap[c]; id.push(c); h.push(this.heap[c]); } if (id.length) this.emit('heap', 0, 0, 0, 0, { cells: Uint32Array.from(id), h: Float32Array.from(h) }); }
     this.tellHops();

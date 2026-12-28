@@ -22,12 +22,16 @@ import { Sound } from './ui/audio.js';
 import { UI } from './ui/ui.js';
 import { Stress } from './ui/stress.js';
 import { STAIR } from './physics/stairs.js';
+import { prepare } from './view/rcfield.js';
+import { budget } from './view/budget.js';
 import { FirstPerson } from './player/firstperson.js';
 
 const MARKS = new Set(['grit', 'heap', 'drape', 'wires', 'detail', 'bend', 'joint', 'cut', 'tie', 'untie', 'crackline', 'squash']);
 const QUALITY = {
-  low: { pieces: 260000, ratio: 0.8, shadow: 1024, every: 6, dust: 0.45, ao: false }, medium: { pieces: 560000, ratio: 1.25, shadow: 2048, every: 2, dust: 0.8, ao: true }, high: { pieces: 1200000, ratio: 2, shadow: 4096, every: 1, dust: 1, ao: true },
+  low: { ties: 90, rods: 24000, carved: 8, reach: 26, stones: 80000, strew: 36000, pieces: 200000, ratio: 0.8, shadow: 1024, every: 6, dust: 0.45, ao: false }, medium: { ties: 220, rods: 70000, carved: 18, reach: 38, stones: 150000, strew: 60000, pieces: 380000, ratio: 1.25, shadow: 2048, every: 2, dust: 0.8, ao: true }, high: { ties: 700, rods: 180000, carved: 40, reach: 55, stones: 420000, strew: 210000, pieces: 900000, ratio: 2, shadow: 4096, every: 1, dust: 1, ao: true },
 };
+
+const AUTO = [{ ...QUALITY.medium, stones: 260000, strew: 120000, pieces: 560000, ratio: 1.5 }, { ...QUALITY.medium, ratio: 1.35 }, QUALITY.medium, { ...QUALITY.medium, ratio: 1 }, { ...QUALITY.medium, ratio: 0.85, dust: 0.65, soft: 0.35 }, { ...QUALITY.low, shadow: 2048, ratio: 0.75, every: 4, ao: true }, { ...QUALITY.low, shadow: 2048, ratio: 0.65, dust: 0.4, soft: 0.3 }, { ...QUALITY.low, shadow: 2048, ratio: 0.55, every: 10, dust: 0.3, soft: 0.25 }];
 
 class App {
   async start() {
@@ -36,6 +40,7 @@ class App {
     R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.shadowMap.autoUpdate = false; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 0.92; R.outputColorSpace = THREE.SRGBColorSpace;
     await loadTextures((p) => { bar.style.width = `${p * 45}%`; });
     text.textContent = 'Building the hotel and letting it settle under its own weight';
+    setTimeout(prepare, 0);      // tables for broken concrete, so that the first crack does not have to wait for them
     this.startWorker();
     const S = (this.scene = new THREE.Scene()); S.environment = skyEnvironment(R); S.environmentIntensity = 0.8; S.fog = new THREE.Fog('#93a4b5', 90, 640);
     this.sky = makeSky(); S.add(this.sky);
@@ -47,7 +52,7 @@ class App {
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.12, 1600); this.pipe = new Pipeline(R, S, this.camera); this.orbit = new OrbitControls(this.camera, canvas); this.orbit.enableDamping = true; this.orbit.dampingFactor = 0.09; this.orbit.maxDistance = 480; this.orbit.minDistance = 4; this.orbit.maxPolarAngle = Math.PI * 0.53;
     this.look = { yaw: 0, pitch: 0 }; this.cam = 'orbit'; this.shake = new THREE.Vector3(); this.saved = {};
     this.snaps = []; this.shown = 0; this.rate = 1; this.events = []; this.rec = new Recorder(MAXU); this.replay = null; this.frameNo = 0; this.fps = 60; this.info = null; this.lastDrift = 0;
-    this.stress = new Stress(this); this.sound = new Sound(); this.fp = new FirstPerson(this); this.ui = new UI(this); this.setQuality('medium'); this.setCamera('orbit'); this.dragLook(canvas);
+    this.stress = new Stress(this); this.sound = new Sound(); this.fp = new FirstPerson(this); this.pipe.mist(this.fx.dust); this.pipe.mist(this.fp.fx.mesh); this.physicsMode = 'accurate'; this.ui = new UI(this); this.ui.physics(this.physicsMode); this.setQuality('auto'); this.setCamera('orbit'); this.dragLook(canvas);
     addEventListener('resize', () => this.resize()); this.resize();
     this.clock = performance.now(); this.renderer.setAnimationLoop(() => this.tick());
     window.__app = this; Object.defineProperty(window, '__per', { configurable: true, get: () => PER_FLOOR }); Object.defineProperty(window, '__stair', { get: () => STAIR }); Object.defineProperty(window, '__bd', { get: () => B });
@@ -64,16 +69,17 @@ class App {
   receive(d) {
     if (d.type === 'error') return this.fail(d.message);
     if (d.type === 'ready') {
-      this.info = d; const moved = JSON.stringify(d.params) !== JSON.stringify(B.params); setBuilding(d.params); if (moved) { this.site(); this.saved = {}; this.setCamera(this.cam); } this.Xi = new Float32Array(NN * 3); this.Qi = new Float32Array(NN * 4); this.preview.hide(); this.marks = []; this.markAt = 0; this.markT = -1; this.shownTime = 0; this.buildHotel(d); this.lastFrame = null; this.fpNew = true; this.snaps = []; this.events = []; this.marks = []; this.markAt = 0; this.markT = -1; this.shown = 0; this.rec.clear(); this.fx.reset(); this.leaveReplay(); this.ui.ready(d); if (this.stress.wait) this.stress.begin(); return;
+      this.info = d; const moved = JSON.stringify(d.params) !== JSON.stringify(B.params); setBuilding(d.params); if (moved) { this.site(); this.saved = {}; this.setCamera(this.cam); } this.Xi = new Float32Array(NN * 3); this.Qi = new Float32Array(NN * 4); this.preview.hide(); this.marks = []; this.markAt = 0; this.markT = -1; this.shownTime = 0; this.buildHotel(d); this.lastFrame = null; this.fpNew = true; this.eventAt = this.slowFrom = undefined; this.snaps = []; this.events = []; this.marks = []; this.markAt = 0; this.markT = -1; this.shown = 0; this.rec.clear(); this.fx.reset(); this.leaveReplay(); this.ui.ready(d); if (this.stress.wait) this.stress.begin(); return;
     }
-    if (d.type === 'record') return this.ui.record(d); if (d.type === 'where') return this.where?.(d);
+    if (d.type === 'record') { this.eventAt = d.start; return this.ui.record(d); } if (d.type === 'where') return this.where?.(d);
     if (d.type !== 'frame' || !this.hotel) return;
     const v = viewFrame(d.buffer); v.msg = d;
     const loud = []; for (const e of d.events) { if (e.k === 'root') this.bodies.pieces.root(e); else if (e.k === 'spawn') this.bodies.spawn(e); else if (e.k === 'gone') { this.bodies.death.set(e.id, e.t); this.bodies.live.add(e.id); } else if (MARKS.has(e.k)) this.marks.push(e); else if (e.k === 'charge' || e.k === 'chargegone') this.fp.event(e); else { loud.push(e); this.events.push(e); this.fx.event(e, MODULES); } }
-    this.fx.flush(); this.rec.add(v, loud, !d.running);
-    this.snaps.push(v); this.rate = d.rate; this.running = d.running; this.ui.frame(v, d);
-    if (this.snaps.length === 1) { v.applied = true; this.bodies.advance(v.moved); this.bodies.advance(v.moved); document.getElementById('loading').hidden = true; document.getElementById('loading').style.display = 'none'; }
+    this.fx.flush(); this.rec.add(v, loud, !d.running); this.playBack(v, d);
+    this.snaps.push(v); this.rate = d.rate; this.stress.cores = d.cores; this.running = d.running; this.ui.frame(v, d);
+    if (this.snaps.length === 1) { v.applied = true; this.bodies.advance(v.moved); this.bodies.advance(v.moved); this.reveal(); }
   }
+  async reveal() { const L = document.getElementById('loading'); if (!this.shownOnce) { this.shownOnce = true; document.getElementById('loadtext').textContent = 'Preparing the graphics'; document.getElementById('loadbar').style.width = '92%'; await new Promise((r) => setTimeout(r, 30)); try { this.tick(); await this.warm(); } catch (e) { console.warn(e); } } L.hidden = true; L.style.display = 'none'; }
   /** Street, plot and rooms around the current building. */
   site() {
     if (this.city) { this.world.remove(this.city.group, this.rooms.group); this.city.dispose(); this.rooms.dispose(); }
@@ -85,6 +91,13 @@ class App {
   showPreview(params) { this.preview.show(params); if (this.hotel) this.hotel.group.visible = this.fixGroup.visible = this.bodies.group.visible = this.rooms.group.visible = false; }
   hidePreview() { this.preview.hide(); if (this.hotel) this.hotel.group.visible = this.fixGroup.visible = this.bodies.group.visible = this.rooms.group.visible = true; }
   rebuild(params) { this.send('reset', { building: params }); }
+  /** accurate: every lump worked out in full, however long it takes. game: keeps up with real time. The building solver is the same. */
+  setPhysics(mode) { this.physicsMode = mode; this.send('mode', { value: mode }); this.ui.physics(mode); }
+  /** What was calculated slowly is played back at normal speed once everything has come to rest. */
+  playBack(v, d) {
+    const t = v.head[0]; if (this.replay || this.stress.on || d.physics !== 'accurate') { this.slowFrom = undefined; return; } if (d.running && d.rate < 0.75 && (d.collapsed || d.mode === 'record')) this.slowFrom ??= Math.max(this.rec.start, (this.eventAt ?? t) - 0.6);
+    if (this.slowFrom === undefined || !d.settled || t < this.slowFrom + 2) return; const from = Math.max(this.rec.start, this.slowFrom); this.slowFrom = undefined; if (!d.collapsed && d.rate > 0.5) return; this.showing = true; this.enterReplay(); this.seek(from); this.ui.toast('Finished. This is what it looked like at normal speed.');
+  }
   buildHotel(d) {
     if (this.hotel) { this.world.remove(this.hotel.group, this.bodies.group, this.fixGroup); this.hotel.dispose(); }
     if (this.rubble) { this.world.remove(this.rubble.group); this.rubble.dispose(); } this.rubble = new RubbleView(); this.world.add(this.rubble.group); this.dust.reset(); this.hotel = new Hotel(); this.world.add(this.hotel.group); this.bodies = new Bodies(this.hotel.look, this.carMat, { steelMat: this.hotel.members.steelMat, bars: (e) => this.hotel.members.sectionOf(e), members: this.hotel.members }); this.world.add(this.bodies.group);
@@ -124,14 +137,18 @@ class App {
   }
   /** Brings the damage picture to time t, forwards or back. */
   marksTo(t) { const M = this.hotel.members; if (t < this.markT - 1e-6) { M.reset(); this.rubble.reset(); this.bodies.pieces.unmark(); this.markAt = 0; for (let i = 0; i < this.bodies.count; i++) this.bodies.live.add(i); } this.markT = t; while (this.markAt < this.marks.length && this.marks[this.markAt].t <= t + 1e-6) { const e = this.marks[this.markAt++]; if (e.k === 'grit' || e.k === 'heap') this.rubble.mark(e); else if (e.k === 'drape' || e.k === 'wires' || e.k === 'crackline' || e.k === 'squash') this.bodies.pieces.mark(e); else M.mark(e); } }
+  /** Small objects are left out where they would be a few points in the picture. */
+  thin() { const c = this.eyeIn(), near = Math.abs(c.y - B.levelY[ROOM.level]) < 30 && Math.hypot(c.x - ROOM.x0, c.z) < 45; for (const m of this.rooms.items) m.visible = near; for (const s of this.bodies.slot) { if (!s?.mesh) continue; const o = s.id * 7, C = this.bodies.cur, d = Math.hypot(C[o] - c.x, C[o + 1] - c.y, C[o + 2] - c.z), size = s.size ? Math.max(...s.size) : 1; s.small = d > 26 + 26 * size; s.mesh.visible = !!s.shown && !s.small; s.mesh.castShadow = d < 14 + 16 * size; } }
+  /** Where the camera is, seen from the ground that moves. */
+  eyeIn() { return (this.eyeV ||= new THREE.Vector3()).copy(this.camera.position).sub(this.world.position); }
   paused() { return this.replay ? !this.replay.playing : !this.running; }
 
   // ---- replay ----------------------------------------------------------------------------------
   enterReplay() { if (this.rec.frames.length < 3) return; if (this.running) { this.send('pause'); this.ui.paused(true); } this.replay = { t: this.rec.start, playing: true, i: -1 }; this.cursor = 0; this.ui.replaying(true); }
-  leaveReplay() { if (!this.replay) return; this.replay = null; const v = this.snaps[this.snaps.length - 1]; if (v && this.bodies && this.rec.frames.length) { this.bodies.cur.set(this.rec.full); this.bodies.prev.set(this.rec.full); for (let i = 0; i < this.bodies.count; i++) this.bodies.live.add(i); } this.ui.replaying(false); }
+  leaveReplay() { if (!this.replay) return; this.replay = null; if (this.showing) { this.showing = false; setTimeout(() => { if (!this.replay) { this.send('play'); this.ui.paused(false); } }, 0); } const v = this.snaps[this.snaps.length - 1]; if (v && this.bodies && this.rec.frames.length) { this.bodies.cur.set(this.rec.full); this.bodies.prev.set(this.rec.full); for (let i = 0; i < this.bodies.count; i++) this.bodies.live.add(i); } this.ui.replaying(false); }
   seek(t) { if (this.replay) { this.replay.t = Math.max(this.rec.start, Math.min(this.rec.end, t)); this.cursor = this.rec.events.findIndex((e) => e.t > this.replay.t); if (this.cursor < 0) this.cursor = this.rec.events.length; } }
   replayState(dt) {
-    const r = this.replay, F = this.rec.frames; if (r.playing) { r.t += dt * this.ui.speed; if (r.t >= this.rec.end) { r.t = this.rec.end; r.playing = false; this.ui.replayEnded(); } }
+    const r = this.replay, F = this.rec.frames; if (r.playing) { r.t += dt * this.ui.speed; if (r.t >= this.rec.end) { r.t = this.rec.end; r.playing = false; this.ui.replayEnded(); if (this.showing) setTimeout(() => { if (this.showing) this.leaveReplay(); }, 1200); } }
     let i = Math.min(F.length - 2, this.rec.index(r.t)); const A = F[i], B = F[i + 1], b = this.bodies;
     if (r.i !== i) { if (r.i === i - 1 && r.i >= 0) { b.prev.set(b.cur); this.rec.apply(i + 1, b.cur); } else { this.rec.bodies(i, b.prev); b.cur.set(b.prev); this.rec.apply(i + 1, b.cur); }
       for (let k = 0; k < b.count; k++) { b.live.add(k); if (b.birth[k] > A.t) b.prev.set(b.cur.subarray(k * 7, k * 7 + 7), k * 7); } r.i = i; }
@@ -140,7 +157,7 @@ class App {
     return { s: B, f, t: r.t };
   }
   mix(xa, xb, qa, qb, f, qs = 1) { const X = this.Xi, Q = this.Qi; for (let i = 0; i < X.length; i++) X[i] = xa[i] + (xb[i] - xa[i]) * f; for (let i = 0; i < Q.length; i++) Q[i] = (qa[i] + (qb[i] - qa[i]) * f) * qs; }
-  play(e) { if (e.k === 'blast' || e.k === 'spill') this.fp.event(e); else this.sound.event(e, this.earPosition(), this.near()); if (e.k === 'roomlost' && this.cam === 'room') { this.setCamera('drone'); this.ui.toast('The room has been destroyed. Switched to the drone.'); } }
+  play(e) { if (e.k === 'blast' && !this.replay) this.eventAt = this.eventAt === undefined || e.t > this.eventAt + 8 ? e.t : this.eventAt; if (e.k === 'blast' || e.k === 'spill') this.fp.event(e); else this.sound.event(e, this.earPosition(), this.near()); if (e.k === 'roomlost' && this.cam === 'room') { this.setCamera('drone'); this.ui.toast('The room has been destroyed. Switched to the drone.'); } }
   earPosition() { return this.camera.position; }
   near() { return this.cam === 'room' || this.cam === 'lobby' ? 1 : this.cam === 'street' ? 0.4 : 0.15; }
 
@@ -156,22 +173,32 @@ class App {
     return { s: B, f, t: this.shown };
   }
   tick() {
-    const now = performance.now(), dt = Math.min(0.1, (now - this.clock) / 1000); this.clock = now; this.frameNo++; this.fps += (1 / Math.max(dt, 0.001) - this.fps) * 0.05; if (!this.hotel || !this.snaps.length) return;
-    this.ui.poll(dt); const { s, f, t } = this.replay ? this.replayState(dt) : this.liveState(dt), head = s.head;
+    const now = performance.now(), dt = Math.min(0.1, (now - this.clock) / 1000); this.clock = now; this.frameNo++; this.pace((now - (this.lastFrameAt || now)) / 1000); this.lastFrameAt = now; this.fps += (1 / Math.max(dt, 0.001) - this.fps) * 0.05; if (!this.hotel || !this.snaps.length) return;
+    budget.begin(); this.ui.poll(dt); const { s, f, t } = this.replay ? this.replayState(dt) : this.liveState(dt), head = s.head;
     this.world.position.set(head[H.d], head[H.d + 1], head[H.d + 2]);
-    barPixel.value = (0.75 * Math.tan((this.camera.fov * Math.PI) / 360)) / Math.max(200, innerHeight * this.renderer.getPixelRatio()) * 2 * 0.62; this.marksTo(t); const pair = this.replay ? [this.rec.frames[this.replay.i].t, s.t] : [this.snaps[0].head[0], s.head[0]]; this.bodies.t0 = pair[0]; this.bodies.t1 = pair[1]; this.bodies.draw(f, s.cars, t, head[H.car], head[H.car + 1]); this.bodies.pieces.update(this.camera, innerHeight * this.renderer.getPixelRatio(), this.q.pieces, this.allNow); this.hotel.update(this.Xi, this.Qi, s, this.camera, (id) => this.bodies.at(id)); this.city.update(s.lamp, s.tree); this.fx.setTime(t); this.rubble.update(t); this.dust.to(t);
+    barPixel.value = (0.75 * Math.tan((this.camera.fov * Math.PI) / 360)) / Math.max(200, innerHeight * this.renderer.getPixelRatio()) * 2 * 0.62; this.marksTo(t); const pair = this.replay ? [this.rec.frames[this.replay.i].t, s.t] : [this.snaps[0].head[0], s.head[0]]; this.bodies.t0 = pair[0]; this.bodies.t1 = pair[1]; this.bodies.draw(f, s.cars, t, head[H.car], head[H.car + 1]); this.bodies.pieces.update(this.camera, innerHeight * this.renderer.getPixelRatio(), this.q.pieces, this.allNow); this.hotel.members.most = this.q.carved; this.hotel.members.tiesMost = this.q.ties; this.hotel.members.exact = this.hotel.floors.exact = !!this.allNow; this.hotel.members.reach = this.q.reach; if (this.rodsFor !== this.q || this.rodsOf !== this.hotel) { this.rodsFor = this.q; this.rodsOf = this.hotel; this.hotel.members.rods.budget(this.q.rods, this.q.rods * 0.3); } this.hotel.update(this.Xi, this.Qi, s, this.camera, (id) => this.bodies.at(id)); this.city.sortTrees(this.camera.position, this.camera.getWorldDirection(this.dirV ||= new THREE.Vector3())); this.city.update(s.lamp, s.tree); if (this.frameNo % 6 === 0) this.thin(); this.fx.setTime(t); this.rubble.limit = this.q; if (this.allNow) this.rubble.finish(this.eyeIn()); this.rubble.update(t, this.eyeIn()); this.dust.to(t);
     this.fixtures.forEach((m, i) => { const o = i * 8, F = s.fix; m.visible = F[o] > 0.5; m.position.set(F[o + 1], F[o + 2], F[o + 3]); m.quaternion.set(F[o + 4], F[o + 5], F[o + 6], F[o + 7]); });
     const roomSeen = s.head[H.roomAlive] > 0 && this.cam !== 'cutaway' && !s.gone[ROOM.level * PER_FLOOR + B.panels[ROOM.panel].j[0]]; this.rooms.update(this.Xi, s.room, roomSeen, dt); this.rooms.pendant.rotation.set(-head[H.pend + 1], 0, head[H.pend]); this.rooms.lobbyMesh.visible = this.cam !== 'cutaway';
     this.shownTime = t; if (this.fpNew && this.hotel) { this.fpNew = false; this.lastFrame = s; this.fp.built(); } this.fp.update(dt, s); this.placeCamera(dt, head);
     let md = 0; for (const q of s.drift) if (q > md && q < 0.2) md = q; const rate = this.paused() ? 0 : Math.abs(md - this.lastDrift) / Math.max(dt, 0.004); this.lastDrift = md; const still = this.paused();
     this.sound.update(still ? 0 : Math.hypot(head[H.v], head[H.v + 1], head[H.v + 2]), still ? 0 : rate, md, still ? 0 : (head[H.roof + 1] < -0.4 ? head[H.kinetic] : 0), this.near());
-    this.ui.draw(s, t); if (this.frameNo % this.q.every === 0 || this.needShadow) { this.renderer.shadowMap.needsUpdate = true; this.needShadow = false; }
+    this.ui.draw(s, t); const lively = !this.paused() && (this.fp.on || (this.snaps[0]?.moved?.length || 0) > 8 || Math.hypot(head[H.v], head[H.v + 1], head[H.v + 2]) > 0.004 || Math.abs(md) > 2e-4 || !!this.replay); if (this.needShadow || this.frameNo % (lively ? this.q.every : 60) === 0) { this.renderer.shadowMap.needsUpdate = true; this.needShadow = false; }
     const js = performance.now() - now; this.pipe.render(); this.stress.frame(t, js); if (this.frameNo % 15 === 0 && !document.getElementById('fps').hidden) document.getElementById('fps').textContent = `${Math.round(this.fps)} frames per second, ${((this.pipe.load?.triangles || 0) / 1e6).toFixed(1)} million triangles`;
   }
-  setQuality(name) {
-    this.quality = name;
-    const q = (this.q = QUALITY[name]); this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.ratio)); this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.fx.u.uAmount.value = q.dust; this.needShadow = true;
-    this.pipe.ao = q.ao; this.pipe.scale = name === 'high' ? 0.75 : 0.5;
+  /** Everything that first appears with a crack or a blast is drawn once behind the loading screen, so that the graphics card has it ready. */
+  async warm() {
+    const off = [], few = []; this.scene.traverse((o) => { if ((o.isObject3D) && !o.visible) { off.push(o); o.visible = true; } }); const set = (o, k, v) => { few.push([o, k, o[k]]); o[k] = v; }; for (const L of [...this.rubble.levels, this.rubble.surf]) for (const c of L) { set(c.g, 'instanceCount', 1); } for (const g of [this.fx.dustGeo, this.fx.shard.geo, this.fx.grit.geo]) set(g, 'instanceCount', 1);
+    const extra = this.hotel.members.samples(); this.world.add(extra); try { await this.renderer.compileAsync(this.scene, this.camera); } catch { /* the first picture will do it */ } this.renderer.shadowMap.needsUpdate = true; this.pipe.render(); for (const [o, k, v] of few) o[k] = v; for (const o of off) o.visible = false; this.world.remove(extra); extra.traverse((o) => o.geometry?.dispose()); this.needShadow = true;
+  }
+  /** Automatic quality: when pictures come too slowly, first the resolution goes down, then dust, shadows and distant detail; later up again. It never touches the controls or the physics. */
+  pace(gap) {
+    if (this.quality !== 'auto' || document.hidden || gap > 0.5 || gap <= 0) return; const P = (this.paceOf ||= { sum: 0, n: 0, good: 0, step: 2, hold: 0 }); P.sum += gap; P.n++; if (P.n < 40) return; const g = (P.sum / P.n) * 1000, now = performance.now(); P.sum = P.n = 0;
+    if (g > 23 && P.step < AUTO.length - 1 && now > P.hold) { P.failed = P.step; P.failedAt = now; P.step += g > 45 ? 2 : 1; P.step = Math.min(P.step, AUTO.length - 1); P.good = 0; P.hold = now + 900; this.useQuality(AUTO[P.step]); } else if (g < 17.6) { P.good++; if (P.good > 6 && P.step > 0 && !(P.failed === P.step - 1 && now - P.failedAt < 40000)) { P.step--; P.good = 0; P.hold = now + 900; this.useQuality(AUTO[P.step]); } } else P.good = 0;
+  }
+  setQuality(name) { this.quality = name; this.paceOf = null; this.useQuality(name === 'auto' ? AUTO[2] : QUALITY[name]); }
+  useQuality(Q) {
+    const shadow = this.q?.shadow, q = (this.q = Q); this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.ratio)); if (shadow !== q.shadow) { this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; } this.fx.u.uAmount.value = q.dust; this.needShadow = true;
+    this.pipe.ao = q.ao; this.pipe.scale = q === QUALITY.high ? 0.75 : 0.5; this.pipe.softScale = q.soft || 0.5;
     this.resize();
   }
   resize() { this.ui?.resize(); const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; const bare = document.body.classList.contains('bare'), dy = bare ? 0 : Math.round((document.getElementById('deck')?.offsetHeight || 0) / 2 - 14), dx = bare || w < 900 ? 0 : 34; if (dx || dy) this.camera.setViewOffset(w, h, -dx, dy, w, h); else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix(); this.pipe.setSize(w, h); this.ui?.resize(); }

@@ -38,6 +38,7 @@ $('era').onclick = (e) => { const v = e.target.dataset.v; if (v) this.setBuildin
     $('quality').onchange = () => A.setQuality($('quality').value); $('hide').onclick = () => { document.body.classList.toggle('bare'); $('hide').textContent = document.body.classList.contains('bare') ? 'Show panels' : 'Hide panels'; A.resize(); };
     $('perfopen').onclick = () => { const on = $('perf').hidden; $('perf').hidden = !on; $('perfopen').setAttribute('aria-expanded', on); }; $('showfps').onchange = () => { $('fps').hidden = !$('showfps').checked; };
     $('stress').onclick = () => { if (A.stress.on || A.stress.wait) { A.stress.stop('Stress test stopped'); this.stressing(false); } else { this.stressing(true); A.stress.start(); } }; $('stresscopy').onclick = async () => { const t = $('stressout').textContent; try { await navigator.clipboard.writeText(t); this.toast('Results copied'); } catch { const r = document.createRange(); r.selectNodeContents($('stressout')); getSelection().removeAllRanges(); getSelection().addRange(r); this.toast('Results selected. Copy them with your keyboard.'); } };
+    $('modes').onclick = (e) => { if (e.target.dataset.v) A.setPhysics(e.target.dataset.v); }; $('skip').onclick = () => A.leaveReplay();
     $('cams').onclick = (e) => { if (e.target.dataset.c) A.setCamera(e.target.dataset.c); };
     addEventListener('keydown', (e) => { if (A.fp?.on) return; if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') return; if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('pause').click(); } const n = +e.key; if (n >= 1 && n <= 6) $('cams').children[n - 1].click(); });
     addEventListener('pointerdown', () => A.sound.start(), { once: true }); this.showQuake(); this.resize();
@@ -81,7 +82,8 @@ $('era').onclick = (e) => { const v = e.target.dataset.v; if (v) this.setBuildin
   aftershock() { const m = Math.max(4.5, Math.round((this.p.magnitude - 0.9) * 10) / 10); this.quake({ magnitude: m, seed: (this.seed = this.seed + 101) }, `Aftershock, magnitude ${m.toFixed(1)}, on the hotel as it stands`); }
   stop() { this.tableOn = false; this.app.send('stop'); this.showTable(); }
   paused(p) { $('pause').textContent = p ? 'Play' : 'Pause'; }
-  replaying(on) { $('replay').textContent = on ? 'Back to live' : 'Replay'; $('scrub').hidden = !on; for (const id of ['stop', 'after', 'reset']) $(id).disabled = on; this.paused(!on && !this.app.running); }
+  replaying(on) { $('replay').textContent = on ? 'Back to live' : 'Replay'; $('scrub').hidden = !on; $('skip').hidden = !(on && this.app.showing); for (const id of ['stop', 'after', 'reset']) $(id).disabled = on; this.paused(!on && !this.app.running); }
+  physics(m) { for (const b of $('modes').children) b.classList.toggle('on', b.dataset.v === m); }
   replayEnded() { this.paused(true); }
   camera(name) { for (const b of $('cams').children) b.classList.toggle('on', b.dataset.c === name); }
   stressing(on) { $('stress').textContent = on ? 'Stop stress test' : 'Run stress test'; $('stress').classList.toggle('stop', on); }
@@ -98,10 +100,10 @@ $('era').onclick = (e) => { const v = e.target.dataset.v; if (v) this.setBuildin
   frame(v, d) {
     const h = v.head, t = h[0]; if (!this.trace.length || t > this.trace[this.trace.length - 1][0]) this.trace.push([t, h[H.a], h[H.a + 2], h[H.roof], h[H.roof + 2], h[H.a + 1]]);
     this.moving = d.mode === 'record' || d.mode === 'table'; const q = $('run'), on = d.mode === 'record'; q.textContent = on ? 'Stop earthquake' : 'Start earthquake'; q.classList.toggle('stop', on);
-    if (!this.app.replay) { $('pause').textContent = d.running ? 'Pause' : 'Play'; $('status').textContent = d.status; const slow = d.running && d.rate < this.speed * 0.9; $('rate').textContent = d.running ? (slow ? `Solver at ${d.rate.toFixed(2)}x real time` : `${this.speed}x real time`) : 'Paused'; $('rate').classList.toggle('slow', slow); this.stats = d.stats; }
+    if (!this.app.replay) { $('pause').textContent = d.running ? 'Pause' : 'Play'; $('status').textContent = d.status; const slow = d.running && d.rate < this.speed * 0.9; $('rate').textContent = d.running ? (slow ? `${d.physics === 'accurate' && d.rate < 0.75 ? 'Calculating, ' : ''}${d.rate < 0.75 ? `1/${Math.max(2, Math.round(1 / Math.max(0.002, d.rate)))} speed` : `${d.rate.toFixed(2)}x speed`}` : `${this.speed}x real time`) : 'Paused'; $('rate').classList.toggle('slow', slow); this.stats = d.stats; }
   }
   resize() { document.documentElement.style.setProperty('--deck', `${$('deck').offsetHeight}px`); }
-  fit(c) { const r = c.getBoundingClientRect(), k = Math.min(2, devicePixelRatio || 1); if (!r.width) return null; if (c.width !== Math.round(r.width * k) || c.height !== Math.round(r.height * k)) { c.width = Math.round(r.width * k); c.height = Math.round(r.height * k); } const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, r.width, r.height); return [x, r.width, r.height]; }
+  fit(c) { const now = performance.now(), r = c.boxAt > now - 700 ? c.box : ((c.boxAt = now), (c.box = c.getBoundingClientRect())), k = Math.min(2, devicePixelRatio || 1); if (!r.width) return null; if (c.width !== Math.round(r.width * k) || c.height !== Math.round(r.height * k)) { c.width = Math.round(r.width * k); c.height = Math.round(r.height * k); } const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, r.width, r.height); return [x, r.width, r.height]; }
   draw(s, t) {
     if ((this.n = (this.n || 0) + 1) % 3) return; const h = s.head, A = this.app;
     $('r-roof').textContent = h[H.roof + 1] < -1 ? `${(-h[H.roof + 1]).toFixed(0)} m down` : `${Math.hypot(h[H.roof], h[H.roof + 2]).toFixed(2)} m`; $('r-peak').textContent = h[H.roof + 1] < -1 ? 'collapsed' : `${h[H.peakRoof].toFixed(2)} m`; $('r-ground').textContent = `${(Math.hypot(h[H.a], h[H.a + 2]) / 9.81).toFixed(2)} g`;

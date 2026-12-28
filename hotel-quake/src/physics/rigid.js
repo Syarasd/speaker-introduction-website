@@ -1,6 +1,8 @@
 // JavaScript side of the engine for loose concrete (native/rigid.c). All state lives in its memory and is read directly.
-import wasmB64 from './rigid-wasm.js';
-const bytes = () => { if (typeof Buffer !== 'undefined') return Buffer.from(wasmB64, 'base64'); const s = atob(wasmB64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
+import wasmSimd from './rigid-wasm.js';
+import wasmPlain from './rigid-plain-wasm.js';
+import { simd } from './simd.js';
+const bytes = () => { const wasmB64 = simd ? wasmSimd : wasmPlain; if (typeof Buffer !== 'undefined') return Buffer.from(wasmB64, 'base64'); const s = atob(wasmB64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 let compiled = null;
 export const NONE = 0, DYN = 1, FROZEN = 2, KIN = 3, MB = 65536, KIN0 = 52000, NC = 12; const MP = 8, NV = 16, NF = 14;       // ids from KIN0 up are floors, columns and joints of the building
 export const HIT = 0, SNAP = 1, CRACK = 2, CRUSH = 3, REST = 4, WAKE = 5, INTO = 6;                                // events

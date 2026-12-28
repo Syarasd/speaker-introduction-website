@@ -18,7 +18,7 @@ function facets(k, seed) {
   return out;
 }
 let volA = null, volB = null;
-const prepare = () => { volA ||= facets(8, 11); volB ||= facets(20, 12); };
+export const prepare = () => { volA ||= facets(8, 11); volB ||= facets(20, 12); };
 function sample(v, x, y, z) {
   x = (x / SIZE) * N; y = (y / SIZE) * N; z = (z / SIZE) * N; const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), a = x - i, b = y - j, c = z - k, i0 = i & M, i1 = (i + 1) & M, j0 = (j & M) * N, j1 = ((j + 1) & M) * N, k0 = (k & M) * N * N, k1 = ((k + 1) & M) * N * N;
   const p = v[k0 + j0 + i0] * (1 - a) + v[k0 + j0 + i1] * a, q = v[k0 + j1 + i0] * (1 - a) + v[k0 + j1 + i1] * a, r = v[k1 + j0 + i0] * (1 - a) + v[k1 + j0 + i1] * a, s = v[k1 + j1 + i0] * (1 - a) + v[k1 + j1 + i1] * a;
@@ -128,3 +128,13 @@ export function lostPieces(before, after, seed = 1, sizes = 0.075) {
   let sum = 0; for (const e of g.values()) sum += e[3]; const each = sum > 0 ? Math.max(0, before.vol - after.vol) / sum : 0;      // together exactly what the solid has lost
   return [...g.values()].map((e) => ({ p: [e[0] / e[3], e[1] / e[3], e[2] / e[3]], v: e[3] * each, r: r() }));
 }
+
+function normals(m) { const n = new Float32Array(m.pos.length), p = m.pos, t = m.tri; for (let i = 0; i < t.length; i += 3) { const a = t[i] * 3, b = t[i + 1] * 3, c = t[i + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { n[q] += x; n[q + 1] += y; n[q + 2] += z; } } for (let i = 0; i < n.length; i += 3) { const l = 1 / (Math.hypot(n[i], n[i + 1], n[i + 2]) || 1); n[i] *= l; n[i + 1] *= l; n[i + 2] *= l; } return n; }
+/** Broken faces get a rough grain, cast faces stay flat. half: half sizes of the sound member (0: no face that way). */
+function dress(m, half) {
+  const p = m.pos, count = p.length / 3, cs = Math.max(1, m.a / 0.025) * 1.12, rawAt = () => { const r = new Float32Array(count); for (let q = 0; q < count; q++) { let d = 1e9; for (let k = 0; k < 3; k++) if (half[k]) d = Math.min(d, half[k] - Math.abs(p[q * 3 + k])); r[q] = smooth(0.014 * cs, 0.022 * cs, d); } return r; }, h = (i) => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v) - 0.5; };
+  const w = rawAt(); for (let i = 0; i < count; i++) if (w[i] > 0.5) for (let k = 0; k < 3; k++) p[i * 3 + k] += h(i * 3 + k) * m.a * 0.75; const nor = normals(m); for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) if (half[k] && half[k] - Math.abs(p[i * 3 + k]) < 0.16 * m.a) { nor[i * 3] = nor[i * 3 + 1] = nor[i * 3 + 2] = 0; nor[i * 3 + k] = Math.sign(p[i * 3 + k]); break; }
+  return { ...m, nor, raw: rawAt() };
+}
+/** Works out the surfaces of one member or joint block from a description that can be sent to another thread. */
+export function work(job, field = null) { const f = field || new (job.kind === 'member' ? MemberField : JointField)(job.make); f.set(job.dmg); return job.parts.map((s) => dress(polygonise(f, job.cell, s), job.half)); }

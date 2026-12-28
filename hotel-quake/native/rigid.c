@@ -26,6 +26,7 @@ typedef float f;
 #endif
 #define ZONES 8
 #define NCHUNK 1024
+#define MCELL 420000
 #define PARTS 32
 enum { PER = 3000 };
 #define MJ 24000
@@ -86,6 +87,11 @@ static Stress *SS; static int ns, *freeS, nfreeS;
 // ---- contacts --------------------------------------------------------------------------------------------------------------
 typedef struct { int a, b, np, ea, eb; f n[3], mu, cap, p[4][3], sep[4], jn[4], base[4], ft[3], tw, sum, la[4][3], lb[4][3], ln[3], rq[4]; int who, fi, age; } Man;      /* who, fi: whose face the contact lies on (2: an edge against an edge), age: steps since all directions were compared */
 typedef f v4 __attribute__((vector_size(16))); typedef int __i32x4 __attribute__((vector_size(16)));
+#ifdef __wasm_simd128__
+#define allTrue(x) __builtin_wasm_all_true_i32x4(x)
+#else
+static inline int allTrue(__i32x4 x) { return x[0] && x[1] && x[2] && x[3]; }
+#endif
 typedef struct { v4 n, ja, jb, ia, ib; f m, bias, lam, pad; } Row;                // one direction in which two bodies act on each other
 static Row *RW; static int *RS; static v4 *VV, *WW;
 static Man *M, *MO; static int nm, nmo, *OR;                     // OR: the contacts in order, whoever found them
@@ -100,6 +106,7 @@ static f *EV, (*EVP)[8]; static int nev;                                        
 static f gx0, gz0; static int gw, gd, gh, *GC, *GI, *GT, nGI, capGI; typedef struct { f lo[3]; int key; f hi[4]; } Cell; static Cell *GB; static f CS = 1.25f; static int gH;
 static f G[3], DT; static int tickNo, *GO, *JO, ZS[ZONES + 2], JZ[ZONES + 2]; static unsigned char *ZB; static int *EA, *EB, *IN; static f *EW, *SF; static int *FI;
 
+static f *BEDc, *UNDc, bx0, bz0, bic, bedTop; static int bw, bd;
 EXPORT(cells) void cells(f size) { CS = size; }
 EXPORT(init) void init(f x0, f z0, int w, int d, int h) {
   if (!P) {
@@ -108,7 +115,7 @@ EXPORT(init) void init(f x0, f z0, int w, int d, int h) {
     SS = take(MS * sizeof(Stress)); freeS = take(MS * 4); M = take(MM * sizeof(Man)); MO = take(MM * sizeof(Man)); NP = take(MN * sizeof(Near)); NO = take(MN * sizeof(Near)); NS = take(MB * 8); NQ = take(MB * 8); NT = take(MB * 4); ORD = take(MB * 4); J = take(MJ * sizeof(Joint)); LN = take(400000 * 4); LB = take(400000 * 4); LG = take(400000 * 4); EV = take(32768 * 32); capGI = 2000000; GI = take(capGI * 4); GB = take(capGI * sizeof(Cell)); GC = take(2400000 * 4); GT = take(2400000 * 4); EA = take(400000 * 4); EB = take(400000 * 4); EW = take(400000 * 4); IN = take(MB * 4); SF = take(MB * 4); FI = take(MM * 4); OR = take(MM * 4); GO = take(MM * 4); ZB = take(MB); JO = take(MJ * 4); EVP = take((PARTS + 1) * PER * 32); RW = take((unsigned long)MM * 6 * sizeof(Row)); RS = take((MM + 1) * 4); VV = take((MB + 1) * 16); WW = take((MB + 1) * 16);
   }
   gx0 = x0; gz0 = z0; gw = (int)(w * 2.0f / CS) + 1; gd = (int)(d * 2.0f / CS) + 1; gH = (int)(h * 2.0f / CS) + 1; if ((long)gw * gd * gH > 2390000) gH = 2390000 / (gw * gd); gh = gH;
-  __builtin_memset(ST, 0, MB); __builtin_memset(STILL, 0, MB); __builtin_memset(FLAG, 0, MB); __builtin_memset(V, 0, MB * 12); __builtin_memset(W, 0, MB * 12); __builtin_memset(LOAD, 0, MB * 4); for (int i = 0; i < MB; i++) { SLOT[i] = HEAD[i] = SI[i] = -1; ROOT[i] = -1; GEN[i] = 0; KS[i] = -1; EP[i] = 0; } for (int i = 0; i < MB; i++) NT[i] = -9; nb = nact = nkin = nm = nmo = nj = nl = nev = ns = nfreeS = nsh = nfreeSh = tickNo = 0;
+  __builtin_memset(ST, 0, MB); __builtin_memset(STILL, 0, MB); __builtin_memset(FLAG, 0, MB); __builtin_memset(V, 0, MB * 12); __builtin_memset(W, 0, MB * 12); __builtin_memset(LOAD, 0, MB * 4); for (int i = 0; i < MB; i++) { SLOT[i] = HEAD[i] = SI[i] = -1; ROOT[i] = -1; GEN[i] = 0; KS[i] = -1; EP[i] = 0; } for (int i = 0; i < MB; i++) NT[i] = -9; if (BEDc) __builtin_memset(BEDc, 0, MCELL * 4); bedTop = 0; nb = nact = nkin = nm = nmo = nj = nl = nev = ns = nfreeS = nsh = nfreeSh = tickNo = 0;
 }
 EXPORT(ptr) void *ptr(int k) { void *a[] = { P, V, W, ST, SUP, KT, KF, KS, HS, SHP, CO, EV, SS, IM, II, MU, CRU, SI, 0, FLAG, SLOT, HIT, HP, J, STILL, LOAD, ROOT, AB, XL }; return a[k]; }
 EXPORT(manifolds) Man *manifolds(void) { return M; }
@@ -190,7 +197,9 @@ static int collide(int a, int b, f margin, Man *m) {
   }
   m->who = who; m->fi = fi; m->age = 0; return onFace(ga, gb, who, fi, margin, m);
 }
-static int ground(int b, f margin, Man *m) { const Shape *g = &SHP[SI[b]]; f p[16][3], s[16]; int c = 0; for (int i = 0; i < g->nv; i++) { if (g->Y[i] >= margin) continue; int dup = 0; for (int j = 0; j < c; j++) if (ab(p[j][0] - g->X[i]) + ab(p[j][2] - g->Z[i]) < 1e-4f) dup = 1; if (dup) continue; s[c] = g->Y[i]; p[c][0] = g->X[i]; p[c][1] = 0; p[c][2] = g->Z[i]; c++; } if (!c) return 0; m->n[0] = 0; m->n[1] = 1; m->n[2] = 0; keep4(m, p, s, c); return 1; }
+// The finer broken material on the street is something to lie on: pieces that come down later land on it.
+static inline f bedAt(f x, f z) { if (bedTop <= 0) return 0; const int i = (int)((x - bx0) * bic), j = (int)((z - bz0) * bic); return i < 0 || j < 0 || i >= bw || j >= bd ? 0 : BEDc[j * bw + i]; }
+static int ground(int b, f margin, Man *m) { const Shape *g = &SHP[SI[b]]; f p[16][3], s[16]; int c = 0; for (int i = 0; i < g->nv; i++) { const f h = bedAt(g->X[i], g->Z[i]); if (g->Y[i] - h >= margin) continue; int dup = 0; for (int j = 0; j < c; j++) if (ab(p[j][0] - g->X[i]) + ab(p[j][2] - g->Z[i]) < 1e-4f) dup = 1; if (dup) continue; s[c] = g->Y[i] - h; p[c][0] = g->X[i]; p[c][1] = h; p[c][2] = g->Z[i]; c++; } if (!c) return 0; m->n[0] = 0; m->n[1] = 1; m->n[2] = 0; keep4(m, p, s, c); return 1; }
 
 // ---- grid -----------------------------------------------------------------------------------------------------------------------
 static inline int cx(f x) { const int i = (int)((x - gx0) / CS); return x < gx0 ? 0 : i >= gw ? gw - 1 : i; } static inline int cz(f z) { const int i = (int)((z - gz0) / CS); return z < gz0 ? 0 : i >= gd ? gd - 1 : i; } static inline int cy(f y) { const int i = (int)(y / CS); return y < 0 ? 0 : i >= gh ? gh - 1 : i; }
@@ -257,8 +266,9 @@ static void joints1(int z) {
     f t[3] = { q->acc[0] + K[0] * e[0] + K[1] * e[1] + K[2] * e[2], q->acc[1] + K[1] * e[0] + K[3] * e[1] + K[4] * e[2], q->acc[2] + K[2] * e[0] + K[4] * e[1] + K[5] * e[2] }; { const f c = dot(t, q->dir), low = -0.08f * q->cap * DT; if (c < low) for (int k = 0; k < 3; k++) t[k] += q->dir[k] * (low - c); }      /* bare bars pull with all their strength but fold when they are pushed */
     const f T = sq(dot(t, t)), cap = q->cap * DT, g = T > cap ? cap / T : 1; f d[3]; for (int c = 0; c < 3; c++) { t[c] *= g; d[c] = t[c] - q->acc[c]; q->acc[c] = t[c]; } push(b, d, q->rb, 1); push(a, d, q->ra, -1); }
 }
+static int down_;      /* contacts lie in order of height: every second pass goes from the top down, so that the weight above is felt below at once */
 static void contacts1(int warm, int z) {
-  for (int g = ZS[z]; g < ZS[z + 1]; g++) {
+  const int first = ZS[z], last = ZS[z + 1] - 1; for (int q = first; q <= last; q++) { const int g = down_ ? last - (q - first) : q;
     const int i = GO[g]; Man *m = &M[OR[i]]; Row *r = &RW[RS[i]]; const int a = m->a < 0 ? MB : m->a, b = m->b, np = m->np; v4 va = VV[a], wa = WW[a], vb = VV[b], wb = WW[b]; const f ma = a == MB || ST[a] == FROZEN ? 0 : IM[a], mb = IM[b];
     if (warm) { for (int k = 0; k < 3 + np; k++) { const f l = r[k].lam; if (l == 0) continue; va -= r[k].n * (ma * l); wa -= r[k].ia * l; vb += r[k].n * (mb * l); wb += r[k].ib * l; } VV[a] = va; WW[a] = wa; VV[b] = vb; WW[b] = wb; continue; }
     f S = 0; for (int k = 3; k < 3 + np; k++) S += r[k].lam; const f lim = m->mu * S;
@@ -305,12 +315,12 @@ static void pairsOf(int c0, int c1, int who) {
   int *KNOW = KNOWS[who], nm = nmT[who], npair = npT[who]; const int top = (who + 1) * (MM / crew), topN = (who + 1) * (MN / crew); const f dt = DT;
   for (int i = c0; i < c1; i++) {
     const int a = ORD[i]; const f *A = AB[a]; const Near *was = 0; int had = 0; if (NT[a] == tickNo - 1) { was = NO + NQ[a][0]; had = NQ[a][1]; } NT[a] = tickNo; const int first = npair; for (int q = 0; q < had; q++) if (was[q].b >= 0) KNOW[was[q].b] = q + 1;
-    if (A[1] < 0.02f && nm < top) { Man *m = &M[nm]; m->a = -1; m->b = a; m->ea = m->eb = -1; if (ground(a, 0.02f + mx(0, -V[a][1]) * dt * 1.5f, m)) { m->mu = MU[a]; m->cap = 1e9f;      /* the street does not give way: what is pressed too hard against it is ground up */ const Man *o = 0; for (int q = 0; q < had; q++) if (was[q].b == -1) o = &MO[was[q].touch]; carry(m, o); NP[npair++] = (Near){ -1, 0, 0, nm, 0, 0 }; nm++; } }
+    if (A[1] < 0.02f + bedTop && nm < top) { Man *m = &M[nm]; m->a = -1; m->b = a; m->ea = m->eb = -1; if (ground(a, 0.02f + mx(0, -V[a][1]) * dt * 1.5f, m)) { m->mu = MU[a]; m->cap = 1e9f;      /* the street does not give way: what is pressed too hard against it is ground up */ const Man *o = 0; for (int q = 0; q < had; q++) if (was[q].b == -1) o = &MO[was[q].touch]; carry(m, o); NP[npair++] = (Near){ -1, 0, 0, nm, 0, 0 }; nm++; } }
     const int i0 = cx(A[0]), i1 = cx(A[3]), j0 = cz(A[2]), j1 = cz(A[5]), k0 = cy(A[1]), k1 = cy(A[4]);
     // the boxes lie in the grid next to each other in memory: two comparisons of four numbers settle most pairs
     const v4 lo = { A[0], A[1], A[2], -1e9f }, hi = { A[3], A[4], A[5], 1e30f };
     for (int k = k0; k <= k1; k++) for (int j = j0; j <= j1; j++) for (int c = i0; c <= i1; c++) { const int g = (k * gd + j) * gw + c; for (const Cell *e = GB + GC[g], *end = GB + GC[g + 1]; e < end; e++) {
-          if (e->key <= a) continue; if (!__builtin_wasm_all_true_i32x4((__i32x4)((*(const v4 *)e->hi >= lo) & ((v4){ e->lo[0], e->lo[1], e->lo[2], 0 } <= hi)))) continue; const int b = e->key & 0xffffff; if (cx(mx(A[0], e->lo[0])) != c || cz(mx(A[2], e->lo[2])) != j || cy(mx(A[1], e->lo[1])) != k) continue; if (nm >= top || npair >= topN) continue; const f play = jtHead[a] >= 0 && joined(a, b) ? 0.025f : 0;      /* lumps on the same bars do not touch sharply: their crack is full of grit */
+          if (e->key <= a) continue; if (!allTrue((__i32x4)((*(const v4 *)e->hi >= lo) & ((v4){ e->lo[0], e->lo[1], e->lo[2], 0 } <= hi)))) continue; const int b = e->key & 0xffffff; if (cx(mx(A[0], e->lo[0])) != c || cz(mx(A[2], e->lo[2])) != j || cy(mx(A[1], e->lo[1])) != k) continue; if (nm >= top || npair >= topN) continue; const f play = jtHead[a] >= 0 && joined(a, b) ? 0.025f : 0;      /* lumps on the same bars do not touch sharply: their crack is full of grit */
           const f dv[3] = { V[a][0] - V[b][0], V[a][1] - V[b][1], V[a][2] - V[b][2] }, rush = sq(dot(dv, dv)) * dt, margin = 0.005f + rush; const int free = !(e->key >> 24), x = free ? a : b, y = free ? b : a, slow = rush < 0.004f; const Near *z = KNOW[b] ? &was[KNOW[b] - 1] : 0;
           const int same = z && z->ea == EP[x] && z->eb == EP[y]; (void)same; if (z && z->touch < 0) { const f by = z->by - WENT[x] - WENT[y]; if (by > margin) { NP[npair++] = (Near){ b, EP[x], EP[y], -1, z->ax, by }; continue; } }      /* apart last time, and since then they cannot have come close enough */
           Man *m = &M[nm]; const Man *o = z && z->touch >= 0 ? &MO[z->touch] : 0;
@@ -384,7 +394,7 @@ EXPORT(step) int step(f dt, f ax, f ay, f az, int iters, int mayRest) {
   for (int i = 0; i < nact; i++) { const int b = act[i]; VV[b] = V3(V[b]); WW[b] = V3(W[b]); } for (int i = 0; i < nkin; i++) { const int b = kin[i]; VV[b] = V3(V[b]); WW[b] = V3(W[b]); } { const v4 z = { 0, 0, 0, 0 }; VV[MB] = WW[MB] = z; for (int i = 0; i < nb; i++) if (ST[i] == FROZEN) VV[i] = WW[i] = z; }
   zones();
   byZone(3); byZone(4);
-  TP(4) for (int k = 0; k < iters; k++) { byZone(5); TP(5) byZone(8); TP(6) }
+  TP(4) for (int k = 0; k < iters; k++) { byZone(5); TP(5) down_ = k & 1; byZone(8); down_ = 0; TP(6) }
   for (int i = 0; i < nact; i++) { const int b = act[i]; for (int k = 0; k < 3; k++) { V[b][k] = VV[b][k]; W[b][k] = WW[b][k]; } }
   for (int i = 0; i < nm; i++) { Man *m = &M[OR[i]]; const Row *r = &RW[RS[i]]; f S = 0; for (int k = 0; k < m->np; k++) S += m->jn[k] = r[3 + k].lam; m->sum = S; for (int k = 0; k < 3; k++) m->ft[k] = r[0].n[k] * r[0].lam + r[1].n[k] * r[1].lam; m->tw = r[2].lam; }
   for (int i = 0; i < nb; i++) if (ST[i] == FROZEN) IM[i] = keepIM[i];
@@ -433,12 +443,20 @@ EXPORT(air) f air(int b, f far) {
 // ---- small stones ------------------------------------------------------------------------------------------------------------
 // Pieces too small to be worth a body of their own: they fly, bounce, roll down slopes and come to rest on what is there.
 #define MG 90000
-#define MCELL 420000
 static f *gP, *gV, *gS, *HEAPc, *TOPc, *STONEc, *HOPc; static unsigned char *gHop, *gFly; static int *gL, *gLay, nHop, nLay; static unsigned gSeed = 77;
 static inline f rnd(void) { gSeed ^= gSeed << 13; gSeed ^= gSeed >> 17; gSeed ^= gSeed << 5; return (gSeed & 0xffffff) / 16777216.0f; }
-EXPORT(gritPtr) void *gritPtr(int k) { if (!gP) { gP = take(MG * 12); gV = take(MG * 12); gS = take(MG * 4); gHop = take(MG); gFly = take(MG); gL = take(MG * 4); HEAPc = take(MCELL * 4); TOPc = take(MCELL * 4); STONEc = take(MCELL * 4); HOPc = take(MG * 36); gLay = take(MG * 8); } void *a[] = { gP, gV, gS, gHop, gFly, gL, HEAPc, TOPc, STONEc, HOPc, gLay }; return a[k]; }
+EXPORT(gritPtr) void *gritPtr(int k) { if (!gP) { gP = take(MG * 12); gV = take(MG * 12); gS = take(MG * 4); gHop = take(MG); gFly = take(MG); gL = take(MG * 4); HEAPc = take(MCELL * 4); TOPc = take(MCELL * 4); STONEc = take(MCELL * 4); HOPc = take(MG * 36); gLay = take(MG * 8); BEDc = take(MCELL * 4); UNDc = take(MCELL * 4); } void *a[] = { gP, gV, gS, gHop, gFly, gL, HEAPc, TOPc, STONEc, HOPc, gLay }; return a[k]; }
 EXPORT(gritCount) int gritCount(int k) { return k ? nLay : nHop; }
 static inline void hopTo(int i, f rest) { f *h = HOPc + 9 * nHop++; const f *p = gP + 3 * i, *v = gV + 3 * i; h[0] = i; h[1] = rest; for (int k = 0; k < 3; k++) { h[2 + k] = p[k]; h[5 + k] = v[k]; } h[8] = gS[i]; }
+/** Looks how high the finer material lies and how far up it can support something: never higher than the underside of what is there already. */
+EXPORT(bed) void bed(f x0, f z0, int w, int d, f cell, f perCell, f share_) {
+  const int n = w * d; bx0 = x0; bz0 = z0; bw = w; bd = d; bic = 1 / cell; f top = 0; int sunk = 0; for (int c = 0; c < n; c++) { UNDc[c] = 1e9f; const f h = share_ * HEAPc[c] / perCell; top = mx(top, h); } if (top <= 0 && bedTop <= 0) return; top = mx(top, bedTop);
+#define over(A, act) { const int i0 = mx(0, (A[0] - x0) * bic), i1 = mn(w - 1, (A[3] - x0) * bic), j0 = mx(0, (A[2] - z0) * bic), j1 = mn(d - 1, (A[5] - z0) * bic); for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) { const int c = j * w + i; act } }
+  for (int b = 0; b < nb; b++) { if (!ST[b] || SI[b] < 0 || (FLAG[b] & 1)) continue; const f *A = AB[b]; if (A[1] > top) continue; const f lo = mx(0, A[1] - 0.005f); over(A, UNDc[c] = mn(UNDc[c], lo);) }
+  bedTop = 0; for (int c = 0; c < n; c++) { f h = share_ * HEAPc[c] / perCell; const f old = BEDc[c]; if (h > UNDc[c]) h = mx(UNDc[c], mn(old, h)); if (h < 0.03f) h = 0; UNDc[c] = old - h > 0.015f ? 1 : 0; if (old - h > 0.015f) sunk = 1; BEDc[c] = h; bedTop = mx(bedTop, h); }
+  /* where it has slid away, what lay on it is loose */
+  if (sunk) for (int b = 0; b < nb; b++) { if (ST[b] != FROZEN || AB[b][1] > top + 0.05f) continue; int hit = 0; over(AB[b], if (UNDc[c] > 0) hit = 1;) if (hit) thaw(b); }
+}
 /** Moves the n stones in the list for one step; returns how many still fly. x0, z0, w, d: the map; perCell: solid volume that fills a cell by 1 m. */
 EXPORT(grit) int grit(int n, f dt, f x0, f z0, int w, int d, f cell, f perCell, f solid, f talus, f g0, int hops) {
   nHop = nLay = 0; int left = 0; const f ic = 1 / cell;

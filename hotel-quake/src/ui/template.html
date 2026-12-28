@@ -80,9 +80,10 @@
   <div class="transport">
     <button id="stop" title="Stop the ground. The building rings down.">Stop</button><button id="pause">Pause</button><button id="reset">Reset</button><button id="after" title="A smaller quake on the hotel as it is now">Aftershock</button><button id="replay">Replay</button>
     <label class="speed"><span>Speed</span><select id="speed"><option value="1">1x</option><option value="0.5">0.5x</option><option value="0.25">0.25x</option><option value="0.1">0.1x</option><option value="0.05">0.05x</option></select></label>
-    <span id="rate" class="rate" title="Speed the solver really reaches"></span>
+    <div class="seg" id="modes" role="group" aria-label="Physics detail"><button data-v="accurate" title="Every lump of concrete is worked out in full. A collapse is calculated slower than real time, then played back at normal speed.">Accurate</button><button data-v="game" title="The same building, with fewer loose pieces, so that a collapse keeps up with real time.">Game</button></div>
+    <span id="rate" class="rate" title="Speed the solver really reaches"></span><button id="skip" hidden>Skip</button>
     <p id="status" aria-live="polite">Preparing the hotel</p>
-    <button id="sound" aria-pressed="true">Sound on</button><label class="speed"><span>Quality</span><select id="quality"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label><button id="perfopen" aria-expanded="false" aria-controls="perf">Performance</button><button id="hide">Hide panels</button>
+    <button id="sound" aria-pressed="true">Sound on</button><label class="speed"><span>Quality</span><select id="quality"><option value="auto" selected>Automatic</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><button id="perfopen" aria-expanded="false" aria-controls="perf">Performance</button><button id="hide">Hide panels</button>
   </div>
   <div class="trace"><canvas id="trace" aria-label="Ground motion trace"></canvas><input type="range" id="scrub" min="0" max="1" step="0.0005" value="1" hidden aria-label="Replay position"></div>
   <p class="disclaimer">A simulation for learning, not for engineering decisions.</p>
@@ -90,7 +91,7 @@
 <aside id="perf" class="panel" aria-label="Performance" hidden>
   <label class="check"><input type="checkbox" id="showfps"><span>Show frame rate</span></label>
   <button class="primary" id="stress">Run stress test</button>
-  <p class="fact" id="stressnote">All 32 lobby columns go at once, then the worst earthquake. It starts with a new standard hotel and takes a minute or more.</p>
+  <p class="fact" id="stressnote">C4 on all 32 lobby columns, then the worst earthquake, in Game mode. It starts with a new standard hotel and takes a minute or more.</p>
   <pre id="stressout" hidden></pre>
   <button id="stresscopy" hidden>Copy results</button>
 </aside>

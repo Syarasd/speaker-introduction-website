@@ -1,10 +1,10 @@
 // Runs the simulation in a Web Worker and streams its state to the page.
-import { Simulation, initPhysics, TICK, MAXB } from './sim.js';
+import { Simulation, initPhysics, TICK, MAXB, LITE } from './sim.js';
+import { hire } from './crew.js';
 import { makeRecord } from './ground.js';
 import { B as BD } from './building.js';
 import { packFrame } from './protocol.js';
-import { SCENE } from './stress-scene.js';
-import { PER_FLOOR } from './building.js';
+import { SCENE, blowLobby } from './stress-scene.js';
 
 let sim = null, running = false, speed = 1, simClock = 0, wallClock = 0, lastPost = 0, rate = 1, meter = { wall: 0, sim: 0 }, dirty = true, pool = [];
 const timer = new MessageChannel();
@@ -19,7 +19,7 @@ function post(force) {
   lastPost = now;
   const msg = packFrame(sim, pool.pop());
   msg.type = 'frame'; msg.running = running; msg.rate = rate; msg.status = sim.status; msg.stats = { ...sim.stats }; msg.mode = sim.motion.mode;
-  msg.recordT = sim.motion.recordT; msg.collapsed = sim.collapsed; msg.events = sim.events; sim.events = [];
+  msg.settled = sim.settled(); msg.physics = mode; msg.cores = crew ? crew.n : 1; msg.recordT = sim.motion.recordT; msg.collapsed = sim.collapsed; msg.events = sim.events; sim.events = [];
   postMessage(msg, [msg.buffer]);
   dirty = false;
 }
@@ -46,20 +46,23 @@ const resync = () => { simClock = sim ? sim.time : 0; wallClock = performance.no
 /** The stress test's fixed scene. */
 let scene = 0;
 function direct() {
-  if (scene === 1 && sim.time >= SCENE.blastAt) { scene = 2; for (let e = 0; e < PER_FLOOR; e++) if (!sim.frame.dead(e)) sim.columnGone(e); }
+  if (scene === 1 && sim.time >= SCENE.blastAt) { scene = 2; blowLobby(sim); }
   if (scene === 2 && sim.time >= SCENE.quakeAt) { scene = 0; sim.motion.playRecord(makeRecord(SCENE.quake)); }
 }
 function describe() {
   postMessage({ type: 'ready', era: sim.era, params: sim.params, height: BD.height, speed: sim.expectedSpeed, period: sim.sway, modes: sim.modes, omegaMax: sim.omegaMax, dt: sim.dt, weight: sim.model.weight, maxBodies: MAXB, members: sim.model.ne, fixtures: sim.fixtures.map((f) => ({ name: f.name, kind: f.kind, size: f.size, off: f.off })) });
 }
+let mode = 'accurate', crew = null, asked = false;
 async function build(building) {
   scene = 0;
-  await initPhysics();
-  if (!sim) sim = new Simulation({ building }); else sim.reset(building);
+  await initPhysics(); if (!asked) { asked = true; try { crew = await hire(Math.min(4, (navigator.hardwareConcurrency || 2) - 1)); } catch { crew = null; /* one core will do */ } }
+  if (!sim) sim = new Simulation({ building, mode }); else sim.reset(building); setMode(mode);
   running = false; describe(); resync(); dirty = true; post(true);
 }
 
+const setMode = (m) => { mode = m; sim?.setMode(m, m === 'game' && !crew ? LITE : null); };
 const handlers = {
+  mode: (m) => { setMode(m.value); },
   init: (m) => build(m.building), reset: (m) => build(m.building ?? sim.params),
   recycle: (m) => { if (pool.length < 4) pool.push(m.buffer); },
   play: () => { running = true; resync(); schedule(); },

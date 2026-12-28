@@ -22,7 +22,10 @@ export function airUnder(s, only, alone = null, deep = null) {
     // overlapping a neighbour that pushes it up is lying on it
     if (a > 0.05) W.intersectionsWithShape(c.translation(), c.rotation(), c.shape, (o) => { const k = c.contactCollider(o, 0.02); if (k && k.normal2.y > 0.25) { a = 0; return false; } return true; }, undefined, undefined, c);
     // the granular layer has no shape of its own; a piece standing in it is held by it
-    if (a > 0.05) { const o = b.id * 7, k = s.cellAt(B[o], B[o + 2]); if (k >= 0 && B[o + 1] - lowest(b, B) < s.layer(k) + s.stones[k] + 0.05) a = 0; } out.set(b.id, a); }
+    if (a > 0.05) { const o = b.id * 7, k = s.cellAt(B[o], B[o + 2]); if (k >= 0 && B[o + 1] - lowest(b, B) < s.layer(k) + s.stones[k] + 0.05) a = 0; }
+    // or a corner of it stands in the layer somewhere else than under its middle
+    if (a > 0.05) { const o = b.id * 7, x = B[o + 3], y = B[o + 4], z = B[o + 5], w = B[o + 6]; for (const p of b.hull || [0, 1, 2, 3, 4, 5, 6, 7].map((i) => b.size.map((v, k) => ((i >> k) & 1 ? 0.5 : -0.5) * v))) { const tx = 2 * (y * p[2] - z * p[1]), ty = 2 * (z * p[0] - x * p[2]), tz = 2 * (x * p[1] - y * p[0]), X = B[o] + p[0] + w * tx + y * tz - z * ty, Y = B[o + 1] + p[1] + w * ty + z * tx - x * tz, Z = B[o + 2] + p[2] + w * tz + x * ty - y * tx, k = s.cellAt(X, Z); if (k >= 0 && Y < s.layer(k) + 0.05) { a = 0; break; } } }
+    out.set(b.id, a); }
   W.free(); return out;
 }
 /** Distance from the centre of a piece down to its lowest point. */

@@ -44,7 +44,9 @@ export const initPhysics = () => (ready ||= RAPIER.init());
 /** Period of the mode that carries most of the mass along (x) and across (z), and the first that is mainly sway. */
 export const swayPeriods = (list) => { const best = (k) => list.reduce((a, b) => (b[k] > a[k] ? b : a)).period; return { x: best('mx'), z: best('mz'), first: (list.find((q) => q.mx + q.mz > 0.3) || list[0]).period }; };
 
-export const ACCURATE = { lump: 0.55, iters: 5, mask: 3, looks: 3, still: 0.0118 }, GAME = { lump: 1.2, whole: 1.9, cap: 2200, cuts: 14, many: 14, things: 320, small: 36000, hops: 14, iters: 5, pressed: 0.08, deep: 0.17, mask: 7, looks: 1, still: 0.028, reuse: 0.03, face: 8 };
+export const ACCURATE = { lump: 0.55, iters: 14, pressed: 0.1, mask: 3, looks: 3, still: 0.0118 }, GAME = { lump: 1.2, whole: 1.9, cap: 2200, cuts: 14, many: 14, things: 320, small: 36000, hops: 14, iters: 8, pressed: 0.08, deep: 0.17, mask: 7, looks: 1, still: 0.028, reuse: 0.03, face: 8 };
+/** Game mode on a single core: fewer bodies still. */
+export const LITE = { iters: 5, lump: 1.8, whole: 3, things: 140, cap: 1500, small: 26000 };
 export class Simulation {
   /** building: slider values (see building.js), or the name of a preset. */
   constructor({ building = '1970', interior = true, mode = 'accurate' } = {}) {
@@ -105,6 +107,9 @@ export class Simulation {
    * cheaper way, damaged sections are worked out half as often, and what is held up comes to rest sooner. The time step is the same.
    */
   applyMode() { const g = this.mode === 'game', q = this.tuning = { ...(g ? GAME : ACCURATE), ...this.tuned }; this.lump = q.lump; this.iters = q.iters; this.frame.x.details(q.mask); this.R.x.tune(q.looks, q.still, q.reuse || 0.0122, q.face || 3); this.R.x.tune2(q.pressed ?? 1, q.deep ?? 0.09); }
+  setMode(mode, tuned = null) { this.mode = mode; this.tuned = tuned; this.applyMode(); }
+  /** Is everything that this event set going at an end? */
+  settled() { return this.motion.mode === 'rest' && !this.blasts.length && !this.fuse.length && (this.resting || (this.activeN <= Math.max(2, 0.006 * this.bodies.length) && this.flyN < 60 && (!this.collapsed || this.frameMoved < 0.06))); }
   dispose() { this.interior?.dispose(); this.interior = null; }
   reset(building = this.params) { this.params = PRESET_BUILDINGS[building] || building; this.motion.reset(); this.build(); }
 
@@ -124,7 +129,7 @@ export class Simulation {
     if (this.ticks % 2 === 0) this.scanFacade();
     this.measure();
     if (this.failing) {
-      this.updateContacts(); if (this.landings?.length) this.land(); if (this.ticks % 10 === 0) this.weighFloors();
+      this.updateContacts(); if (this.collapsed) this.bedded(); if (this.landings?.length) this.land(); if (this.ticks % 10 === 0) this.weighFloors();
       this.scanPanels();
       if (this.topoDirty && this.ticks % 4 === 0) this.checkPieces();
     }

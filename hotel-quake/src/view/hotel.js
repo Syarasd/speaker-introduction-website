@@ -9,6 +9,7 @@ import { surfaceMaterial, TEX, shared } from './materials.js';
 import { Members } from './members.js';
 import { Floors } from './pieces.js';
 import { STAIR } from '../physics/stairs.js';
+import { shortList, leanMesh } from './lean.js';
 
 const LOOK = {
   1970: { wall: '#cfc8b8', trim: '#b9b1a0', accent: '#b07a3c', panel: '#8d8a80', frame: '#6d6a63', rail: '#d3cdbf', core: '#c4bba8', gable: '#cbc3b1', solid: true },
@@ -112,7 +113,8 @@ function heapGeo() { const k = new Kit(); let s = 5.3; const r = () => ((s = Mat
 class Parts { // an instanced part with optional damage attribute
   constructor(group, geo, mat, count, { damage = false, shadow = true, receive = true, matrixFrom = null } = {}) {
     if (damage) { this.dmg = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4); this.dmg.setUsage(THREE.DynamicDrawUsage); geo = geo.clone(); geo.setAttribute('aDmg', this.dmg); }
-    this.mesh = new THREE.InstancedMesh(geo, mat, count); this.mesh.frustumCulled = false; this.mesh.castShadow = shadow; this.mesh.receiveShadow = receive; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const long = (geo.index ? geo.index.count : geo.attributes.position.count) / 3; let list = null; if (long > 40) { if (!damage) geo = geo.clone(); list = shortList(geo, shadow ? 0.93 : 0.8, shadow ? 70 : 34); }
+    this.mesh = new THREE.InstancedMesh(geo, mat, count); if (list) this.lean = leanMesh(this.mesh, list); this.mesh.frustumCulled = false; this.mesh.castShadow = shadow; this.mesh.receiveShadow = receive; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (matrixFrom) this.mesh.instanceMatrix = matrixFrom.mesh.instanceMatrix;
     this.a = this.mesh.instanceMatrix.array; group.add(this.mesh);
   }
@@ -226,6 +228,7 @@ this.members = new Members(this.structure, this.model, L.solid);
 
   /** Draws state `f`: X and Q are interpolated node arrays, the byte arrays come from the newest snapshot. */
   update(X, Q, f, camera, bodyPose) {
+    { const c = camera.position, dx = Math.max(B.x0 - c.x, 0, c.x - B.x1), dz = Math.max(-c.z, 0, c.z - B.depth), d = Math.hypot(dx, dz); if (this.wasFar !== d > 62) { this.wasFar = d > 62; this.members.lean.low(this.wasFar); for (const r of this.rooms) r.parts.lean?.low(this.wasFar); } }
     const P = this.pose, gone = f.gone, EI = this.model.ei;
 void P; void gone; void EI; this.members.wallState = f.walls; this.members.update(X, Q, f, camera, bodyPose); this.floors.update(X, f, camera, this.panelNodes);
     this.updateSlabs(X, f.panel, f.crack);

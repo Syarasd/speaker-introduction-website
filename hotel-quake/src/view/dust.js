@@ -18,12 +18,12 @@ export function dusty(m, over = 0.3, most = 0.86) {
 export class DustMap {
   constructor() { this.a = new Float32Array(W * H); this.px = new Uint8Array(W * H); this.tex = new THREE.DataTexture(this.px, W, H, THREE.RedFormat, THREE.UnsignedByteType); this.tex.minFilter = this.tex.magFilter = THREE.LinearFilter; this.tex.needsUpdate = true; coat.tDustMap.value = this.tex; this.reset(); }
   /** Covers the block around the current building. */
-  reset() { const r = 95; this.x0 = B.x0 - r; this.z0 = -r; this.sx = (B.length + 2 * r) / W; this.sz = (B.depth + 2 * r) / H; coat.uDustBox.value.set(this.x0, this.z0, 1 / (W * this.sx), 1 / (H * this.sz)); this.list = []; this.a.fill(0); this.t = -1; this.paint(); }
+  reset() { const r = 95; this.x0 = B.x0 - r; this.z0 = -r; this.sx = (B.length + 2 * r) / W; this.sz = (B.depth + 2 * r) / H; coat.uDustBox.value.set(this.x0, this.z0, 1 / (W * this.sx), 1 / (H * this.sz)); this.list = []; this.a.fill(0); this.t = -1; this.next = 0; this.paint(); }
   add(t, life, x, z, r, amount) { this.list.push({ t, life, x, z, r, amount, done: 0 }); }
   to(t) {
-    if (t < this.t - 1e-3) { this.a.fill(0); for (const q of this.list) q.done = 0; } if (Math.abs(t - this.t) < 0.2 && t >= this.t) return; this.t = t; let any = false;
-    for (const q of this.list) { const f = Math.min(1, Math.max(0, (t - q.t - 0.5) / (q.life * 0.8))), d = f - q.done; if (d < 0.08 && !(f === 1 && d > 0)) continue; q.done = f; any = true; const rx = Math.ceil((2.2 * q.r) / this.sx), rz = Math.ceil((2.2 * q.r) / this.sz), ci = (q.x - this.x0) / this.sx, cj = (q.z - this.z0) / this.sz; for (let j = Math.max(0, Math.floor(cj - rz)); j <= Math.min(H - 1, cj + rz); j++) for (let i = Math.max(0, Math.floor(ci - rx)); i <= Math.min(W - 1, ci + rx); i++) { const e = (((i + 0.5 - ci) * this.sx) ** 2 + ((j + 0.5 - cj) * this.sz) ** 2) / (q.r * q.r); if (e < 4.8) this.a[j * W + i] += d * q.amount * Math.exp(-e); } }
-    if (any) this.paint();
+    if (t < this.t - 1e-3) { this.a.fill(0); for (const q of this.list) q.done = 0; } this.t = t; let any = false, cells = 2600;      // a little per picture: a cloud takes seconds to settle
+    for (let n = this.list.length; n > 0 && cells > 0; n--) { const q = this.list[this.next = (this.next + 1) % this.list.length], f = Math.min(1, Math.max(0, (t - q.t - 0.5) / (q.life * 0.8))), d = f - q.done; if (d < 0.08 && !(f === 1 && d > 0)) continue; q.done = f; any = true; const rx = Math.ceil((2.2 * q.r) / this.sx), rz = Math.ceil((2.2 * q.r) / this.sz), ci = (q.x - this.x0) / this.sx, cj = (q.z - this.z0) / this.sz; cells -= 4 * rx * rz; for (let j = Math.max(0, Math.floor(cj - rz)); j <= Math.min(H - 1, cj + rz); j++) for (let i = Math.max(0, Math.floor(ci - rx)); i <= Math.min(W - 1, ci + rx); i++) { const e = (((i + 0.5 - ci) * this.sx) ** 2 + ((j + 0.5 - cj) * this.sz) ** 2) / (q.r * q.r); if (e < 4.8) this.a[j * W + i] += d * q.amount * Math.exp(-e); } }
+    this.wet ||= any; if (this.wet && (this.n = (this.n || 0) + 1) % 10 === 0) { this.wet = false; this.paint(); }
   }
   paint() { for (let i = 0; i < this.a.length; i++) this.px[i] = 255 * (1 - Math.exp(-this.a[i])); this.tex.needsUpdate = true; }
 }

@@ -1,4 +1,5 @@
 // Everything around the hotel: sky, street, trees, lamps, neighbouring buildings.
+import { mergeStatic, shortList } from './lean.js';
 import * as THREE from 'three';
 import { Kit, SURF as S } from './kit.js';
 import { TEX, surfaceMaterial, swayDepth } from './materials.js';
@@ -27,7 +28,7 @@ function groundMaterial(map, nrm, scale, { rough = 0.95, tint = '#ffffff', nScal
   m.customProgramCacheKey = () => `ground-${scale}-${stain}-${!!nrm}-${nScale}`;
   return dusty(m, 0.4, 0.8);
 }
-const rect = (x0, z0, x1, z1, y, mat, group) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m); return m; };
+const rect = (x0, z0, x1, z1, y, mat, group) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.ceil((x1 - x0) / 90), Math.ceil((z1 - z0) / 90)); /* in squares: one huge triangle has too coarse a depth close to the eye */ g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m); return m; };
 
 const cached = {}, once = (key, make) => (cached[key] ||= make());
 function neighbourTexture(seed, style) {
@@ -62,7 +63,7 @@ export class City {
     const G = (this.group = new THREE.Group()); const uber = surfaceMaterial({}); this.uber = uber;
     // ---- ground ----
     const asphalt = groundMaterial(TEX.asphalt, TEX.asphaltN, 0.16, { tint: '#cfcfcd', nScale: 0.8, stain: 0.3 }), paving = groundMaterial(TEX.paving, TEX.pavingN, 0.24, { tint: '#d6d2ca', nScale: 0.5, stain: 0.3 }), grass = groundMaterial(TEX.grass, null, 0.28, { tint: '#b9c08e', stain: 0.45 }), plain = groundMaterial(TEX.concrete, TEX.concreteN, 0.12, { tint: '#b7b2a6', stain: 0.4 });
-    rect(-1400, -1400, 1400, 1400, -0.06, grass, G); rect(-700, -27, 760, -10.9, 0.0, asphalt, G); rect(-700, -10.9, 760, 0.35, 0.0, paving, G); rect(-700, -31.6, 760, -27, 0.004, paving, G);
+    { /* no grass under the hotel */ const a = BD.x0 + 1.5, b = BD.x1 - 1.5, c = 1.5, d = Math.max(3, 2 * BD.roomDepth + BD.corridor - 1.5); rect(-1400, -1400, 1400, c, -0.06, grass, G); rect(-1400, d, 1400, 1400, -0.06, grass, G); rect(-1400, c, a, d, -0.06, grass, G); rect(b, c, 1400, d, -0.06, grass, G); } rect(-700, -27, 760, -10.9, 0.0, asphalt, G); rect(-700, -10.9, 760, 0.35, 0.0, paving, G); rect(-700, -31.6, 760, -27, 0.004, paving, G);
     // the plot follows the building: paving around it, car park behind it, drive beside it, lawn in the courtyard of an L or U
     const { x0, x1, depth: D, outline } = BD, main = 2 * BD.roomDepth + BD.corridor, bz = D - 17;
     rect(x0 - 6, 0.2, x1 + 6, D + 4, -0.015, paving, G); for (const [a, b, c, e] of outline) rect(a, b, c, e, 0.0, plain, G); if (D > main + 3) for (let ix = 0; ix < BD.NX - 1; ix++) if (BD.panelAt[ix + ',3'] === undefined) rect(BD.gx[ix], main + 2, BD.gx[ix + 1], D + 1, 0.02, grass, G);
@@ -83,7 +84,7 @@ export class City {
     k.box(x0 - 7.2, 0.5, D / 2 + 0.5, 0.25, 1.0, D, '#bdb6a6', S.PLASTER); k.box(x1 + 7.3, 0.5, D / 2 + 0.5, 0.25, 1.0, D, '#bdb6a6', S.PLASTER); k.box((x0 + x1) / 2, 0.9, 41 + bz, x1 - x0 + 31.5, 1.8, 0.25, '#b3ab9a', S.PLASTER);
     k.box(ex + 27.5, 0.02, -5.2, 5.5, 0.03, 8.6, '#7c3129', S.CARPET);
     const details = new THREE.Mesh(k.geometry(), uber); details.castShadow = details.receiveShadow = true; G.add(details);
-    this.neighbours(); this.trees(); this.lamps();
+    this.neighbours(); mergeStatic(G); this.trees(); this.lamps();
   }
   neighbours() {
     const G = this.group, r = rng(31), B = [[-58, 2, 26, 22, 17, 0], [-92, 0, 28, 24, 24, 3], [-130, 4, 30, 22, 14, 2], [82, 3, 24, 22, 20, 1], [112, 0, 30, 26, 13, 4], [148, 3, 32, 22, 27, 5], [-46, 58, 30, 18, 14, 2], [-8, 62, 34, 18, 20, 3], [34, 60, 30, 18, 12, 5], [70, 63, 32, 18, 17, 0], [108, 60, 30, 18, 22, 2],
@@ -91,8 +92,8 @@ export class City {
     for (let i = 0; i < 64; i++) { const a = (i / 64) * 6.283 + r() * 0.07, d = 215 + r() * 230, w = 28 + r() * 34, x = 26 + Math.cos(a) * d, z = 6 + Math.sin(a) * d; if (Math.abs(z + 18) < 32) continue; B.push([x - w / 2, z - 14, w, 22 + r() * 12, 10 + r() * r() * 58, i % 6]); }
     // Buildings beside and behind the plot make room for a longer or deeper hotel.
     const wl = Math.min(0, BD.x0), wr = Math.max(0, BD.x1 - 52.5), back = Math.max(0, BD.depth - 17); for (const q of B) { if (q[1] > 40) q[1] += back; else if (q[1] > -5 && q[0] < 0) q[0] += wl; else if (q[1] > -5 && q[0] > 60) q[0] += wr; }
-    const tex = [0, 1, 2, 3, 4, 5].map((s) => once('n' + s, () => neighbourTexture(s * 7 + 3, s))); const roofMat = new THREE.MeshStandardMaterial({ color: '#8d8a83', roughness: 0.95 }); const k = new Kit();
-    B.forEach(([x, z, w, d, h, s]) => { const g = new THREE.BoxGeometry(w, h, d), u = g.attributes.uv, n = g.attributes.normal; for (let i = 0; i < u.count; i++) { const along = Math.abs(n.getX(i)) > 0.5 ? d : w; u.setXY(i, (u.getX(i) * Math.round(along / 3.2)) / 8, (u.getY(i) * Math.round(h / 3.3)) / 6); } g.translate(x + w / 2, h / 2, z + d / 2); const side = new THREE.MeshStandardMaterial({ map: tex[s], roughness: 0.85 }); const m = new THREE.Mesh(g, [side, side, roofMat, roofMat, side, side]); m.castShadow = Math.abs(x) < 100 && z > -20; m.receiveShadow = true; G.add(m);
+    const tex = [0, 1, 2, 3, 4, 5].map((s) => once('n' + s, () => neighbourTexture(s * 7 + 3, s))); const roofMat = new THREE.MeshStandardMaterial({ color: '#8d8a83', roughness: 0.95 }), sides = []; const k = new Kit();
+    B.forEach(([x, z, w, d, h, s]) => { const g = new THREE.BoxGeometry(w, h, d), u = g.attributes.uv, n = g.attributes.normal; for (let i = 0; i < u.count; i++) { const along = Math.abs(n.getX(i)) > 0.5 ? d : w; u.setXY(i, (u.getX(i) * Math.round(along / 3.2)) / 8, (u.getY(i) * Math.round(h / 3.3)) / 6); } g.translate(x + w / 2, h / 2, z + d / 2); const side = (sides[s] ||= new THREE.MeshStandardMaterial({ map: tex[s], roughness: 0.85 })); const m = new THREE.Mesh(g, [side, side, roofMat, roofMat, side, side]); m.castShadow = Math.abs(x) < 100 && z > -20; m.receiveShadow = true; G.add(m);
       k.box(x + w / 2, h + 0.35, z + 0.1, w + 0.3, 0.7, 0.3, '#a59d8e', S.CONCRETE); k.box(x + w / 2, h + 0.35, z + d - 0.1, w + 0.3, 0.7, 0.3, '#a59d8e', S.CONCRETE); k.box(x + 0.1, h + 0.35, z + d / 2, 0.3, 0.7, d, '#a59d8e', S.CONCRETE); k.box(x + w - 0.1, h + 0.35, z + d / 2, 0.3, 0.7, d, '#a59d8e', S.CONCRETE); k.box(x + w * (0.3 + r() * 0.4), h + 1.3, z + d * 0.5, 4, 2.6, 3.4, '#a19a8d', S.PLASTER); k.box(x + w * 0.2, h + 0.6, z + d * 0.4, 2, 1.2, 1.4, '#a6a8a6', S.METAL); });
     const m = new THREE.Mesh(k.geometry(), this.uber); m.receiveShadow = true; G.add(m);
   }
@@ -108,8 +109,18 @@ export class City {
       list.forEach((ti, i) => { const t = this.treeList[ti], ro = (t.seed * 1.7) % 6.28, wide = 0.95 + ((t.seed * 0.37) % 1) * 0.3; m.compose(new THREE.Vector3(t.x, 0, t.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3(t.h * wide, t.h, t.h * wide)); void ro; L.setMatrixAt(i, m); T.setMatrixAt(i, m); const q = (t.seed * 0.713) % 1; L.setColorAt(i, c.setRGB(0.95 + q * 0.35, 0.92 + q * 0.12, 0.95 + q * 0.2)); sw.array[i * 3 + 2] = t.h * wide; });
       L.castShadow = T.castShadow = true; L.receiveShadow = T.receiveShadow = true; L.frustumCulled = T.frustumCulled = false; this.group.add(L, T); this.treeSets.push({ list, sw, L, T }); }
     void n;
+    // far away: a third of the leaves, each larger, and only the trunk and the thick branches
+    for (const t of this.treeSets) { const lg = t.L.geometry, tg = t.T.geometry, P = lg.attributes.position, idx = lg.index, quad = idx ? 4 : 6, few = new THREE.BufferGeometry(), keep = []; for (let q = 0; q * quad < P.count; q += 4) keep.push(q); for (const k of ['position', 'normal', 'uv']) { const a = lg.attributes[k], out = []; for (const q of keep) { const c = [0, 0, 0]; for (let i = 0; i < quad; i++) for (let d = 0; d < 3; d++) c[d] += P.getComponent(q * quad + i, d) / quad; const order = idx ? [0, 1, 2, 3].map((i) => q * quad + i) : [0, 1, 2, 3, 4, 5].map((i) => q * quad + i); for (const v of order) for (let d = 0; d < a.itemSize; d++) out.push(k === 'position' ? c[d] + (a.getComponent(v, d) - c[d]) * 1.85 : a.getComponent(v, d)); } few.setAttribute(k, new THREE.Float32BufferAttribute(out, a.itemSize)); } if (idx) { const I = []; for (let q = 0; q < keep.length; q++) for (let i = 0; i < 6; i++) I.push(q * 4 + (idx.getX(i) - idx.getX(0) + (idx.getX(0) % 4))); few.setIndex(I); }
+      const N = t.list.length, sw = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3); few.setAttribute('aSway', sw); t.fsw = sw; t.FL = new THREE.InstancedMesh(few, leafMat, N); t.FL.customDepthMaterial = dep; const thin = tg.clone(); shortList(thin, 0.62, 90); const all = thin.drawRange.count; thin.setDrawRange(all, thin.index.count - all); t.FT = new THREE.InstancedMesh(thin, barkMat, N); for (const m of [t.FL, t.FT]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; this.group.add(m); } t.FL.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
+      t.M = t.L.instanceMatrix.array.slice(); t.C = t.L.instanceColor.array.slice(); t.tall = t.list.map((ti, i) => t.sw.array[i * 3 + 2]); t.now = t.list.map((_, i) => i); t.next = []; }
+    this.seen = new THREE.Vector3(1e9, 0, 0); this.look = new THREE.Vector3();
   }
-  showTrees(on) { for (const t of this.treeSets) t.L.visible = t.T.visible = on; }
+  /** Every leaf on the trees near the camera, fewer on the others, none on those behind it that throw no shadow into the picture. */
+  sortTrees(eye, dir) {
+    if (eye.distanceTo(this.seen) < 3 && dir.dot(this.look) > 0.985) return; this.seen.copy(eye); this.look.copy(dir); for (const t of this.treeSets) {
+      const near = [], far = []; t.list.forEach((ti, i) => { const q = this.treeList[ti], x = q.x - eye.x, z = q.z - eye.z, d = Math.hypot(x, z), ahead = (x * dir.x + z * dir.z) / (d || 1); if (d > 26 && ahead < 0.25) return; (d < 48 ? near : far).push(i); }); t.now = near; t.next = far; const fill = (L, T, list) => { list.forEach((i, k) => { L.instanceMatrix.array.set(t.M.subarray(i * 16, i * 16 + 16), k * 16); T.instanceMatrix.array.set(t.M.subarray(i * 16, i * 16 + 16), k * 16); L.instanceColor.array.set(t.C.subarray(i * 3, i * 3 + 3), k * 3); }); L.count = T.count = list.length; L.instanceMatrix.needsUpdate = T.instanceMatrix.needsUpdate = L.instanceColor.needsUpdate = true; L.visible = T.visible = this.treesOn !== false && list.length > 0; }; fill(t.L, t.T, near); fill(t.FL, t.FT, far); }
+  }
+  showTrees(on) { this.treesOn = on; for (const t of this.treeSets) t.L.visible = t.T.visible = t.FL.visible = t.FT.visible = on; this.seen?.set(1e9, 0, 0); }
   lamps() {
     const k = new Kit(), h = 7.4; k.cyl(0, 0, 0, 0.17, 0.7, 0.13, '#4a4f50', S.METAL, 12); k.cyl(0, 0.7, 0, 0.085, h, 0.055, '#4a4f50', S.METAL, 10); k.bar([0, h - 0.05, 0], [0, h + 0.35, -0.7], 0.035, '#4a4f50'); k.bar([0, h + 0.35, -0.7], [0, h + 0.4, -1.7], 0.03, '#4a4f50'); k.soft(0, h + 0.38, -1.95, 0.3, 0.12, 0.75, 0.04, '#53585a', S.METAL); k.box(0, h + 0.315, -1.95, 0.2, 0.02, 0.5, '#e4e2d4', S.PAINT);
     const g = k.geometry(); this.lampSway = new THREE.InstancedBufferAttribute(new Float32Array(LAMPS.length * 3), 3); g.setAttribute('aSway', this.lampSway); const M = new THREE.InstancedMesh(g, surfaceMaterial({ sway: true }), LAMPS.length); M.customDepthMaterial = swayDepth(); const m = new THREE.Matrix4();
@@ -118,7 +129,7 @@ export class City {
   /** Sway comes from the solver's oscillators, which are driven by the same ground motion as the hotel. */
   update(lamp, tree) {
     LAMPS.forEach((l, i) => { const s = l.side > 0 ? 1 : -1; this.lampSway.array[i * 3] = lamp[i * 2] * s; this.lampSway.array[i * 3 + 1] = lamp[i * 2 + 1] * s; }); this.lampSway.needsUpdate = true;
-    const nt = tree.length / 2; for (const { list, sw } of this.treeSets) { list.forEach((ti, i) => { const j = ti % nt; sw.array[i * 3] = tree[j * 2]; sw.array[i * 3 + 1] = tree[j * 2 + 1]; }); sw.needsUpdate = true; }
+    const nt = tree.length / 2; for (const t of this.treeSets) for (const [list, sw] of [[t.now, t.sw], [t.next, t.fsw]]) { list.forEach((i, k) => { const j = t.list[i] % nt, o = k * 3; sw.array[o] = tree[j * 2]; sw.array[o + 1] = tree[j * 2 + 1]; sw.array[o + 2] = t.tall[i]; }); sw.needsUpdate = true; }
   }
   dispose() { this.group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
 }

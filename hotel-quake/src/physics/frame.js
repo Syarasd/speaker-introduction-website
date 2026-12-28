@@ -1,8 +1,11 @@
 // JavaScript side of the WebAssembly frame solver: loads a model and exposes its memory as arrays.
-import wasmB64 from './frame-wasm.js';
+import wasmSimd from './frame-wasm.js';
+import wasmPlain from './frame-plain-wasm.js';
+import { simd } from './simd.js';
 import { ELEM_FIELDS, TRUSS_FIELDS, EF, TF } from './model.js';
 
 const bytes = () => {
+  const wasmB64 = simd ? wasmSimd : wasmPlain;
   if (typeof Buffer !== 'undefined') return Buffer.from(wasmB64, 'base64');
   const s = atob(wasmB64), a = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);

@@ -109,7 +109,7 @@ export class Bodies {
       p.set(A[o] + (B[o] - A[o]) * f, A[o + 1] + (B[o + 1] - A[o + 1]) * f, A[o + 2] + (B[o + 2] - A[o + 2]) * f);
       q.set(A[o + 3] * (1 - f) + B[o + 3] * g, A[o + 4] * (1 - f) + B[o + 4] * g, A[o + 5] * (1 - f) + B[o + 5] * g, A[o + 6] * (1 - f) + B[o + 6] * g).normalize();
       if (S0.piece) { const on = this.birth[id] <= time && !(this.death.get(id) <= time) && (ends || B[o + 1] > -40); if (on !== S0.on) { S0.on = on; this.pieces.show(id, on); } if (on) { POSE[0] = p.x; POSE[1] = p.y; POSE[2] = p.z; POSE[3] = q.x; POSE[4] = q.y; POSE[5] = q.z; POSE[6] = q.w; (S0.P ||= new Float32Array(7)).set(POSE); this.pieces.set(id, POSE, 0); } let same = true; for (let k = 0; k < 7; k++) if (Math.abs(A[o + k] - B[o + k]) > 1e-6) { same = false; break; } if (same && this.birth[id] <= time && !(this.death.get(id) > time)) this.live.delete(id); continue; }
-      if (S0.mesh) { S0.mesh.visible = shown; S0.mesh.position.copy(p); S0.mesh.quaternion.copy(q); continue; }
+      if (S0.mesh) { S0.shown = shown; S0.mesh.visible = shown && !S0.small; S0.mesh.position.copy(p); S0.mesh.quaternion.copy(q); continue; }
       if (S0.index < 0) continue;
       if (S0.turn) q.multiply(TURN);
       s.fromArray(S0.scale); if (!shown) s.setScalar(0); m.compose(p, q, s); m.toArray(S0.pool.mesh.instanceMatrix.array, S0.index * 16); dirty.add(S0.pool);

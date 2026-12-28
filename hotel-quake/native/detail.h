@@ -12,7 +12,7 @@ typedef struct {
   d fc, ec0, esp, ecu, K, ecc, eccu;       // strength, strain at peak, spalling strain, bare-core limit; confinement gain and strains
   d Ec, Es, fy, H, fu, esu, efat;          // steel: yield, hardening, ultimate, rupture straight, rupture after buckling
   d Lp, s, grow, ebc, Lb, tieOpen;         // hinge length, tie spacing, tension growth that lets a bar buckle, crushing strain that does, buckling length, core swelling that opens a tie
-  d pull, spare[3];                        // stress at which badly anchored bottom bars pull out of the joint (0: well anchored)
+  d pull, near[NBF], spare[3];                        // stress at which badly anchored bottom bars pull out of the joint (0: well anchored)
 } Section;
 
 typedef struct { d ep, sig, emax, eg, ref, D, flag, wmax, k; } Bar;     // plastic strain, stress, largest tension, strain taken up by bowing, reference for rupture, fatigue, 1 yielded | 2 buckled | 4 broken | 8 pulled out, largest bow, scatter
@@ -77,8 +77,8 @@ static inline d steel(const Section *S, Bar *q, d e, d bd, d health, int coverGo
   }
   if (s > S->fy + al) { const d dp = (s - S->fy - al) / (S->Es + S->H); q->ep += dp; s -= dp * S->Es; q->flag = (int)q->flag | 1; *Et = S->Es * S->H / (S->Es + S->H); q->D += fl & 2 ? 2.2 * dp : dp; }
   else if (s < -S->fy + al && !(fl & 2)) { const d dp = (s + S->fy - al) / (S->Es + S->H); q->ep += dp; s -= dp * S->Es; q->flag = (int)q->flag | 1; *Et = S->Es * S->H / (S->Es + S->H); q->D -= dp; }
-  // buckling: after enough tension growth the bar has no straight way back; or the concrete that held it is gone
-  if (!((int)q->flag & 2) && s < -0.3 * S->fy && ((q->emax - e > 0 && q->emax > S->grow * q->k * (0.55 + 0.45 * health)) || (coverGone && e < -S->ebc * (0.35 + 0.65 * health)))) { q->flag = (int)q->flag | 2; q->ref = e; q->eg = 1e-5; }
+  // buckling: only once the cover next to the bar is off. After enough tension growth the bar has no straight way back; or the concrete that held it is gone
+  if (!((int)q->flag & 2) && s < -0.3 * S->fy && coverGone && ((q->emax - e > 0 && q->emax > S->grow * q->k * (0.55 + 0.45 * health)) || (e < -S->ebc * (0.35 + 0.65 * health)))) { q->flag = (int)q->flag | 2; q->ref = e; q->eg = 1e-5; }
   // rupture: a straight bar stretches 10-15 %; one that was bent and is pulled again snaps at about 5 %
   const d lim = ((int)q->flag & 2) ? S->efat : S->esu, from = ((int)q->flag & 2) ? q->ref : 0;
   if (e < q->ref) q->ref = e;
@@ -100,7 +100,7 @@ static void section(const Section *S, End *q, d side, const d x[3], d f[3], d T[
   for (int i = 0; i < nb; i++) {
     const d g1 = side * S->by[i], g2 = -side * S->bz[i], e = (x[0] + g1 * x[1] + g2 * x[2]) * iL; d Et;
     // is the cover next to this bar still there?
-    int bare = 0; d best = 1e9; for (int c = 0; c < nc; c++) if (S->cover[c] > 0.5) { const d r = (S->y[c] - S->by[i]) * (S->y[c] - S->by[i]) + (S->z[c] - S->bz[i]) * (S->z[c] - S->bz[i]); if (r < best) { best = r; bare = q->c[c].dm >= 1; } }
+const int bare = q->c[(int)S->near[i]].dm >= 1;
     Bar keep = q->b[i]; const d a = steel(S, &q->b[i], e, S->bd[i], q->health, bare, S->pull > 0 && S->by[i] < 0, &Et) * S->bA[i]; if (!commit) q->b[i] = keep;
     const d t = Et * S->bA[i] * iL;
     f[0] += a; f[1] += a * g1; f[2] += a * g2; T[0] += t; T[1] += t * g1; T[2] += t * g2; T[3] += t * g1 * g1; T[4] += t * g1 * g2; T[5] += t * g2 * g2;
@@ -142,7 +142,15 @@ EXPORT(activate) int activate(int e, int type) {
     End *q = &D->e[s]; const d side = s ? -1 : 1; q->health = 1;
     for (int i = 0; i < (int)S->nb; i++) q->b[i].k = 0.86 + 0.28 * noise01(e * 3.17 + i * 1.93 + s * 41.7);
     d x[3] = { 0, 0, 0 }, f[3], T[6]; const d N = m->N, Mz = m->M[s], My = m->M[s + 2];
-    for (int k = 1; k <= 24; k++) for (int it = 0; it < 6; it++) { const d a = k / 24.0; section(S, q, side, x, f, T, 0); const d r[3] = { a * N - f[0], a * Mz - f[1], a * My - f[2] }; d dx[3]; solve3(T, 1e5, 1e4, 1e4, r, dx); for (int c = 0; c < 3; c++) x[c] += dx[c]; if (it == 5) section(S, q, side, x, f, T, 1); }
+// Load is applied in steps; if the section cannot carry all of it, the last step that it could carry counts.
+    for (int k = 1; k <= 24; k++) {
+      const d a = k / 24.0; d y[3] = { x[0], x[1], x[2] }, res = 1; 
+      for (int it = 0; it < 12; it++) {
+        section(S, q, side, y, f, T, 0); const d r[3] = { a * N - f[0], a * Mz - f[1], a * My - f[2] }; res = (dabs(r[1]) + dabs(r[2])) / m->h + dabs(r[0]); if (res < 2000) break;
+        d dx[3]; solve3(T, 1e5, 1e4, 1e4, r, dx); const d big = dmax(dmax(dabs(dx[1]), dabs(dx[2])) / 0.0006, dabs(dx[0]) / 0.0004), c = big > 1 ? 1 / big : 1; for (int c2 = 0; c2 < 3; c2++) y[c2] += c * dx[c2];
+      }
+      if (res > 40000) break; for (int c2 = 0; c2 < 3; c2++) x[c2] = y[c2]; section(S, q, side, x, f, T, 1);
+    }
     q->u = x[0]; q->phi[0] = x[1]; q->phi[1] = x[2]; q->M[0] = Mz; q->M[1] = My; q->N = N;
     // The plain member already contains the elastic bend of its ends; only what goes beyond that is added.
     const d kz = s ? m->kz22 : m->kz11, ky = s ? m->ky22 : m->ky11, iL = 1 / S->Lp;

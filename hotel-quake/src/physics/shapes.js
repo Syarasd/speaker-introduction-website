@@ -1,7 +1,7 @@
 // Broken-concrete shape library, shared by the physics worker (collision hulls) and the renderer.
 // Slabs break along irregular cells; beams and columns break into blocks with rough ends.
 import { rng } from './rng.js';
-import { SLAB_T, onBuilding } from './building.js';
+import { SLAB_T, onBuilding, panelInfo } from './building.js';
 
 function clip(poly, nx, nz, c) { // keep points with nx*x + nz*z <= c
   const out = [];
@@ -65,4 +65,21 @@ export const rockShapes = Array.from({ length: ROCKS }, (_, k) => {
 });
 
 // Kinds of rigid body the simulation can create. The renderer draws each kind its own way.
-export const KIND = { SLAB: 0, BLOCK: 1, ROCK: 2, BALCONY: 3, WALL: 4, CAR: 5, SIGN: 6, CANOPY: 7, ROOFUNIT: 8, COLUMN: 9, BEAM: 10, PARAPET: 11, FURN: 12 };
+export const KIND = { SLAB: 0, BLOCK: 1, ROCK: 2, BALCONY: 3, WALL: 4, CAR: 5, SIGN: 6, CANOPY: 7, ROOFUNIT: 8, COLUMN: 9, BEAM: 10, PARAPET: 11, FURN: 12, PIECE: 13 };
+
+// ---- how a floor panel cracks ----
+/** What a loose piece is made of. */
+export const MAT = { COLUMN: 0, BEAM: 1, SLAB: 2, CORE: 3, PARTITION: 4, FACADE: 5, BALCONY: 6 };
+const EDGE = 0.25;     // half a beam: that strip of floor stays on the beam
+const panelCuts = new Map(); onBuilding(() => panelCuts.clear());
+/** Convex outlines of the parts panel p comes apart into: its own yield lines, never the same twice. Coordinates from the panel's middle. */
+export function slabParts(p) {
+  let c = panelCuts.get(p); if (c) return c; const { w, d } = panelInfo(p), r = rng(p * 7919 + 13), X = w / 2 - EDGE, Z = d / 2 - EDGE, n = w * d > 30 ? 2 + Math.floor(r() * 3) : w * d > 14 ? 2 : 1; let list = [{ poly: [[-X, -Z], [-X, Z], [X, Z], [X, -Z]], raw: [2, 2, 2, 2] }];     // raw 2: torn from the beam, 1: cracked through
+  const area = (P) => Math.abs(P.reduce((s, a, i) => { const b = P[(i + 1) % P.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+  while (list.length < n) {
+    list.sort((a, b) => area(b.poly) - area(a.poly)); const { poly, raw } = list.shift(), cx = poly.reduce((s, q) => s + q[0], 0) / poly.length, cz = poly.reduce((s, q) => s + q[1], 0) / poly.length, sx = Math.max(...poly.map((q) => q[0])) - Math.min(...poly.map((q) => q[0])), sz = Math.max(...poly.map((q) => q[1])) - Math.min(...poly.map((q) => q[1])), an = (sx > sz ? 0 : Math.PI / 2) + (r() - 0.5) * 1.5, nx = Math.cos(an), nz = Math.sin(an), at = cx * nx + cz * nz + (r() - 0.5) * 0.3 * Math.max(sx, sz);
+    const side = (sg) => { const P = [], R = []; let cutAt = -1; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], da = (a[0] * nx + a[1] * nz - at) * sg, db = (b[0] * nx + b[1] * nz - at) * sg; if (da <= 0) { P.push(a); R.push(raw[i]); } if (da <= 0 !== db <= 0) { const t = da / (da - db); P.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); if (da <= 0) { R.push(1); cutAt = P.length - 1; } else R.push(raw[i]); } } void cutAt; return { poly: P, raw: R }; };
+    list.push(side(1), side(-1));
+  }
+  panelCuts.set(p, list); return list;
+}

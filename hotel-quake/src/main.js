@@ -18,6 +18,7 @@ import { Recorder } from './ui/recorder.js';
 import { Sound } from './ui/audio.js';
 import { UI } from './ui/ui.js';
 
+const MARKS = new Set(['detail', 'bend', 'joint', 'cut', 'tie', 'untie']);
 const QUALITY = {
   low: { ratio: 0.8, shadow: 1024, every: 6, dust: 0.45, ao: false }, medium: { ratio: 1.25, shadow: 2048, every: 2, dust: 0.8, ao: true }, high: { ratio: 2, shadow: 4096, every: 1, dust: 1, ao: true },
 };
@@ -57,13 +58,13 @@ class App {
   receive(d) {
     if (d.type === 'error') return this.fail(d.message);
     if (d.type === 'ready') {
-      this.info = d; const moved = JSON.stringify(d.params) !== JSON.stringify(B.params); setBuilding(d.params); if (moved) { this.site(); this.saved = {}; this.setCamera(this.cam); } this.Xi = new Float32Array(NN * 3); this.Qi = new Float32Array(NN * 4); this.preview.hide(); this.buildHotel(d); this.snaps = []; this.events = []; this.shown = 0; this.rec.clear(); this.fx.reset(); this.leaveReplay(); this.ui.ready(d); return;
+      this.info = d; const moved = JSON.stringify(d.params) !== JSON.stringify(B.params); setBuilding(d.params); if (moved) { this.site(); this.saved = {}; this.setCamera(this.cam); } this.Xi = new Float32Array(NN * 3); this.Qi = new Float32Array(NN * 4); this.preview.hide(); this.marks = []; this.markAt = 0; this.markT = -1; this.buildHotel(d); this.snaps = []; this.events = []; this.marks = []; this.markAt = 0; this.markT = -1; this.shown = 0; this.rec.clear(); this.fx.reset(); this.leaveReplay(); this.ui.ready(d); return;
     }
     if (d.type === 'record') return this.ui.record(d);
     if (d.type !== 'frame' || !this.hotel) return;
     const v = viewFrame(d.buffer); v.msg = d;
-    for (const e of d.events) { if (e.k === 'spawn') this.bodies.spawn(e); else { this.events.push(e); this.fx.event(e, MODULES); } }
-    this.fx.flush(); this.rec.add(v, d.events.filter((e) => e.k !== 'spawn'));
+    const loud = []; for (const e of d.events) { if (e.k === 'root') this.bodies.pieces.root(e); else if (e.k === 'spawn') this.bodies.spawn(e); else if (e.k === 'gone') { this.bodies.death.set(e.id, e.t); this.bodies.live.add(e.id); } else if (MARKS.has(e.k)) this.marks.push(e); else { loud.push(e); this.events.push(e); this.fx.event(e, MODULES); } }
+    this.fx.flush(); this.rec.add(v, loud);
     this.snaps.push(v); this.rate = d.rate; this.running = d.running; this.ui.frame(v, d);
     if (this.snaps.length === 1) { v.applied = true; this.bodies.advance(v.moved); this.bodies.advance(v.moved); document.getElementById('loading').hidden = true; document.getElementById('loading').style.display = 'none'; }
   }
@@ -80,7 +81,7 @@ class App {
   rebuild(params) { this.send('reset', { building: params }); }
   buildHotel(d) {
     if (this.hotel) { this.world.remove(this.hotel.group, this.bodies.group, this.fixGroup); this.hotel.dispose(); }
-    this.hotel = new Hotel(); this.world.add(this.hotel.group); this.bodies = new Bodies(this.hotel.look, this.carMat); this.world.add(this.bodies.group);
+    this.hotel = new Hotel(); this.world.add(this.hotel.group); this.bodies = new Bodies(this.hotel.look, this.carMat, { steelMat: this.hotel.members.steelMat, bars: (e) => this.hotel.members.sectionOf(e), members: this.hotel.members }); this.world.add(this.bodies.group);
     this.fixGroup = new THREE.Group(); this.fixtures = d.fixtures.map((f) => { const m = new THREE.Mesh(fixtureGeometry(f.kind, f.size), this.fixMat); m.castShadow = m.receiveShadow = true; this.fixGroup.add(m); return m; }); this.world.add(this.fixGroup); if (this.cam === 'cutaway') this.hotel.setCutaway(true); if (this.cam === 'room' || this.cam === 'lobby') this.hotel.glassMat.opacity = 0.12;
   }
 
@@ -113,6 +114,8 @@ class App {
     if (this.cam === 'lobby') { C.position.set(Math.max(B.x0 + 1.6, B.entranceX - 16.75) + d[0], 1.62 + d[1], (2 * B.roomDepth + B.corridor) * 0.776 + d[2]).add(this.shake); const v = aim(Math.PI - 0.95 - L.yaw * -0.3, L.pitch); C.lookAt(C.position.clone().add(v)); return; }
     const m = this.rooms.room.matrix, p = new THREE.Vector3((ROOM.w * 2) / 3, 1.58, ROOM.d - ROOM.bathD - 0.06).applyMatrix4(m); p.x += d[0]; p.y += d[1]; p.z += d[2]; C.position.copy(p); const v = aim(Math.PI + 0.12 - L.yaw, L.pitch); v.transformDirection(m); C.up.set(m.elements[4], m.elements[5], m.elements[6]); C.lookAt(p.clone().add(v));
   }
+  /** Brings the damage picture to time t, forwards or back. */
+  marksTo(t) { const M = this.hotel.members; if (t < this.markT - 1e-6) { M.reset(); this.markAt = 0; for (let i = 0; i < this.bodies.count; i++) this.bodies.live.add(i); } this.markT = t; while (this.markAt < this.marks.length && this.marks[this.markAt].t <= t + 1e-6) M.mark(this.marks[this.markAt++]); }
   paused() { return this.replay ? !this.replay.playing : !this.running; }
 
   // ---- replay ----------------------------------------------------------------------------------
@@ -148,7 +151,7 @@ class App {
     const now = performance.now(), dt = Math.min(0.1, (now - this.clock) / 1000); this.clock = now; this.frameNo++; this.fps += (1 / Math.max(dt, 0.001) - this.fps) * 0.05; if (!this.hotel || !this.snaps.length) return;
     this.ui.poll(dt); const { s, f, t } = this.replay ? this.replayState(dt) : this.liveState(dt), head = s.head;
     this.world.position.set(head[H.d], head[H.d + 1], head[H.d + 2]);
-    this.hotel.update(this.Xi, this.Qi, s); this.bodies.draw(f, s.cars, t, head[H.car], head[H.car + 1]); this.city.update(s.lamp, s.tree); this.fx.setTime(t);
+    this.marksTo(t); const pair = this.replay ? [this.rec.frames[this.replay.i].t, s.t] : [this.snaps[0].head[0], s.head[0]]; this.bodies.t0 = pair[0]; this.bodies.t1 = pair[1]; this.bodies.draw(f, s.cars, t, head[H.car], head[H.car + 1]); this.hotel.update(this.Xi, this.Qi, s, this.camera, (id) => this.bodies.at(id)); this.city.update(s.lamp, s.tree); this.fx.setTime(t);
     this.fixtures.forEach((m, i) => { const o = i * 8, F = s.fix; m.visible = F[o] > 0.5; m.position.set(F[o + 1], F[o + 2], F[o + 3]); m.quaternion.set(F[o + 4], F[o + 5], F[o + 6], F[o + 7]); });
     const roomSeen = s.head[H.roomAlive] > 0 && this.cam !== 'cutaway' && !s.gone[ROOM.level * PER_FLOOR + B.panels[ROOM.panel].j[0]]; this.rooms.update(this.Xi, s.room, roomSeen, dt); this.rooms.pendant.rotation.set(-head[H.pend + 1], 0, head[H.pend]); this.rooms.lobbyMesh.visible = this.cam !== 'cutaway';
     this.placeCamera(dt, head);

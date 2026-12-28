@@ -74,7 +74,7 @@ export class MemberField {
 
 /** The block where beams and column meet. x along the frame, u up, z across. k: 0 sound .. 1 shattered; sink: how far the column has pushed in. */
 export class JointField {
-  constructor({ bx, bz, h, seed = 0 }) { Object.assign(this, { bx, bz, h }); this.o = [seed * 4.1 + 0.3, seed * 6.7, seed * 2.9]; this.dmg = null; }
+  constructor({ bx, bz, h, seed = 0, wall = false }) { Object.assign(this, { bx, bz, h, wall }); this.o = [seed * 4.1 + 0.3, seed * 6.7, seed * 2.9]; this.dmg = null; }
   lo() { return [-this.bx / 2, -this.h / 2, -this.bz / 2]; }
   hi() { return [this.bx / 2, this.h / 2, this.bz / 2]; }
   set(dmg) { this.dmg = dmg; }
@@ -83,8 +83,10 @@ export class JointField {
     if (!D || v < 0 || D.k < 0.02) return v;
     const nA = coarse(x + this.o[0], u + this.o[1], z + this.o[2]), nB = fine(x + this.o[0], u + this.o[1], z + this.o[2]), k = D.k, X = x / (this.bx / 2), U = u / (this.h / 2);
     // two diagonal cracks, one for each direction of shaking, open grooves once they work
-    const a = Math.abs(X - U) * 0.3 + 0.05 * nA * 0.5, b = Math.abs(X + U) * 0.3 + 0.05 * nB * 0.5, w = 0.004 + 0.02 * k, g = Math.min(Math.abs(a), Math.abs(b)); if (k > 0.12) v = Math.min(v, Math.max(g - w, 0.05 + 0.1 * k - dz));
+    const sc = this.wall ? 1.1 : 0.3, a = Math.abs(X - U) * sc + 0.025 * nA * (this.wall ? 4 : 1), b = Math.abs(X + U) * sc + 0.025 * nB * (this.wall ? 4 : 1), w = 0.004 + 0.02 * k, g = Math.min(Math.abs(a), Math.abs(b)); if (k > 0.12) v = Math.min(v, Math.max(g - w, 0.05 + 0.1 * k - dz));
     // the wedges at the corners come off first, then the middle of the faces, then the core behind the bars
+    if (this.wall) { // a wall keeps its face between the cracks; the crack lips spall and the toes at its lower corners crush
+      const lip = COVER * 0.9 * clamp((0.02 + 0.2 * smooth(0.35, 1, k) * (0.6 + 0.8 * nA) - g) / 0.05, 0, 1) * smooth(0.3, 0.5, k), toe = 1.22 - 0.42 * smooth(0.25, 0.95, k) + 0.1 * nA, m = Math.abs(X) * 0.75 + Math.abs(U) * 0.5, off = clamp((m - toe) / 0.1, 0, 1), deep = Math.max(lip, off * (COVER + 0.12 * smooth(0.5, 1, k))); if (deep > 0.004) { const q = Math.min(1, deep / 0.03); v = Math.min(v, dz - deep - q * (0.012 * nB + 0.02 * nA)); } return v; }
     const corner = (Math.abs(X) + Math.abs(U)) / 2, rad = Math.hypot(X, U), edge = 1.06 - 0.75 * smooth(0.12, 0.7, k) + 0.12 * nA; let deep = COVER * clamp((corner - edge) / 0.08, 0, 1);
     deep = Math.max(deep, COVER * clamp((2.1 * smooth(0.36, 0.95, k) - 0.75 - 0.35 * corner + 0.62 * coarse(x * 0.55 + this.o[2], u * 0.55 + this.o[0], z * 0.55)) / 0.1, 0, 1)); if (k > 0.6) deep += this.bz * 0.32 * smooth(0.6, 1, k) * clamp(1.15 - rad * 0.95 + 0.4 * nA, 0, 1);
     if (deep > 0.004) { const q = Math.min(1, deep / 0.03), r = q * (0.012 * nB + (deep > COVER * 1.2 ? 0.035 : 0.012) * nA); v = Math.min(v, dz - deep - r); if (k > 0.35) v = Math.min(v, dx - deep * 0.8 - r); }

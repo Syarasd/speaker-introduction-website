@@ -7,6 +7,7 @@ import { Kit, SURF as S } from './kit.js';
 import { surfaceMaterial } from './materials.js';
 import { carGeometry } from './cars.js';
 import { furnitureGeometry } from './furnishings.js';
+import { Pieces } from './pieces.js';
 
 const rnd = (seed) => { let s = seed * 12.9898 + 4.1414; return () => { s = Math.sin(s) * 43758.5453; s -= Math.floor(s); return s; }; };
 const REBAR = '#6a4a36', AGG = '#aaa69c';
@@ -71,9 +72,10 @@ class Pool {
 }
 
 export class Bodies {
-  constructor(look, carMat) {
+  constructor(look, carMat, app) {
     this.group = new THREE.Group(); this.look = look; const M = surfaceMaterial({ instanced: true, damage: true, old: look.solid }); this.mat = M; this.plain = surfaceMaterial({}); this.carMat = carMat;
     this.pools = {}; this.slot = new Array(MAXB).fill(null); this.cur = new Float32Array(MAXB * 7); this.prev = new Float32Array(MAXB * 7); this.count = 0; this.cars = []; this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.p = new THREE.Vector3(); this.s = new THREE.Vector3(); this.birth = new Float32Array(MAXB).fill(1e9); this.live = new Set();
+    this.pieces = new Pieces(app); this.group.add(this.pieces.group); this.death = new Map(); this.t0 = 0; this.t1 = 0;
     this.make = { block: (v) => new Pool(this.group, blockGeo(v + 1), M, 900, true), beam: (v) => new Pool(this.group, blockGeo(v + 11, true, '#b5afa2'), M, 500, true), slab: (i) => new Pool(this.group, slabGeo(slabShapes[i], i + 1), M, 140, true), plate: (t) => new Pool(this.group, plateGeo(PANEL_SIZE[t][0] - 0.1, PANEL_SIZE[t][1] - 0.1, 70 + t), M, 200, true), rock: (v) => new Pool(this.group, rockGeo(rockShapes[v], v + 40), M, 260, true), wall: (v) => new Pool(this.group, wallGeo(look, v + 21), M, 700, true), balcony: () => new Pool(this.group, balconyGeo(look), M, 420, true) };
   }
   pool(key, v) { const k = key + v; return (this.pools[k] ||= this.make[key](v)); }
@@ -84,12 +86,13 @@ export class Bodies {
     else if (kind === KIND.SLAB) { P = shape >= 0 ? this.pool('slab', shape) : this.pool('plate', PANEL_SIZE.reduce((k, [w, d], i) => (Math.abs(w - 0.1 - size[0]) + Math.abs(d - 0.1 - size[2]) < 0.02 ? i : k), 0)); scale = [1, 1, 1]; }
     else if (kind === KIND.ROCK) P = this.pool('rock', shape % 6); else if (kind === KIND.WALL) P = this.pool('wall', v3); else if (kind === KIND.BALCONY) P = this.pool('balcony', 0);
     const s = { id, kind, scale, turn, pool: P, index: P ? P.take(seed) : -1, mesh: null };
-    if (!P) {
+    if (kind === KIND.PIECE) { s.piece = true; this.pieces.add(ev, this.look); }
+    else if (!P) {
       const geo = kind === KIND.CAR ? carGeometry(shape, this.cars.length) : kind === KIND.FURN ? furnitureGeometry(shape) : fixtureGeometry(kind, size);
       s.mesh = new THREE.Mesh(geo, kind === KIND.CAR ? this.carMat : this.plain); s.mesh.castShadow = s.mesh.receiveShadow = true; s.mesh.visible = false; s.size = size; if (kind === KIND.CAR) this.cars.push(s); this.group.add(s.mesh);
     }
     this.slot[id] = s; this.birth[id] = ev.t; this.live.add(id); this.count = Math.max(this.count, id + 1);
-    const o = id * 7; this.cur.set([ev.x, ev.y, ev.z, 0, 0, 0, 1], o); this.prev.set([ev.x, ev.y, ev.z, 0, 0, 0, 1], o);
+    const o = id * 7, q = ev.q || [0, 0, 0, 1]; this.cur.set([ev.x, ev.y, ev.z, ...q], o); this.prev.set([ev.x, ev.y, ev.z, ...q], o); if (ev.q) (this.seen ||= new Set()).add(id);
   }
   /** New snapshot: remember where moving bodies were and where they are now. */
   advance(moved) {
@@ -101,9 +104,10 @@ export class Bodies {
     for (const id of this.live) {
       const S0 = this.slot[id]; if (!S0) continue; const o = id * 7; let still = true;
       const shown = this.birth[id] <= time + 0.02 && B[o + 1] > -40;
-      const f = Math.min(1, Math.max(0, alpha)), dq = A[o + 3] * B[o + 3] + A[o + 4] * B[o + 4] + A[o + 5] * B[o + 5] + A[o + 6] * B[o + 6], g = dq < 0 ? -f : f;
+      let f = Math.min(1, Math.max(0, alpha)); if (S0.piece && this.birth[id] > this.t0 && this.birth[id] <= time) f = Math.min(1, Math.max(0, (time - this.birth[id]) / Math.max(1e-4, this.t1 - this.birth[id]))); const dq = A[o + 3] * B[o + 3] + A[o + 4] * B[o + 4] + A[o + 5] * B[o + 5] + A[o + 6] * B[o + 6], g = dq < 0 ? -f : f;
       p.set(A[o] + (B[o] - A[o]) * f, A[o + 1] + (B[o + 1] - A[o + 1]) * f, A[o + 2] + (B[o + 2] - A[o + 2]) * f);
       q.set(A[o + 3] * (1 - f) + B[o + 3] * g, A[o + 4] * (1 - f) + B[o + 4] * g, A[o + 5] * (1 - f) + B[o + 5] * g, A[o + 6] * (1 - f) + B[o + 6] * g).normalize();
+      if (S0.piece) { const on = this.birth[id] <= time && !(this.death.get(id) <= time) && B[o + 1] > -40; if (on !== S0.on) { S0.on = on; this.pieces.show(id, on); } if (on) { POSE[0] = p.x; POSE[1] = p.y; POSE[2] = p.z; POSE[3] = q.x; POSE[4] = q.y; POSE[5] = q.z; POSE[6] = q.w; (S0.P ||= new Float32Array(7)).set(POSE); this.pieces.set(id, POSE, 0); } let same = true; for (let k = 0; k < 7; k++) if (Math.abs(A[o + k] - B[o + k]) > 1e-6) { same = false; break; } if (same && this.birth[id] <= time && !(this.death.get(id) > time)) this.live.delete(id); continue; }
       if (S0.mesh) { S0.mesh.visible = shown; S0.mesh.position.copy(p); S0.mesh.quaternion.copy(q); continue; }
       if (S0.index < 0) continue;
       if (S0.turn) q.multiply(TURN);
@@ -114,6 +118,9 @@ export class Bodies {
     for (const P of dirty) P.mesh.instanceMatrix.needsUpdate = true;
     this.cars.forEach((c, i) => { const k = crushed[i] / 250; c.mesh.scale.set(1 + k * 0.05, 1 - k * 0.62, 1 + k * 0.08); if (k > 0) c.mesh.position.y -= k * 0.31 * c.size[1]; else { const o = c.id * 7, B = this.cur; c.mesh.position.set(B[o], B[o + 1], B[o + 2]); c.mesh.quaternion.set(B[o + 3], B[o + 4], B[o + 5], B[o + 6]); q.set(-rockZ * 0.55, 0, rockX * 0.4, 1).normalize(); c.mesh.quaternion.premultiply(q); c.mesh.position.x += rockX * 0.3; c.mesh.position.z += rockZ * 0.3; } });
   }
-  reset() { for (const k in this.pools) { const P = this.pools[k]; P.n = 0; P.mesh.count = 0; } for (const s of this.slot) if (s?.mesh) this.group.remove(s.mesh); this.slot.fill(null); this.live.clear(); this.seen = new Set(); this.cars = []; this.count = 0; this.birth.fill(1e9); }
+  reset() { for (const k in this.pools) { const P = this.pools[k]; P.n = 0; P.mesh.count = 0; } for (const s of this.slot) if (s?.mesh) this.group.remove(s.mesh); this.slot.fill(null); this.live.clear(); this.seen = new Set(); this.cars = []; this.count = 0; this.birth.fill(1e9); this.death.clear(); }
+  /** Pose of a piece as last drawn. */
+  at(id) { const S = this.slot[id]; if (!S || (S.piece && !S.on)) return null; const o = S.P ? 0 : id * 7, B = S.P || this.cur; return { p: [B[o], B[o + 1], B[o + 2]], q: [B[o + 3], B[o + 4], B[o + 5], B[o + 6]] }; }
 }
+const POSE = new Float32Array(7);
 const TURN = new THREE.Quaternion(0, 0, Math.SQRT1_2, Math.SQRT1_2);

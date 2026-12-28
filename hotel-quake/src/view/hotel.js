@@ -6,6 +6,8 @@ import { MODULES } from '../physics/facade.js';
 import { ROOM } from '../physics/furniture.js';
 import { Kit, SURF as S } from './kit.js';
 import { surfaceMaterial, TEX, shared } from './materials.js';
+import { Members } from './members.js';
+import { Floors } from './pieces.js';
 
 const LOOK = {
   1970: { wall: '#cfc8b8', trim: '#b9b1a0', accent: '#b07a3c', panel: '#8d8a80', frame: '#6d6a63', rail: '#d3cdbf', core: '#c4bba8', gable: '#cbc3b1', solid: true },
@@ -132,13 +134,11 @@ export class Hotel {
     this.structure = new THREE.Group(); this.skin = new THREE.Group(); this.inside = new THREE.Group(); this.group.add(this.structure, this.skin, this.inside);
 
     // structure
-    this.cols = new Parts(this.structure, unitGeo(L.trim, S.CONCRETE), this.matS, NCOL * 2, { damage: true });
-    this.breaks = [0, 1, 2].map((v) => new Parts(this.structure, breakGeo(v + 3), this.matS, NCOL * 2, { damage: true }));
-    this.beams = new Parts(this.structure, unitGeo('#b5afa2', S.CONCRETE), this.matS, NELEM - NCOL, { damage: true });
-    const seeds = (p) => { for (let i = 0; i < p.dmg.count; i++) p.dmg.array[i * 4 + 3] = ((i * 0.618) % 1); }; [this.cols, this.beams, ...this.breaks].forEach(seeds);
+this.members = new Members(this.structure, this.model, L.solid);
+    const seeds = (p) => { for (let i = 0; i < p.dmg.count; i++) p.dmg.array[i * 4 + 3] = ((i * 0.618) % 1); };
     this.coreWalls = this.model.walls.map((w, i) => ({ ...w, i })).filter((w) => w.kind === 'core');
     if (this.coreWalls.length) { this.coreParts = new Parts(this.structure, unitGeo('#c9c3b6', S.CONCRETE), this.matS, this.coreWalls.length, { damage: true }); seeds(this.coreParts); }
-    this.buildSlabs();
+    this.members.walls = this.coreWalls.map((w) => ({ ...w, h: STORY_H[w.story] - SLAB_T })); this.floors = new Floors(this.structure, this.members.mats.floor); this.buildSlabs();
     this.pose = makePose(); this.panelNodes = Array.from({ length: NPANEL }, (_, p) => panelNodes(p));
 
     // facade: one instanced mesh per kind of module, glass drawn separately
@@ -201,7 +201,7 @@ export class Hotel {
     const P = this.sp, N = this.sn, D = this.sd, per = 36, c = [];
     for (let p = 0; p < NPANEL; p++) {
       const o = p * per * 3;
-      if (panel[p] === 2) { if (P[o] !== 0 || P[o + 3] !== 0) P.fill(0, o, o + per * 3); continue; }
+      if (panel[p] === 2 || this.floors.near.has(p)) { if (P[o] !== 0 || P[o + 3] !== 0) P.fill(0, o, o + per * 3); continue; }
       const q = this.panelNodes[p], [a, b, d, e] = q; // a (x0,z0) b (x1,z0) d (x0,z1) e (x1,z1)
       let ux = X[b * 3] - X[a * 3] + X[e * 3] - X[d * 3], uy = X[b * 3 + 1] - X[a * 3 + 1] + X[e * 3 + 1] - X[d * 3 + 1], uz = X[b * 3 + 2] - X[a * 3 + 2] + X[e * 3 + 2] - X[d * 3 + 2];
       let vx = X[d * 3] - X[a * 3] + X[e * 3] - X[b * 3], vy = X[d * 3 + 1] - X[a * 3 + 1] + X[e * 3 + 1] - X[b * 3 + 1], vz = X[d * 3 + 2] - X[a * 3 + 2] + X[e * 3 + 2] - X[b * 3 + 2];
@@ -217,40 +217,9 @@ export class Hotel {
   }
 
   /** Draws state `f`: X and Q are interpolated node arrays, the byte arrays come from the newest snapshot. */
-  update(X, Q, f) {
+  update(X, Q, f, camera, bodyPose) {
     const P = this.pose, gone = f.gone, EI = this.model.ei;
-    this.breaks.forEach((b) => b.begin());
-    // columns, drawn as an upper and a lower half so that a crushed one can come apart in the middle
-    for (let e = 0; e < NCOL; e++) {
-      const a = EI[e * 6], b = EI[e * 6 + 1], s = colSize(Math.floor(e / PER_FLOOR)), st = f.state[e], cr = f.crush[e] / 250, k = e * 2, v = e % 3;
-      const flex = f.damage[e] / 250, sh = f.shear[e] / 250;
-      if (st === 2 || cr > 0.35) {
-        // stubs left on each joint; the length shrinks as the shaft crushes
-        const h = STORY_H[Math.floor(e / PER_FLOOR)] - BEAM_D, open = st === 2 ? 1 : (cr - 0.35) / 0.65;
-        let L = 1e9; if (st !== 2) { columnPose(X, Q, a, b, P); L = P.len; } else L = 0.75 + 0.5 * ((e * 0.618) % 1);
-        for (let i = 0; i < 2; i++) {
-          const n = i ? b : a; if (gone[n]) { this.cols.hide(k + i); continue; }
-          const y = this.axis(Q, n, 0, 1, 0, 0), x = this.axis(Q, n, 1, 0, 0, 1), z = this.axis(Q, n, 0, 0, 1, 2), sg = i ? -1 : 1;
-          const len = Math.max(0.12, st === 2 ? L * 0.5 : (L / 2) * (1 - 0.28 * open)), o = [X[n * 3], X[n * 3 + 1], X[n * 3 + 2]]; if (i) for (let q = 0; q < 3; q++) o[q] -= y[q] * BEAM_D;
-          const w = s * (1 - 0.12 * open);
-          this.cols.set(k + i, x, w, y, len, z, w, o[0] + y[0] * sg * len / 2, o[1] + y[1] * sg * len / 2, o[2] + y[2] * sg * len / 2); this.cols.damage(k + i, flex, Math.max(sh, 0.8), 0.3 + 0.22 * ((e * 0.37) % 1));
-          { const q = v, bi = this.breaks[q].next(); const yy = [y[0] * sg, y[1] * sg, y[2] * sg], zz = [z[0] * sg, z[1] * sg, z[2] * sg]; this.breaks[q].set(bi, x, s, yy, 1, zz, s, o[0] + yy[0] * len, o[1] + yy[1] * len, o[2] + yy[2] * len); this.breaks[q].damage(bi, flex, sh, 1); }
-          void h;
-        }
-      } else {
-        if (gone[a] || gone[b]) { this.cols.hide(k); this.cols.hide(k + 1); continue; }
-        columnPose(X, Q, a, b, P); const h = P.len / 2, y = P.ey;
-        for (let i = 0; i < 2; i++) { const t = i ? h / 2 : -h / 2; this.cols.set(k + i, P.ex, s, y, h + 0.002, P.ez, s, P.p[0] + y[0] * t, P.p[1] + y[1] * t, P.p[2] + y[2] * t); this.cols.damage(k + i, flex, sh, cr); }
-      }
-    }
-    this.cols.flush(); this.breaks.forEach((b) => b.end());
-    for (let e = NCOL; e < NELEM; e++) {
-      const i = e - NCOL, a = EI[e * 6], b = EI[e * 6 + 1];
-      if (f.state[e] === 2 || gone[a] || gone[b]) { this.beams.hide(i); continue; }
-      beamPose(X, Q, a, b, !isXBeam(e), beamHalf(e), P);
-      this.beams.set(i, P.ex, P.len, P.ey, BEAM_D - SLAB_T, P.ez, BEAM_B, P.p[0], P.p[1], P.p[2]); this.beams.damage(i, f.damage[e] / 250, 0, 0);
-    }
-    this.beams.flush();
+void P; void gone; void EI; this.members.wallState = f.walls; this.members.update(X, Q, f, camera, bodyPose); this.floors.update(X, f, camera, this.panelNodes);
     this.updateSlabs(X, f.panel, f.crack);
     if (this.coreParts) this.updateCore(X, f);
     if (this.skin.visible) this.updateFacade(X, f);
@@ -291,7 +260,7 @@ export class Hotel {
       if (f.gone[a] || f.gone[b] || f.gone[c] || f.gone[d] || st >= 250) return C.hide(j);
       for (let k = 0; k < 3; k++) { ex[k] = (X[b * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[c * 3 + k]) / (2 * len); ey[k] = (X[c * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[b * 3 + k]) / (2 * h); }
       ez[0] = ex[1] * ey[2] - ex[2] * ey[1]; ez[1] = ex[2] * ey[0] - ex[0] * ey[2]; ez[2] = ex[0] * ey[1] - ex[1] * ey[0]; const l = 1 / (Math.hypot(...ez) || 1); for (let k = 0; k < 3; k++) ez[k] *= l;
-      const H = h - SLAB_T; C.set(j, ex, len - 0.7, ey, H, ez, w.thick, (X[a * 3] + X[b * 3]) / 2 + ey[0] * H / 2, (X[a * 3 + 1] + X[b * 3 + 1]) / 2 + ey[1] * H / 2, (X[a * 3 + 2] + X[b * 3 + 2]) / 2 + ey[2] * H / 2); C.damage(j, Math.min(1, st / 230), st / 300, 0);
+      const H = h - SLAB_T; C.set(j, ex, len - 0.7, ey, H, ez, w.thick, (X[a * 3] + X[b * 3]) / 2 + ey[0] * H / 2, (X[a * 3 + 1] + X[b * 3 + 1]) / 2 + ey[1] * H / 2, (X[a * 3 + 2] + X[b * 3 + 2]) / 2 + ey[2] * H / 2); if (this.members.wall(j, ex, ey, ez, [0, 1, 2].map((k) => (X[a * 3 + k] + X[b * 3 + k]) / 2 + ey[k] * H / 2), st / 250)) return C.hide(j); C.damage(j, 0, Math.min(1, st / 190), st > 200 ? 0.35 : 0);
     });
     C.flush();
   }

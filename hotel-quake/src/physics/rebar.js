@@ -21,7 +21,7 @@ export function beamBars(b, h, top, bottom, tieBar) {
 
 export const SECTION_FIELDS = (() => { const f = {}; let o = 0; const add = (n, k = 1) => { f[n] = o; o += k; };
   add('nc'); add('nb'); add('y', NCF); add('z', NCF); add('A', NCF); add('cover', NCF); add('by', NBF); add('bz', NBF); add('bA', NBF); add('bd', NBF);
-  for (const n of ['fc', 'ec0', 'esp', 'ecu', 'K', 'ecc', 'eccu', 'Ec', 'Es', 'fy', 'H', 'fu', 'esu', 'efat', 'Lp', 's', 'grow', 'ebc', 'Lb', 'tieOpen', 'pull']) add(n); add('spare', 3); f.size = o; return f; })();
+  for (const n of ['fc', 'ec0', 'esp', 'ecu', 'K', 'ecc', 'eccu', 'Ec', 'Es', 'fy', 'H', 'fu', 'esu', 'efat', 'Lp', 's', 'grow', 'ebc', 'Lb', 'tieOpen', 'pull']) add(n); add('near', NBF); add('spare', 3); f.size = o; return f; })();
 
 /** Fills one Section struct. q: { b, h, bars, props, L, ax } with props from model.properties(). */
 export function writeSection(o, { b, h, bars, props, L, ax = 0.3, flange = 0, pull = 0 }) {
@@ -29,6 +29,7 @@ export function writeSection(o, { b, h, bars, props, L, ax = 0.3, flange = 0, pu
   let n = 0; o.fill(0); for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { o[F.y + n] = (ey[i] + ey[i + 1]) / 2; o[F.z + n] = (ez[j] + ez[j + 1]) / 2; o[F.A + n] = (ey[i + 1] - ey[i]) * (ez[j + 1] - ez[j]); o[F.cover + n] = i === 0 || i === 5 || j === 0 || j === 5 ? 1 : 0; n++; }
   if (flange) for (const s of [-1, 1]) { o[F.y + n] = h / 2 - 0.02; o[F.z + n] = s * (b / 2 + flange / 4); o[F.A + n] = (flange / 2) * 0.16; o[F.cover + n] = 0; n++; }
   o[F.nc] = n; o[F.nb] = bars.length; bars.forEach((q, i) => { o[F.by + i] = q.y; o[F.bz + i] = q.z; o[F.bd + i] = q.d; o[F.bA + i] = (Math.PI * q.d * q.d) / 4; });
+  bars.forEach((q, i) => { let best = 1e9; for (let c = 0; c < n; c++) if (o[F.cover + c] > 0.5) { const r = (o[F.y + c] - q.y) ** 2 + (o[F.z + c] - q.z) ** 2; if (r < best) { best = r; o[F.near + i] = c; } } });
   const { fc, fy, tieArea, tieSpacing: s } = props, bc = b - 2 * COVER, d = bars[0].d, close = s <= 0.16;
   // Confinement after Mander: ties work through the bars they hold; without crossties only the corners are held.
   const rx = tieArea / (s * bc), gap = close ? bars.length * Math.pow((4 * bc) / bars.length, 2) : 4 * bc * bc, ke = clamp((1 - s / (2 * bc)) ** 2 * (1 - gap / (6 * bc * bc)), 0.05, 0.9), fl = ke * rx * fy;
@@ -37,7 +38,7 @@ export function writeSection(o, { b, h, bars, props, L, ax = 0.3, flange = 0, pu
     Lp: Math.max(0.45 * h, 0.08 * (L / 2) + 0.022 * (fy / 1e6) * d), s,
     // tension growth after which a bar buckles when it is pressed back (Feng, Kowalsky & Nau 2015)
     grow: Math.max(0.003, 0.03 + (700 * 2 * rx * fy) / 200e9 - 0.1 * ax), ebc: clamp(0.003 * Math.pow(10.3 / (s / d), 2), 0.0025, 0.05), Lb: s > 0.2 ? 2 * s : Math.max(3.4 * s, 10 * d), tieOpen: close ? 0.012 : clamp(0.007 * (0.3 / s), 0.005, 0.03), pull };
-  for (const k in set) o[F[k]] = set[k]; return set;
+  for (const k in set) o[F[k]] = set[k]; set.near = bars.map((_, i) => o[F.near + i]); return set;
 }
 /** Views into one Detail struct of the solver. */
 export const END_SIZE = 12 + NCF * 2 + NBF * 9;

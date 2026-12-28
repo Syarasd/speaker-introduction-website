@@ -3,17 +3,18 @@ import * as THREE from 'three';
 import { MemberField, JointField, polygonise, lostPieces } from './rcfield.js';
 import { TEX } from './materials.js';
 import { rng } from '../physics/rng.js';
+import { Curve } from '../physics/curve.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // ---- materials ----------------------------------------------------------------------------------
 /** Cast concrete outside, broken concrete with its stones inside. aAt: place in the undamaged member; aRaw: 0 cast face .. 1 broken; aCr: crack widths in mm (across, slanting) and distance to the slanting crack. */
-export function concreteMaterial() {
+export function concreteMaterial(tint = '#ffffff') {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { tC: { value: TEX.concrete }, tA: { value: TEX.aggregate }, tN: { value: TEX.aggregateN } });
+    Object.assign(s.uniforms, { tC: { value: TEX.concrete }, tA: { value: TEX.aggregate }, uTint: { value: new THREE.Color(tint) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aAt; attribute float aRaw; attribute vec4 aCr; varying vec3 vAt; varying float vRaw; varying vec4 vCr; varying vec3 vNo;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vAt = aAt; vRaw = aRaw; vCr = aCr; vNo = normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D tC, tA, tN; varying vec3 vAt; varying float vRaw; varying vec4 vCr; varying vec3 vNo; float gStone = 0.0;
+      uniform sampler2D tC, tA; uniform vec3 uTint; varying vec3 vAt; varying float vRaw; varying vec4 vCr; varying vec3 vNo; float gStone = 0.0;
       vec3 h3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
       float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(0.0, 1.0);
         return mix(mix(mix(h3(i).x, h3(i + e.yxx).x, f.x), mix(h3(i + e.xyx).x, h3(i + e.yyx).x, f.x), f.y), mix(mix(h3(i + e.xxy).x, h3(i + e.yxy).x, f.x), mix(h3(i + e.xyy).x, h3(i + e.yyy).x, f.x), f.y), f.z); }
@@ -22,7 +23,7 @@ export function concreteMaterial() {
       vec3 tri(sampler2D t, vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z; return texture2D(t, p.yz).rgb * w.x + texture2D(t, p.xz).rgb * w.y + texture2D(t, p.xy).rgb * w.z; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec3 fn = normalize(cross(dFdx(vAt), dFdy(vAt)) + 1e-9); float raw = smoothstep(0.25, 0.7, vRaw);
-      vec3 formed = tri(tC, vAt * 0.42 + 0.13, fn); float lum = dot(formed, vec3(0.333)); vec3 col = vec3(0.60, 0.585, 0.55) * (0.62 + 0.55 * lum); col *= 0.93 + 0.12 * vn(vAt * 2.3);
+      vec3 formed = tri(tC, vAt * 0.42 + 0.13, fn); float lum = dot(formed, vec3(0.333)); vec3 col = vec3(0.60, 0.585, 0.55) * (0.62 + 0.55 * lum); col *= (0.93 + 0.12 * vn(vAt * 2.3)) * uTint;
       // formwork joints and a few air bubbles
       float bub = vn(vAt * 95.0) * vn(vAt * 41.0 + 3.0); col *= 1.0 - 0.45 * smoothstep(0.66, 0.74, bub);
       vec4 st = stones(vAt * 34.0 + 0.6 * vec3(vn(vAt * 19.0), vn(vAt * 23.0 + 4.0), vn(vAt * 21.0 + 8.0))), sb = stones(vAt * 82.0 + 5.0); float in1 = smoothstep(1.02, 0.9, st.w), in2 = smoothstep(1.0, 0.82, sb.w);
@@ -53,40 +54,6 @@ export function steelMaterial() {
   m.customProgramCacheKey = () => 'rc-steel'; return m;
 }
 
-// ---- the bent axis --------------------------------------------------------------------------------
-const NS = 57;
-/**
- * The line of a member between its two joints, with section axes, from the solver's end positions, end rotations,
- * hinge rotations and slip. Two versions: held at the lower end and at the upper end; across a crack they differ
- * by exactly the slip and the drop, elsewhere they are the same line.
- */
-export class Curve {
-  constructor() { this.lo = new Float64Array(NS * 12); this.up = new Float64Array(NS * 12); this.u = new Float64Array(NS); }
-  /** p0, p1: end points; Y0, Y1: section y axis at both ends; th, p: rotations against the chord [y: 0,1 | z: 2,3]; g: slip angle [y, z] */
-  set({ L, p0, p1, Y0, Y1, th, p, g, Lp, split }) {
-    this.L = L; let cx = p1[0] - p0[0], cy = p1[1] - p0[1], cz = p1[2] - p0[2]; const len = Math.hypot(cx, cy, cz) || 1e-6; cx /= len; cy /= len; cz /= len;
-    let yx = Y0[0] + Y1[0], yy = Y0[1] + Y1[1], yz = Y0[2] + Y1[2]; const d = yx * cx + yy * cy + yz * cz; yx -= d * cx; yy -= d * cy; yz -= d * cz; const q = 1 / (Math.hypot(yx, yy, yz) || 1); yx *= q; yy *= q; yz *= q; const zx = cy * yz - cz * yy, zy = cz * yx - cx * yz, zz = cx * yy - cy * yx;
-    const u = this.u, R = [new Float64Array(NS), new Float64Array(NS)], reach = 2 * Lp;
-    for (let i = 0; i < NS; i++) { const t = i / (NS - 1); u[i] = L * (t < 0.5 ? 0.5 * Math.pow(2 * t, 1.6) : 1 - 0.5 * Math.pow(2 - 2 * t, 1.6)); }
-    for (let a = 0; a < 2; a++) { const t1 = th[a * 2], t2 = th[a * 2 + 1], h1 = p[a * 2], h2 = p[a * 2 + 1], e1 = t1 - h1 - g[a], e2 = t2 - h2 - g[a];
-      for (let i = 0; i < NS; i++) { const x = u[i] / L, k1 = clamp(1 - u[i] / reach, 0, 1), k2 = clamp(1 - (L - u[i]) / reach, 0, 1); R[a][i] = g[a] + e1 * (1 - 4 * x + 3 * x * x) + e2 * (3 * x * x - 2 * x) + h1 * k1 * k1 * (3 - 2 * k1) + h2 * k2 * k2 * (3 - 2 * k2); } }
-    // directions along the member, then the line itself from either end
-    const dir = new Float64Array(NS * 3), step = (len - 0) / L, squeeze = split ? 1 : step;
-    for (let i = 0; i < NS; i++) { const a = R[0][i], b = -R[1][i], n = 1 / Math.sqrt(1 + a * a + b * b); dir[i * 3] = (cx + a * yx + b * zx) * n; dir[i * 3 + 1] = (cy + a * yy + b * zy) * n; dir[i * 3 + 2] = (cz + a * yz + b * zz) * n; }
-    const run = (o, from) => { let x = from ? p1[0] : p0[0], y = from ? p1[1] : p0[1], z = from ? p1[2] : p0[2]; for (let n = 0; n < NS; n++) { const i = from ? NS - 1 - n : n; if (n) { const j = from ? i + 1 : i - 1, h = (u[i] - u[j]) * squeeze * 0.5; x += (dir[i * 3] + dir[j * 3]) * h; y += (dir[i * 3 + 1] + dir[j * 3 + 1]) * h; z += (dir[i * 3 + 2] + dir[j * 3 + 2]) * h; }
-      const tx = dir[i * 3], ty = dir[i * 3 + 1], tz = dir[i * 3 + 2]; let ax = yx, ay = yy, az = yz; const s = ax * tx + ay * ty + az * tz; ax -= s * tx; ay -= s * ty; az -= s * tz; const m = 1 / Math.hypot(ax, ay, az); ax *= m; ay *= m; az *= m; const k = i * 12; o[k] = x; o[k + 1] = y; o[k + 2] = z; o[k + 3] = tx; o[k + 4] = ty; o[k + 5] = tz; o[k + 6] = ax; o[k + 7] = ay; o[k + 8] = az; o[k + 9] = ty * az - tz * ay; o[k + 10] = tz * ax - tx * az; o[k + 11] = tx * ay - ty * ax; } };
-    run(this.lo, 0); run(this.up, 1);
-    if (!split) for (let i = 0; i < NS; i++) { const w = u[i] / L; for (let k = 0; k < 3; k++) { const v = this.lo[i * 12 + k] * (1 - w) + this.up[i * 12 + k] * w; this.lo[i * 12 + k] = this.up[i * 12 + k] = v; } }
-  }
-  /** World position of the point (u, y, z). part: -1 below the crack, +1 above it. */
-  at(u, y, z, part, o, k = 0) {
-    const a = part > 0 ? this.up : this.lo, U = this.u, L = this.L; let i, f, ext = 0; if (u <= 0) { i = 0; f = 0; ext = u; } else if (u >= L) { i = NS - 2; f = 1; ext = u - L; } else { const t = u / L; const x = t < 0.5 ? 0.5 * Math.pow(2 * t, 0.625) : 1 - 0.5 * Math.pow(2 - 2 * t, 0.625); i = Math.min(NS - 2, Math.floor(x * (NS - 1))); while (i > 0 && U[i] > u) i--; while (i < NS - 2 && U[i + 1] < u) i++; f = (u - U[i]) / (U[i + 1] - U[i]); }
-    const p = i * 12, q = p + 12, e = 1 - f; for (let n = 0; n < 3; n++) o[k + n] = a[p + n] * e + a[q + n] * f + ext * (a[p + 3 + n] * e + a[q + 3 + n] * f) + y * (a[p + 6 + n] * e + a[q + 6 + n] * f) + z * (a[p + 9 + n] * e + a[q + 9 + n] * f);
-  }
-  /** Turns a direction of the member (along, y, z) into the world at height u. */
-  dir(u, x, y, z, part, o, k = 0) { const a = part > 0 ? this.up : this.lo, U = this.u; let i = 0, j = NS - 1; while (j - i > 1) { const m = (i + j) >> 1; if (U[m] > u) j = m; else i = m; } const p = i * 12; for (let n = 0; n < 3; n++) o[k + n] = x * a[p + 3 + n] + y * a[p + 6 + n] + z * a[p + 9 + n]; }
-}
-
 // ---- tubes for bars and ties ------------------------------------------------------------------------
 export class Rods {
   constructor(material, max = 60000) {
@@ -114,7 +81,7 @@ export class Rods {
 class Skin {
   constructor(material, group) { this.g = new THREE.BufferGeometry(); this.mesh = new THREE.Mesh(this.g, material); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; group.add(this.mesh); }
   fill(m, raw, cracks, half) {
-    this.g.dispose(); this.g = new THREE.BufferGeometry(); this.at = m.pos; { const w = raw(m.pos), p = m.pos, h = (i) => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v) - 0.5; }; for (let i = 0; i < w.length; i++) if (w[i] > 0.5) for (let k = 0; k < 3; k++) p[i * 3 + k] += h(i * 3 + k) * m.a * 0.75; } const n = m.pos.length / 3; this.n = n; this.nor = normals(m); if (half) for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) if (half[k] && half[k] - Math.abs(m.pos[i * 3 + k]) < 0.004) { this.nor[i * 3] = this.nor[i * 3 + 1] = this.nor[i * 3 + 2] = 0; this.nor[i * 3 + k] = Math.sign(m.pos[i * 3 + k]); break; } this.g.setIndex(new THREE.BufferAttribute(m.tri, 1));
+    this.g.dispose(); this.g = new THREE.BufferGeometry(); this.at = m.pos; { const w = raw(m.pos), p = m.pos, h = (i) => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v) - 0.5; }; for (let i = 0; i < w.length; i++) if (w[i] > 0.5) for (let k = 0; k < 3; k++) p[i * 3 + k] += h(i * 3 + k) * m.a * 0.75; } const n = m.pos.length / 3; this.n = n; this.nor = normals(m); if (half) for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) if (half[k] && half[k] - Math.abs(m.pos[i * 3 + k]) < 0.16 * m.a) { this.nor[i * 3] = this.nor[i * 3 + 1] = this.nor[i * 3 + 2] = 0; this.nor[i * 3 + k] = Math.sign(m.pos[i * 3 + k]); break; } this.g.setIndex(new THREE.BufferAttribute(m.tri, 1));
     this.g.setAttribute('aAt', new THREE.BufferAttribute(m.pos, 3)); this.g.setAttribute('aRaw', new THREE.BufferAttribute(raw(m.pos), 1)); this.cr = new THREE.BufferAttribute(new Float32Array(n * 4), 4); this.g.setAttribute('aCr', this.cr); this.p = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.q = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.g.setAttribute('position', this.p); this.g.setAttribute('normal', this.q); this.mesh.geometry = this.g; cracks(m.pos, this.cr.array);
   }
 }
@@ -137,8 +104,8 @@ export class Member {
   carve(st) {
     const ck = st.ck && { ...st.ck, spall: st.ck.spall }, key = st.loss.map((l) => Array.from(l, (v) => Math.round(v * 5)).join('')).join('|') + (ck ? `${Math.round(ck.w * 60)},${Math.round(ck.crush * 40)},${Math.round(ck.spall * 20)},${ck.split}` : '');
     if (key === this.key) { this.tint(st); return []; } this.key = key; this.field.set({ loss: st.loss, ck }); let pieces = [];
-    const parts = ck?.split ? [-1, 1] : [0], old = this.solid; this.solid = parts.map((s) => polygonise(this.field, this.cell, s)); const f = this.field, hy = this.h / 2, hz = this.b / 2;
-    parts.forEach((s, i) => { this.skins[i].part = s; this.skins[i].fill(this.solid[i], (p) => { const r = new Float32Array(p.length / 3); for (let q = 0; q < r.length; q++) r[q] = smooth(0.014, 0.022, Math.min(hy - Math.abs(p[q * 3 + 1]), hz - Math.abs(p[q * 3 + 2]))) ; return r; }, () => {}, [0, hy, hz]); }); this.skins[1].mesh.visible = parts.length > 1;
+    const parts = ck?.split ? [-1, 1] : [0], old = this.solid; this.solid = parts.map((s) => polygonise(this.field, this.cell, s)); const f = this.field, hy = this.h / 2, hz = this.b / 2, cs = Math.max(1, this.cell / 0.025) * 1.12;
+    parts.forEach((s, i) => { this.skins[i].part = s; this.skins[i].fill(this.solid[i], (p) => { const r = new Float32Array(p.length / 3); for (let q = 0; q < r.length; q++) r[q] = smooth(0.014 * cs, 0.022 * cs, Math.min(hy - Math.abs(p[q * 3 + 1]), hz - Math.abs(p[q * 3 + 2]))) ; return r; }, () => {}, [0, hy, hz]); }); this.skins[1].mesh.visible = parts.length > 1;
     if (old) { const join = (l) => (l.length === 1 ? l[0] : { ...l[0], vol: l[0].vol + l[1].vol, val: l[0].val.map((v, q) => Math.max(v, l[1].val[q])) }); pieces = lostPieces(join(old), join(this.solid), Math.round(this.jit[0] * 1e6) + this.spots.length); }
     // stones on the broken faces
     this.spots = []; for (const k of this.skins.slice(0, parts.length)) { const raw = k.g.attributes.aRaw.array, r = this.r; for (let q = 0; q < raw.length && this.spots.length < 2600; q++) if (raw[q] > 0.9 && r() < 0.13) this.spots.push([k, q, 0.005 + 0.012 * r() * r(), r() * 6.28, r(), (r() - 0.5) * 0.026, (r() - 0.5) * 0.026, (r() - 0.5) * 0.026]); }
@@ -159,9 +126,9 @@ export class Member {
   /** How far bar i stands out of line at height u, and in which direction. */
   bow(st, i, u, o) {
     const q = this.bars[i], n = Math.hypot(q.y, q.z) || 1; let w = 0; const face = q.corner ? 0.7071 : 1, oy = q.corner ? Math.sign(q.y) * face : Math.abs(q.y) >= Math.abs(q.z) ? Math.sign(q.y) : 0, oz = q.corner ? Math.sign(q.z) * face : Math.abs(q.y) >= Math.abs(q.z) ? 0 : Math.sign(q.z);
-    for (let s = 0; s < 2; s++) { const b = st.bars[s][i]; if (b.bow <= 0) continue; const r = s ? this.L - u : u, u0 = 0.02 + 0.05 * this.jit[i + s * 40], t = (r - u0) / st.Lb; if (t > 0 && t < 1) { const f = Math.sin(Math.PI * t); w += 0.6366 * Math.sqrt(st.Lb * b.bow * st.Lp) * f * f * 1.15; } }
+    for (let s = 0; s < 2; s++) { const b = st.bars[s][i]; if (b.bow <= 0) continue; const r = s ? this.L - u : u, u0 = 0.02 + 0.05 * this.jit[i + s * 40], t = (r - u0) / st.Lb; if (t > 0 && t < 1) { const f = Math.sin(Math.PI * t); w += Math.min(0.4 * st.Lb, 0.6366 * Math.sqrt(st.Lb * b.bow * st.Lp) * 1.15) * f * f; } }
     if (st.sink) for (let s = 0; s < 2; s++) { const r = s ? u - this.L : -u; if (st.sink[s] > 0.002 && r > -0.1) { const H = st.block - st.sink[s], t = (r + 0.05) / H; if (t > 0 && t < 1) { const f = Math.sin(Math.PI * t); w += 0.6366 * Math.sqrt(H * st.sink[s]) * f * f * (0.55 + 0.6 * this.jit[i + s * 40]); } } }
-    const k = st.ck; if (k && k.split) { const c = k.at * this.L - k.tan * (k.ny * q.y + k.nz * q.z), Lk = Math.max(0.45, st.openLen), t = (u - c) / Lk + 0.5; if (t > 0 && t < 1) { const f = Math.sin(Math.PI * t); w += 0.6366 * Math.sqrt(Lk * (Math.max(0, k.drop) + 0.0004)) * f * f * (0.85 + 0.3 * this.jit[i]); } }
+    const k = st.ck; if (k && k.split) { const c = k.at * this.L - k.tan * (k.ny * q.y + k.nz * q.z), Lk = Math.max(0.45, st.openLen), t = (u - c) / Lk + 0.5; if (t > 0 && t < 1) { const f = Math.sin(Math.PI * t); w += Math.min(0.36 * Lk, 0.6366 * Math.sqrt(Lk * (Math.max(0, k.drop) + 0.0004))) * f * f * (0.85 + 0.3 * this.jit[i]); } }
     o[0] = oy * w; o[1] = oz * w; return w;
   }
   /** 1 where the cover around a tie at height u is off, 0 where it still sits in sound concrete. */
@@ -196,10 +163,10 @@ const C_at = (C, u, y, z, part, o, k) => C.at(u, y, z, part, o, k);
 
 /** The block where column and beams meet. Column faces turn with the column, beam faces with the beams: it shears. */
 export class Joint {
-  constructor({ bx, bz, h, seed, cell = 0.025, mats, group }) { Object.assign(this, { bx, bz, h, cell }); this.field = new JointField({ bx, bz, h, seed }); this.skin = new Skin(mats.concrete, group); this.key = ''; this.r = rng(seed * 311 + 9); this.stones = new THREE.InstancedMesh((pebble ||= stoneGeometry()), mats.stone, 1400); this.stones.frustumCulled = false; this.stones.castShadow = this.stones.receiveShadow = true; this.stones.count = 0; group.add(this.stones); this.spots = []; }
+  constructor({ bx, bz, h, seed, cell = 0.025, mats, group, wall = false }) { Object.assign(this, { bx, bz, h, cell }); this.field = new JointField({ bx, bz, h, seed, wall }); this.skin = new Skin(mats.concrete, group); this.key = ''; this.r = rng(seed * 311 + 9); this.stones = new THREE.InstancedMesh((pebble ||= stoneGeometry()), mats.stone, 1400); this.stones.frustumCulled = false; this.stones.castShadow = this.stones.receiveShadow = true; this.stones.count = 0; group.add(this.stones); this.spots = []; }
   carve(st) {
-    const key = [Math.round(st.k * 25), Math.round(st.top * 60), Math.round(st.bottom * 60)].join(); if (key === this.key) { this.tint(st); return []; } this.key = key; this.field.set(st); const old = this.solid; this.solid = polygonise(this.field, this.cell); const b = this;
-    this.skin.part = 0; this.skin.fill(this.solid, (p) => { const r = new Float32Array(p.length / 3); for (let q = 0; q < r.length; q++) r[q] = smooth(0.014, 0.022, Math.min(b.bx / 2 - Math.abs(p[q * 3]), b.bz / 2 - Math.abs(p[q * 3 + 2]), b.h / 2 - Math.abs(p[q * 3 + 1]))); return r; }, () => {}, [b.bx / 2, b.h / 2, b.bz / 2]);
+    const key = [Math.round(st.k * 25), Math.round(st.top * 60), Math.round(st.bottom * 60)].join(); if (key === this.key) { this.tint(st); return []; } this.key = key; this.field.set(st); const old = this.solid; this.solid = polygonise(this.field, this.cell); const b = this, cs = Math.max(1, this.cell / 0.025) * 1.12;
+    this.skin.part = 0; this.skin.fill(this.solid, (p) => { const r = new Float32Array(p.length / 3); for (let q = 0; q < r.length; q++) r[q] = smooth(0.014 * cs, 0.022 * cs, Math.min(b.bx / 2 - Math.abs(p[q * 3]), b.bz / 2 - Math.abs(p[q * 3 + 2]), b.h / 2 - Math.abs(p[q * 3 + 1]))); return r; }, () => {}, [b.bx / 2, b.h / 2, b.bz / 2]);
     this.spots = []; const raw = this.skin.g.attributes.aRaw.array; for (let q = 0; q < raw.length && this.spots.length < 1400; q++) if (raw[q] > 0.9 && this.r() < 0.13) this.spots.push([q, 0.005 + 0.012 * this.r() * this.r(), this.r() * 6.28, this.r(), (this.r() - 0.5) * 0.026, (this.r() - 0.5) * 0.026]); this.tint(st); return old ? lostPieces(old, this.solid, this.spots.length + 1) : [];
   }
   tint(st) { const k = this.skin, c = k.cr.array, p = k.at; for (let i = 0; i < k.n; i++) { const X = p[i * 3] / (this.bx / 2), U = p[i * 3 + 1] / (this.h / 2); c[i * 4] = 0; c[i * 4 + 1] = Math.abs(p[i * 3 + 2]) > this.bz / 2 - 0.03 ? Math.min(3, st.width) : 0; c[i * 4 + 2] = (X - U) * 0.3; c[i * 4 + 3] = (X + U) * 0.3; } k.cr.needsUpdate = true; }

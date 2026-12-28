@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
+    "@dimforge/rapier3d-simd-compat": "^0.21.0",
     "@fontsource/barlow": "^5.0.0",
     "@fontsource/barlow-semi-condensed": "^5.0.0",
     "esbuild": "0.28.2",

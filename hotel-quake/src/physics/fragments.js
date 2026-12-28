@@ -1,6 +1,5 @@
 // What happens when parts break: pieces are cut from the shape the part had, stay tied by their surviving bars,
 // and break up further by the energy of each impact. Mixed into Simulation.
-import RAPIER from '@dimforge/rapier3d-compat';
 import { B as BD, STORIES, PER_FLOOR, NCOL, NPANEL, SLAB_T, BEAM_D, BEAM_B, FACADE, PANELS_PER_FLOOR, elemStory, isXBeam, beamInfo, panelInfo, panelLevel, beamId, colSize } from './building.js';
 import { beamPose, beamHalf, panelPose } from './pose.js';
 import { KIND, MAT, slabParts } from './shapes.js';
@@ -23,10 +22,10 @@ export const Fragments = {
    */
   addPiece(root, mat, poly, mass, motion, spin, { part = 0, from = null, friction = 0.6 } = {}) {
     if (this.bodies.length >= MAXB || !poly.length) { this.toFines(from ? this.bodyPos(from) : root.p0, mass); return -1; }
-    const iq = conj(root.q0), o = [0, 0, 0], local = (p) => { root.at(p[0], p[1], p[2], part, o); return qRot(iq, [o[0] - root.p0[0], o[1] - root.p0[1], o[2] - root.p0[2]]); }, m = measure(poly), off = local(m.c), top = mat === MAT.BEAM ? BEAM_D / 2 - SLAB_T - 0.015 : 1e9, P = points(poly).map((p) => { const l = local(p[1] > top ? [p[0], top, p[2]] : p);/* the top of a beam is cast into the floor */ return [l[0] - off[0], l[1] - off[1], l[2] - off[2]]; });
+    const iq = conj(root.q0), o = [0, 0, 0], local = (p) => { root.at(p[0], p[1], p[2], part, o); return qRot(iq, [o[0] - root.p0[0], o[1] - root.p0[1], o[2] - root.p0[2]]); }, m = measure(poly), off = local(m.c), top = mat === MAT.BEAM ? BEAM_D / 2 - SLAB_T - 0.015 : 1e9, at = new Map(), P = [], put = (p) => { const k = p[0].toFixed(3) + p[1].toFixed(3) + p[2].toFixed(3); let i = at.get(k); if (i === undefined) { const l = local(p[1] > top ? [p[0], top, p[2]] : p);/* the top of a beam is cast into the floor */ at.set(k, (i = P.length)); P.push([l[0] - off[0], l[1] - off[1], l[2] - off[2]]); } return i; }, F = poly.map((f) => [...new Set(f.p.map(put))]).filter((f) => f.length > 2);
     let p, q; if (from) { const i = from.id * 7, B = this.BP, r = [off[0] - from.off[0], off[1] - from.off[1], off[2] - from.off[2]]; q = [B[i + 3], B[i + 4], B[i + 5], B[i + 6]]; const w = qRot(q, r); p = [B[i] + w[0], B[i + 1] + w[1], B[i + 2] + w[2]]; } else { q = root.q0.slice(); const w = qRot(q, off); p = [root.p0[0] + w[0], root.p0[1] + w[1], root.p0[2] + w[2]]; }
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const v of P) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], v[k]); hi[k] = Math.max(hi[k], v[k]); }
-    const id = this.addBody({ kind: KIND.PIECE, p, q, size: hi.map((v, k) => Math.max(0.03, v - lo[k])), v: motion(p), w: spin, mass, friction, hull: P, block: mat === MAT.SLAB ? null : hi.map((v, k) => v - lo[k]), fill: mat === MAT.SLAB ? 1 : m.v, extra: { root: root.id, off, part, mat, poly: pack(poly) } });
+    const id = this.addBody({ kind: KIND.PIECE, p, q, size: hi.map((v, k) => Math.max(0.03, v - lo[k])), v: motion(p), w: spin, mass, friction, solid: { p: P, f: F }, mat, extra: { root: root.id, off, part, mat, poly: pack(poly) } });
     if (id >= 0) Object.assign(this.bodies[id], { root, off, part, mat, poly, volume: m.v }); return id;
   },
   bodyPos(b) { const o = b.id * 7; return [this.BP[o], this.BP[o + 1], this.BP[o + 2]]; },
@@ -67,47 +66,11 @@ export const Fragments = {
   beamGone(e) { const f = this.frame, x = f.EN[e * 6] * 3; this.breakMember(e); this.stats.beamsGone++; this.emit('beam', f.X[x], f.X[x + 1], f.X[x + 2], f.el(e, 'Ep'), { id: e }); this.removeElement(e); },
   memberBody(e) { return this.breakMember(e, true)[0] ?? -1; },
 
-  // ---- parts that stay standing on a joint ------------------------------------------------------
-  plant(b, n) {
-    const f = this.frame, Q = f.Q, iq = [-Q[n * 4 + 1], -Q[n * 4 + 2], -Q[n * 4 + 3], Q[n * 4]], P = this.bodyPos(b), o = b.id * 7; b.rb.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true); b.col.setCollisionGroups(((1 << 16) | 2) >>> 0); b.state = 4; b.since = this.ticks; b.attach = { node: n, off: qRot(iq, [P[0] - f.X[n * 3], P[1] - f.X[n * 3 + 1], P[2] - f.X[n * 3 + 2]]), q: quatMul(iq, [this.BP[o + 3], this.BP[o + 4], this.BP[o + 5], this.BP[o + 6]]) }; if (b.counted) this.activeN--;
-  },
-  followNode(b) {
-    const f = this.frame, n = b.attach.node; if (this.nodeGone[n]) return this.unplant(b); const Q = [f.Q[n * 4 + 1], f.Q[n * 4 + 2], f.Q[n * 4 + 3], f.Q[n * 4]], r = qRot(Q, b.attach.off), q = quatMul(Q, b.attach.q), p = [f.X[n * 3] + r[0], f.X[n * 3 + 1] + r[1], f.X[n * 3 + 2] + r[2]];
-    b.rb.setNextKinematicTranslation({ x: p[0], y: p[1], z: p[2] }); b.rb.setNextKinematicRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }); this.writePose(b.id, p, q); const V = f.V; b.vel[0] = V[n * 3]; b.vel[1] = V[n * 3 + 1]; b.vel[2] = V[n * 3 + 2];
-    // a floor that comes down on it, or up against it, breaks it off
-    if ((this.ticks + b.id) % 4 === 0 && this.trapped(b)) this.unplant(b, true);
-  },
-  unplant(b, crushed = false) { if (b.state !== 4) return; b.rb.setBodyType(RAPIER.RigidBodyType.Dynamic, true); b.col.setCollisionGroups(((2 << 16) | 7) >>> 0); b.state = 1; b.attach = null; b.born = this.time; if (b.counted) this.activeN++; b.rb.setLinvel({ x: b.vel[0], y: b.vel[1], z: b.vel[2] }, true); { const o = b.id * 7, P = this.BP; if (this.afterStep && b.since === this.ticks) for (let k = 0; k < 3; k++) P[o + k] += b.vel[k] * 0.008; b.rb.setTranslation({ x: P[o], y: P[o + 1], z: P[o + 2] }, true); b.late = this.ticks; } if (crushed) this.breakBody(b, 6, true); },
-
-  // ---- bars between a piece and what it hangs on --------------------------------------------------
-  /** to: a joint number, or another piece. */
-  tie(b, to, at, bars, d) {
-    if (this.ties.length > 900 || b.state !== 1 || (typeof to !== 'number' && to.state !== 1)) return; const R = RAPIER, P = this.bodyPos(b), o = b.id * 7, iq = conj([this.BP[o + 3], this.BP[o + 4], this.BP[o + 5], this.BP[o + 6]]), la = qRot(iq, at.map((v, k) => v - P[k])); let rb, lb, anchor = null;
-    if (typeof to === 'number') { const f = this.frame, n = to, Q = f.Q; anchor = this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(f.X[n * 3], f.X[n * 3 + 1], f.X[n * 3 + 2]).setRotation({ x: Q[n * 4 + 1], y: Q[n * 4 + 2], z: Q[n * 4 + 3], w: Q[n * 4] })); rb = anchor; lb = qRot([-Q[n * 4 + 1], -Q[n * 4 + 2], -Q[n * 4 + 3], Q[n * 4]], [0, 1, 2].map((k) => at[k] - f.X[n * 3 + k])); }
-    else { const O = this.bodyPos(to), i = to.id * 7; rb = to.rb; lb = qRot(conj([this.BP[i + 3], this.BP[i + 4], this.BP[i + 5], this.BP[i + 6]]), at.map((v, k) => v - O[k])); }
-    const joint = this.world.createImpulseJoint(R.JointData.spherical({ x: lb[0], y: lb[1], z: lb[2] }, { x: la[0], y: la[1], z: la[2] }), rb, b.rb, true); joint.setContactsEnabled(false);
-    const t = { id: this.tieId = (this.tieId || 0) + 1, b, to, anchor, joint, turn: 0, bars, d, most: 1.6 + 2.6 * this.random() }; this.ties.push(t); this.emit('tie', at[0], at[1], at[2], 0, { id: t.id, body: b.id, node: anchor ? to : -1, other: anchor ? -1 : to.id, la, lb, bars: Math.round(bars), d }); return t;
-  },
-  updateTies() {
-    const f = this.frame, X = f.X, Q = f.Q;
-    for (let i = this.ties.length - 1; i >= 0; i--) {
-      const t = this.ties[i], b = t.b; let gone = b.state !== 1, w = null, vs = 0;
-      if (t.anchor) { const n = t.to; if (this.nodeGone[n]) gone = true; else if (!gone) { t.anchor.setNextKinematicTranslation({ x: X[n * 3], y: X[n * 3 + 1], z: X[n * 3 + 2] }); t.anchor.setNextKinematicRotation({ x: Q[n * 4 + 1], y: Q[n * 4 + 2], z: Q[n * 4 + 3], w: Q[n * 4] }); f.FX[n * 3 + 1] -= b.mass * 4.9; } }
-      else if (t.to.state !== 1) gone = true;
-      if (!gone) { const a = b.rb.angvel(), v = b.rb.linvel(), c = t.anchor ? { x: f.W[t.to * 3], y: f.W[t.to * 3 + 1], z: f.W[t.to * 3 + 2] } : t.to.rb.angvel(), u = t.anchor ? { x: f.V[t.to * 3], y: f.V[t.to * 3 + 1], z: f.V[t.to * 3 + 2] } : t.to.rb.linvel(); w = Math.hypot(a.x - c.x, a.y - c.y, a.z - c.z); vs = Math.hypot(v.x - u.x, v.y - u.y, v.z - u.z); t.turn += w * 0.008;
-        // bent bars resist turning: they take energy out of the swing
-        const k = 1 - Math.min(0.12, (0.004 * t.bars * t.d * 40) / Math.max(1, b.mass / 1500)); b.rb.setAngvel({ x: c.x + (a.x - c.x) * k, y: c.y + (a.y - c.y) * k, z: c.z + (a.z - c.z) * k }, false); }
-      // bars snap once they have been folded back and forth, or when the piece is torn away
-      if (gone || t.turn > t.most || vs > 8) { if (b.state === 1 || b.state === 4) this.emit('rebar', ...this.bodyPos(b), 2e4); this.emit('untie', 0, 0, 0, 0, { id: t.id }); if (t.anchor) this.world.removeRigidBody(t.anchor); else if (b.rb && t.to.rb) this.world.removeImpulseJoint(t.joint, true); this.ties.splice(i, 1); }
-    }
-  },
-  cutTies(b) { for (let i = this.ties.length - 1; i >= 0; i--) { const t = this.ties[i]; if (t.b === b || t.to === b) { this.emit('untie', 0, 0, 0, 0, { id: t.id }); if (t.anchor) this.world.removeRigidBody(t.anchor); else if (t.b.rb && t.to.rb) this.world.removeImpulseJoint(t.joint, true); this.ties.splice(i, 1); } } },
-
   // ---- floors ---------------------------------------------------------------------------------------
   panelSource(p) { const X = this.frame.X, c = []; for (const n of this.panelN[p]) c.push(X[n * 3], X[n * 3 + 1], X[n * 3 + 2]); const { w, d } = panelInfo(p); return { type: 'slab', p, c, w, d, sag: 0.16 * (this.panelCrack[p] / 240) ** 2 }; },
   panelGone(p, hang = true) {
     if (this.panelState[p] === 2) return; const f = this.frame, n = this.panelN[p]; this.beginDebris(); const P = panelPose(f.X, ...n, this.pose), mo = this.panelMotion(P, n), src = this.panelSource(p), p0 = P.p.slice(), q0 = P.q.slice(), root = this.addRoot(src, p0, q0), level = panelLevel(p), info = panelInfo(p);
-    this.panelState[p] = 2; this.stats.panelsGone++; this.dropProxy(this.proxyPanel, p); for (let k = 0; k < 2; k++) f.TN[(p * 2 + k) * 4 + 3] = 1; for (const i of n) if (!f.fixed[i]) f.mass[i] = Math.max(6000, f.mass[i] - this.model.panelMass[p] / 4); this.emit('slab', p0[0], p0[1], p0[2], 2e5, { id: p });
+    this.panelState[p] = 2; this.stats.panelsGone++; for (let k = 0; k < 2; k++) f.TN[(p * 2 + k) * 4 + 3] = 1; for (const i of n) if (!f.fixed[i]) f.mass[i] = Math.max(6000, f.mass[i] - this.model.panelMass[p] / 4); this.emit('slab', p0[0], p0[1], p0[2], 2e5, { id: p });
     const motion = (q) => { const r = q.map((v, k) => v - p0[k]); return [0, 1, 2].map((k) => mo.v[k] + mo.w[(k + 1) % 3] * r[(k + 2) % 3] - mo.w[(k + 2) % 3] * r[(k + 1) % 3]); }, list = slabParts(p).map((s) => ({ ...s, f: prism(s.poly, SLAB_T, s.raw) })), V = list.reduce((s, q) => s + measure(q.f).v, 0), out = [], mass = this.loseRoom(p, mo, p0); 
     for (const s of list) out.push(this.addPiece(root, MAT.SLAB, s.f, (mass * measure(s.f).v) / V, motion, mo.w));
     if (!hang) return; const o = [0, 0, 0], X2 = info.w / 2 - 0.25, Z2 = info.d / 2 - 0.25, edges = { x0: beamId(level, info.edges.x0), x1: beamId(level, info.edges.x1), z0: beamId(level, info.edges.z0), z1: beamId(level, info.edges.z1) };
@@ -134,8 +97,8 @@ export const Fragments = {
     if (b.state !== 1 || b.kind !== KIND.PIECE || b.mat === MAT.THING || (!force && this.time - b.born < 0.03)) return; const slab = b.mat === MAT.SLAB, V = b.volume, size = Math.cbrt(V), thin = Math.min(...b.size); if (V < 0.012) return;
     // energy per tonne against what it takes to make new faces: harder hits and bigger parts give more pieces
     const hard = (dv / (slab ? 9 : 10)) ** 2 * Math.max(0.35, Math.min(2.2, Math.max(...b.size) / 2.2)), n = Math.min(4, Math.floor(1 + hard * (0.6 + 0.9 * this.random())) + (force ? 1 : 0)); if (n < 2 || (size < 0.42 && !force)) return;
-    const w0 = b.rb.angvel(), v0 = b.rb.linvel(), c = this.bodyPos(b), w = [w0.x, w0.y, w0.z], v = [v0.x, v0.y, v0.z], motion = (p) => { const r = [p[0] - c[0], p[1] - c[1], p[2] - c[2]]; return [0, 1, 2].map((k) => v[k] + w[(k + 1) % 3] * r[(k + 2) % 3] - w[(k + 2) % 3] * r[(k + 1) % 3]); };
-    const list = shatter(b.poly, n, this.random, 0.55), dust = Math.min(0.34, 0.07 * hard + 0.04), tot = list.reduce((s, f) => s + measure(f).v, 0); this.cutTies(b); this.removeBody(b); b.state = 0; this.emit('gone', c[0], c[1], c[2], 0, { id: b.id });
+    const c = this.bodyPos(b), i3 = b.id * 3, w = [...this.R.W.subarray(i3, i3 + 3)], v = [...b.vel], motion = (p) => { const r = [p[0] - c[0], p[1] - c[1], p[2] - c[2]]; return [0, 1, 2].map((k) => v[k] + w[(k + 1) % 3] * r[(k + 2) % 3] - w[(k + 2) % 3] * r[(k + 1) % 3]); };
+    const list = shatter(b.poly, n, this.random, 0.55), dust = Math.min(0.34, 0.07 * hard + 0.04), tot = list.reduce((s, f) => s + measure(f).v, 0); this.removeBody(b); this.emit('gone', c[0], c[1], c[2], 0, { id: b.id });
     let fines = b.mass * dust; for (const f of list) { const m = b.mass * (1 - dust) * (measure(f).v / tot); if (measure(f).v < 0.006) { fines += m; continue; } this.addPiece(b.root, b.mat, f, m, motion, w, { part: b.part, from: b }); }
     this.BP[b.id * 7 + 1] = -50;                       // only now: the parts start from where the whole piece was
     this.toFines(c, fines, v, Math.max(thin, 0.2), 0.8 + 0.35 * Math.min(dv, 14)); this.emit('snap', c[0], c[1], c[2], 0.5 * b.mass * Math.min(dv, 12) ** 2 * 0.2);

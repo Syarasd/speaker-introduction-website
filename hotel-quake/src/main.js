@@ -48,7 +48,7 @@ class App {
     this.stress = new Stress(this); this.sound = new Sound(); this.ui = new UI(this); this.setQuality('medium'); this.setCamera('orbit'); this.dragLook(canvas);
     addEventListener('resize', () => this.resize()); this.resize();
     this.clock = performance.now(); this.renderer.setAnimationLoop(() => this.tick());
-    window.__app = this;
+    window.__app = this; Object.defineProperty(window, '__per', { configurable: true, get: () => PER_FLOOR });
   }
 
   // ---- worker ----------------------------------------------------------------------------------
@@ -64,11 +64,11 @@ class App {
     if (d.type === 'ready') {
       this.info = d; const moved = JSON.stringify(d.params) !== JSON.stringify(B.params); setBuilding(d.params); if (moved) { this.site(); this.saved = {}; this.setCamera(this.cam); } this.Xi = new Float32Array(NN * 3); this.Qi = new Float32Array(NN * 4); this.preview.hide(); this.marks = []; this.markAt = 0; this.markT = -1; this.buildHotel(d); this.snaps = []; this.events = []; this.marks = []; this.markAt = 0; this.markT = -1; this.shown = 0; this.rec.clear(); this.fx.reset(); this.leaveReplay(); this.ui.ready(d); if (this.stress.wait) this.stress.begin(); return;
     }
-    if (d.type === 'record') return this.ui.record(d);
+    if (d.type === 'record') return this.ui.record(d); if (d.type === 'where') return this.where?.(d);
     if (d.type !== 'frame' || !this.hotel) return;
     const v = viewFrame(d.buffer); v.msg = d;
     const loud = []; for (const e of d.events) { if (e.k === 'root') this.bodies.pieces.root(e); else if (e.k === 'spawn') this.bodies.spawn(e); else if (e.k === 'gone') { this.bodies.death.set(e.id, e.t); this.bodies.live.add(e.id); } else if (MARKS.has(e.k)) this.marks.push(e); else { loud.push(e); this.events.push(e); this.fx.event(e, MODULES); } }
-    this.fx.flush(); this.rec.add(v, loud);
+    this.fx.flush(); this.rec.add(v, loud, !d.running);
     this.snaps.push(v); this.rate = d.rate; this.running = d.running; this.ui.frame(v, d);
     if (this.snaps.length === 1) { v.applied = true; this.bodies.advance(v.moved); this.bodies.advance(v.moved); document.getElementById('loading').hidden = true; document.getElementById('loading').style.display = 'none'; }
   }

@@ -100,14 +100,15 @@ export class Bodies {
     for (let i = 0; i < moved.length; i += 8) { const id = moved[i], o = id * 7, fresh = !this.seen?.has(id); for (let k = 0; k < 7; k++) this.cur[o + k] = moved[i + 1 + k]; if (fresh) { (this.seen ||= new Set()).add(id); for (let k = 0; k < 7; k++) this.prev[o + k] = this.cur[o + k]; } this.live.add(id); }
   }
   draw(alpha, crushed, time, rockX = 0, rockZ = 0) {
+    time += 1e-4; // births are stored with fewer digits than the time
     const { m, q, p, s, prev: A, cur: B } = this, dirty = new Set();
     for (const id of this.live) {
       const S0 = this.slot[id]; if (!S0) continue; const o = id * 7; let still = true;
       const shown = this.birth[id] <= time + 0.02 && B[o + 1] > -40;
-      let f = Math.min(1, Math.max(0, alpha)); if (S0.piece && this.birth[id] > this.t0 && this.birth[id] <= time) f = Math.min(1, Math.max(0, (time - this.birth[id]) / Math.max(1e-4, this.t1 - this.birth[id]))); const dq = A[o + 3] * B[o + 3] + A[o + 4] * B[o + 4] + A[o + 5] * B[o + 5] + A[o + 6] * B[o + 6], g = dq < 0 ? -f : f;
+      let f = Math.min(1, Math.max(0, alpha)); if (S0.piece && this.birth[id] > this.t0 && this.birth[id] <= time) f = Math.min(1, Math.max(0, (time - this.birth[id]) / Math.max(1e-4, this.t1 - this.birth[id]))); const ends = B[o + 1] < -40 && A[o + 1] > -40 && this.death.get(id) > time; if (ends) f = 0; const dq = A[o + 3] * B[o + 3] + A[o + 4] * B[o + 4] + A[o + 5] * B[o + 5] + A[o + 6] * B[o + 6], g = dq < 0 ? -f : f;
       p.set(A[o] + (B[o] - A[o]) * f, A[o + 1] + (B[o + 1] - A[o + 1]) * f, A[o + 2] + (B[o + 2] - A[o + 2]) * f);
       q.set(A[o + 3] * (1 - f) + B[o + 3] * g, A[o + 4] * (1 - f) + B[o + 4] * g, A[o + 5] * (1 - f) + B[o + 5] * g, A[o + 6] * (1 - f) + B[o + 6] * g).normalize();
-      if (S0.piece) { const on = this.birth[id] <= time && !(this.death.get(id) <= time) && B[o + 1] > -40; if (on !== S0.on) { S0.on = on; this.pieces.show(id, on); } if (on) { POSE[0] = p.x; POSE[1] = p.y; POSE[2] = p.z; POSE[3] = q.x; POSE[4] = q.y; POSE[5] = q.z; POSE[6] = q.w; (S0.P ||= new Float32Array(7)).set(POSE); this.pieces.set(id, POSE, 0); } let same = true; for (let k = 0; k < 7; k++) if (Math.abs(A[o + k] - B[o + k]) > 1e-6) { same = false; break; } if (same && this.birth[id] <= time && !(this.death.get(id) > time)) this.live.delete(id); continue; }
+      if (S0.piece) { const on = this.birth[id] <= time && !(this.death.get(id) <= time) && (ends || B[o + 1] > -40); if (on !== S0.on) { S0.on = on; this.pieces.show(id, on); } if (on) { POSE[0] = p.x; POSE[1] = p.y; POSE[2] = p.z; POSE[3] = q.x; POSE[4] = q.y; POSE[5] = q.z; POSE[6] = q.w; (S0.P ||= new Float32Array(7)).set(POSE); this.pieces.set(id, POSE, 0); } let same = true; for (let k = 0; k < 7; k++) if (Math.abs(A[o + k] - B[o + k]) > 1e-6) { same = false; break; } if (same && this.birth[id] <= time && !(this.death.get(id) > time)) this.live.delete(id); continue; }
       if (S0.mesh) { S0.mesh.visible = shown; S0.mesh.position.copy(p); S0.mesh.quaternion.copy(q); continue; }
       if (S0.index < 0) continue;
       if (S0.turn) q.multiply(TURN);

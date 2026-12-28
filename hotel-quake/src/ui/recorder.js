@@ -8,11 +8,11 @@ export class Recorder {
   clear() { this.frames = []; this.events = []; this.pending = new Map(); this.full = new Float32Array(this.max * 7); this.last = -1; this.memory = 0; }
   get start() { return this.frames.length ? this.frames[0].t : 0; }
   get end() { return this.frames.length ? this.frames[this.frames.length - 1].t : 0; }
-  /** Adds a live snapshot (view from the worker) and its events. */
-  add(v, events) {
+  /** Adds a live snapshot (view from the worker) and its events. The moment of a pause is always kept. */
+  add(v, events, exact = false) {
     for (const e of events) this.events.push(e);
     const M = v.moved; for (let i = 0; i < M.length; i += 8) { const id = M[i]; this.full.set(M.subarray(i + 1, i + 8), id * 7); this.pending.set(id, 1); }
-    const t = v.head[H.time]; if (t - this.last < STEP - 1e-6 && this.frames.length) return; if (t <= this.last) return;
+    const t = v.head[H.time]; if (t - this.last < STEP - 1e-6 && this.frames.length && !exact) return; if (t <= this.last) return;
     this.last = t; const prev = this.frames[this.frames.length - 1], f = { t };
     for (const k of FLOATS) f[k] = v[k].slice(); const q = v.Q, Q = (f.Q = new Int16Array(q.length)); for (let i = 0; i < q.length; i++) Q[i] = q[i] * 32767;
     for (const k of BYTES) { const a = v[k]; let same = !!prev; if (same) { const b = prev[k]; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { same = false; break; } } f[k] = same ? prev[k] : a.slice(); }

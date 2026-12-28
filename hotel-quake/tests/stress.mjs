@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { Simulation, initPhysics, TICK } from '../src/physics/sim.js'; import { makeRecord } from '../src/physics/ground.js'; import { PER_FLOOR } from '../src/physics/building.js'; import { SCENE } from '../src/physics/stress-scene.js';
 await initPhysics(); const s = new Simulation({ building: SCENE.building, ...(process.env.GAME ? { mode: 'game' } : {}) }), T = {}, part = {};
 const wrap = (o, k, n = k) => { if (typeof o[k] !== 'function') return; const f = o[k].bind(o); o[k] = (...a) => { const t = performance.now(), r = f(...a); part[n] = (part[n] || 0) + performance.now() - t; return r; }; };
-const x = s.frame.x; s.frame.x = { ...x }; wrap(s.frame.x, 'step', 'frame solver'); wrap(s.world, 'step', 'rigid bodies'); for (const k of ['updateContacts', 'syncProxies', 'embedSqueezed', 'stepSmall', 'reportDamage', 'scanMembers', 'scanFacade', 'scanPanels', 'breakBody', 'updateTies', 'wires', 'drape', 'land', 'checkPieces', 'keepAbove', 'supports', 'grind', 'blastStep']) wrap(s, k);
+const x = s.frame.x; s.frame.x = { ...x }; wrap(s.frame.x, 'step', 'frame solver'); if (s.world) wrap(s.world, 'step', 'rigid bodies'); if (s.R) wrap(s.R, 'step', 'rigid bodies'); for (const k of ['updateContacts', 'weighFloors', 'syncProxies', 'embedSqueezed', 'stepSmall', 'reportDamage', 'scanMembers', 'scanFacade', 'scanPanels', 'breakBody', 'updateTies', 'wires', 'drape', 'land', 'checkPieces', 'keepAbove', 'supports', 'grind', 'blastStep']) wrap(s, k);
 const ms = [], sec = []; let done = 0, w0 = performance.now(), peak = 0, live = 0; const t0 = w0;
 while (s.time < SCENE.end) {
   if (done === 0 && s.time >= SCENE.blastAt) { done = 1; for (let e = 0; e < PER_FLOOR; e++) if (!s.frame.dead(e)) s.columnGone(e); }

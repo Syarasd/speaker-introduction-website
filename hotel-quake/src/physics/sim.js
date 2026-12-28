@@ -552,7 +552,7 @@ this.moduleGone[m.id] = 1;
         let t = b.rb.translation(); const q = b.rb.rotation(), o = b.id * 7, P = this.BP; if (!Number.isFinite(t.x + t.y + t.z + q.x)) { /* the engine lost it between two heavy pieces: it has been ground up there */ this.lostTrack = (this.lostTrack || 0) + 1; b.vel.fill(0); if (b.counted) this.activeN--; if (b.kind === KIND.PIECE) this.crushAway(b, [P[o], P[o + 1], P[o + 2]]); else { b.state = 0; } continue; }
         if (this.debrisActive) this.tameRebound(b);
         if (b.late !== this.ticks && b.kind === KIND.PIECE) { // overlapping pieces are eased apart, never thrown apart: at most 5 mm per tick beyond their own movement
-          const v = b.vel, x = t.x - P[o] - v[0] * TICK, y = t.y - P[o + 1] - v[1] * TICK, z = t.z - P[o + 2] - v[2] * TICK, d = Math.hypot(x, y, z), c = this.collapsed ? this.cellAt(t.x, t.z) : -1, lim = this.quiet > 2 ? 0.0006 : c >= 0 && this.time - b.born < 0.8 && t.y < this.top[c] - 1.5 ? 0.009 : 0.005;      /* deep in the heap nobody sees it; once it is quiet hardly at all */ if (d > lim) { const k = 1 - lim / d; t = { x: t.x - x * k, y: t.y - y * k, z: t.z - z * k }; b.rb.setTranslation(t, false); }
+          const v = b.vel, x = t.x - P[o] - v[0] * TICK, y = t.y - P[o + 1] - v[1] * TICK, z = t.z - P[o + 2] - v[2] * TICK, d = Math.hypot(x, y, z), lim = this.quiet > 2 ? 0.0006 : 0.005; if (d > lim) { const k = 1 - lim / d; t = { x: t.x - x * k, y: t.y - y * k, z: t.z - z * k }; b.rb.setTranslation(t, false); }
         }
         if (b.counted && this.debrisActive) this.settleBody(b); if (b.state !== 1) continue;
         P[o] = t.x; P[o + 1] = t.y; P[o + 2] = t.z; P[o + 3] = q.x; P[o + 4] = q.y; P[o + 5] = q.z; P[o + 6] = q.w;
@@ -585,18 +585,16 @@ this.moduleGone[m.id] = 1;
     // reduce the impact part to what two bodies of these masses exchange in an inelastic hit.
     // A free piece cannot hand over more momentum than it has; anything above that is the solver
     // squeezing it between two plates, which the floor-to-floor contact already accounts for.
-    const v = f.V, i0 = n[0] * 3, rel = Math.hypot(body.vel[0] - v[i0], body.vel[1] - v[i0 + 1], body.vel[2] - v[i0 + 2]);
+    // Only the speed at which the two close in on each other counts: a floor that moves away is not pushed after.
     mag = Math.max(mag, 1e-9);
-    const most = Math.min(mag, body.mass * (4 * G0 + (1.1 * rel) / TICK));
-    const rest = Math.min(most, body.mass * G0 * 4), hit = (most - rest) * (M / (M + body.mass));
     let sg = 1; if (F.x * (c[0] - t.x) + F.y * (c[1] - t.y) * 4 + F.z * (c[2] - t.z) < 0) sg = -1;
+    const w = [0.25, 0.25, 0.25, 0.25]; if (tag.panel !== undefined) baryQuad(f.X, n, t.x, t.z, w); else { const y0 = f.X[n[0] * 3 + 1], y1 = f.X[n[1] * 3 + 1]; w[1] = Math.max(0, Math.min(1, (t.y - y0) / (y1 - y0 || 1))); w[0] = 1 - w[1]; }
+    let close = 0; n.forEach((i, q) => { for (let k = 0; k < 3; k++) close += (w[q] * (body.vel[k] - f.V[i * 3 + k]) * sg * [F.x, F.y, F.z][k]) / mag; });
+    const most = Math.min(mag, body.mass * (4 * G0 + (1.1 * Math.max(0, close)) / TICK));
+    const rest = Math.min(most, body.mass * G0 * 4), hit = (most - rest) * (M / (M + body.mass));
     const cap = 1.5e7, kr = (sg * Math.min(rest, cap)) / mag, kh = (sg * Math.min(hit, cap)) / mag, S = this.restLoad;
     const add = (i, w) => { i *= 3; f.FX[i] += F.x * kh * w; f.FX[i + 1] += F.y * kh * w; f.FX[i + 2] += F.z * kh * w; S[i] += F.x * kr * w; S[i + 1] += F.y * kr * w; S[i + 2] += F.z * kr * w; };
-    if (tag.panel !== undefined) {
-      const w = [0.25, 0.25, 0.25, 0.25]; baryQuad(f.X, n, t.x, t.z, w); for (let k = 0; k < 4; k++) add(n[k], w[k]);
-    } else {
-      const y0 = f.X[n[0] * 3 + 1], y1 = f.X[n[1] * 3 + 1], u = Math.max(0, Math.min(1, (t.y - y0) / (y1 - y0 || 1))); add(n[0], 1 - u); add(n[1], u);
-    }
+    n.forEach((i, q) => add(i, w[q]));
   }
   /** Debris caught between a descending floor and what is under it is pressed in place: it stops being a
       free body and moves with the floor it lies on, instead of being squeezed out by two rigid plates. */

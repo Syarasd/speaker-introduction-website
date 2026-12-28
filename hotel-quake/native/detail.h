@@ -155,7 +155,9 @@ EXPORT(activate) int activate(int e, int type) {
     // The plain member already contains the elastic bend of its ends; only what goes beyond that is added.
     const d kz = s ? m->kz22 : m->kz11, ky = s ? m->ky22 : m->ky11, iL = 1 / S->Lp;
     d tz = dmax(T[3] - T[1] * T[1] / dmax(T[0], 1), 0.3 * kz), ty = dmax(T[5] - T[2] * T[2] / dmax(T[0], 1), 0.3 * ky); (void)iL;
-    q->fe[0] = dmin(1 / tz, 0.75 / kz); q->fe[1] = dmin(1 / ty, 0.75 / ky);
+    // Both ends are coupled: taking away more than 1 / (k11 + k12) at each would leave the member with negative flexibility,
+    // and it would feed energy into a hinge that cannot follow.
+    q->fe[0] = dmin(1 / tz, 0.8 / (kz + dabs(m->kz12))); q->fe[1] = dmin(1 / ty, 0.8 / (ky + dabs(m->ky12)));
     q->off[0] = m->p[s] - (q->phi[0] - q->fe[0] * Mz); q->off[1] = m->p[s + 2] - (q->phi[1] - q->fe[1] * My);
   }
   return nd++;

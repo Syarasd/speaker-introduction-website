@@ -49,7 +49,8 @@ along its crack, and the parts stay tied by the bars that still hold. Pieces bre
 
 **Rubble.** Large pieces are rigid bodies. Pieces of 8 to 45 cm fly on curves that are sent once, so tens of thousands
 are cheap and a replay is exact. Finer material is a layer that keeps its volume and slides at 35 degrees. A ledger
-follows every kilogram. Pieces at rest are frozen and wake when something disturbs them.
+follows every kilogram. A floor comes down until the concrete that really lies under it holds it: each piece carries no
+more than what makes it punch through the slab, and the landing speed has to be used up first. Pieces at rest are frozen and wake when something disturbs them.
 
 The solver steps explicitly in a Web Worker, with a time step taken from the stiffest part of the building (0.5 ms for
 the two standard hotels). If the computer cannot keep up, the simulation runs slower than real time and says so; the
@@ -67,6 +68,7 @@ node tests/shot.mjs out '[{"shot":"start"}]'   # screenshots
 node tests/record.mjs run.json 1970 7.4 12 soft 1 30 2 "+0.5,+3,+30"   # a collapse without a browser ...
 node tests/play.mjs run.json out '[{"frame":3,"shot":"a"}]'               # ... and pictures of its moments
 node tests/rubble.mjs 1970 7.4 12 soft 1 30 2                        # one whole collapse: weight, volume, sizes, rest
+node tests/replay.mjs run.json                                       # replay shows exactly the same rubble
 node tests/scan.mjs 1970 7.4 12 soft 1 30 1       # era, magnitude, km, ground, intensity, direction, seed: how it fails
 ```
 

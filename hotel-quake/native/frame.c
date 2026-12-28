@@ -11,11 +11,17 @@
 // acceleration enters as an inertial load -m*ag on every node.
 #define EXPORT(n) __attribute__((export_name(#n)))
 typedef double d;
-#define MAXN 640
-#define MAXE 1600
-#define MAXT 2600
-#define MAXC 4096
 #define MAXAG 4096
+extern unsigned char __heap_base;
+static unsigned long heap_at;
+/** Memory for one building: arrays are sized to it, so a small hotel stays small and a tall one fits. */
+static void *take(unsigned long bytes) {
+  if (!heap_at) heap_at = ((unsigned long)&__heap_base + 63) & ~63ul;
+  void *p = (void *)heap_at; heap_at += (bytes + 63) & ~63ul;
+  const unsigned long have = __builtin_wasm_memory_size(0) << 16;
+  if (heap_at > have) __builtin_wasm_memory_grow(0, (heap_at - have + 65535) >> 16);
+  return p;
+}
 
 static inline d dsqrt(d x) { return __builtin_sqrt(x); }
 static inline d dabs(d x) { return __builtin_fabs(x); }
@@ -24,10 +30,11 @@ static inline d dmax(d a, d b) { return a > b ? a : b; }
 static inline d clampd(d x, d lo, d hi) { return x < lo ? lo : x > hi ? hi : x; }
 
 // ---- nodes ------------------------------------------------------------------------------------
-static d X[MAXN][3], Q[MAXN][4], R[MAXN][9], V[MAXN][3], W[MAXN][3], F[MAXN][3], T[MAXN][3];
-static d FX[MAXN][3], TX[MAXN][3];          // external load from debris, held over a batch of steps
-static d MASS[MAXN], INER[MAXN];
-static int FIXED[MAXN];                     // 0 free, 1 fixed to the ground, 2 removed
+typedef d v3[3]; typedef d v4[4]; typedef d v9[9]; typedef int i6[6]; typedef int i4[4];
+static v3 *restrict X, *restrict V, *restrict W, *restrict F, *restrict T; static v4 *restrict Q; static v9 *restrict R;
+static v3 *FX, *TX;          // external load from debris, held over a batch of steps
+static d *MASS, *INER;
+static int *FIXED;                     // 0 free, 1 fixed to the ground, 2 removed
 static int nn;
 
 // ---- beam-column members ----------------------------------------------------------------------
@@ -60,8 +67,8 @@ typedef struct {
   d Mc;                                     // 90 current moment capacity (columns)
   d drift, spare;                           // 91
 } Elem;                                     // 93 doubles
-static Elem E[MAXE];
-static int EN[MAXE][6];                     // node i, node j, axis a, axis b, type (0 beam, 1 column), state (0 ok, 1 dead)
+static Elem *E;
+static i6 *EN;                     // node i, node j, axis a, axis b, type (0 beam, 1 column), state (0 ok, 1 dead)
 static int ne;
 
 // ---- axial members ----------------------------------------------------------------------------
@@ -69,14 +76,14 @@ typedef struct {
   d L0, k, Fc, Ft, ey, eu, res, beta;       // 0 rest length, stiffness, strengths, strains where decline starts/ends
   d up, N, smax, f, Ep, len, cum, spare;    // 8 state
 } Truss;
-static Truss TR[MAXT];
-static int TN[MAXT][4];                     // node i, node j, type (0 slab, 1 partition, 2 core wall), state (0 ok, 1 dead)
+static Truss *TR;
+static i4 *TN;                     // node i, node j, type (0 slab, 1 partition, 2 core wall), state (0 ok, 1 dead)
 static int nt;
 
 // ---- contacts ---------------------------------------------------------------------------------
 typedef struct { d w[4], clr, k, pmax, sx, sz, fn, cap, soft, fs, spare; } Contact;
-static Contact C[MAXC];
-static int CN[MAXC][6];                     // node, four floor nodes (or -1 for ground), active
+static Contact *C;
+static i6 *CN;                     // node, four floor nodes (or -1 for ground), active
 static int nc;
 
 static d AG[MAXAG][3];
@@ -85,6 +92,13 @@ static d energy[12];
 static d react[3];
 static d mu = 0.65;
 
+EXPORT(init) void init(int nodes, int elems, int trusses, int contacts) {
+  X = take(nodes * sizeof(v3)); V = take(nodes * sizeof(v3)); W = take(nodes * sizeof(v3)); F = take(nodes * sizeof(v3)); T = take(nodes * sizeof(v3));
+  FX = take(nodes * sizeof(v3)); TX = take(nodes * sizeof(v3)); Q = take(nodes * sizeof(v4)); R = take(nodes * sizeof(v9));
+  MASS = take(nodes * sizeof(d)); INER = take(nodes * sizeof(d)); FIXED = take(nodes * sizeof(int));
+  E = take(elems * sizeof(Elem)); EN = take(elems * sizeof(i6)); TR = take(trusses * sizeof(Truss)); TN = take(trusses * sizeof(i4));
+  C = take(contacts * sizeof(Contact)); CN = take(contacts * sizeof(i6));
+}
 EXPORT(ptr) void *ptr(int k) {
   switch (k) {
     case 0: return X; case 1: return Q; case 2: return V; case 3: return W; case 4: return F; case 5: return T;
@@ -449,4 +463,24 @@ EXPORT(elastic) d elastic(void) {
   }
   for (int e = 0; e < nt; e++) if (!TN[e][3]) u += 0.5 * TR[e].N * TR[e].N / TR[e].k;
   return u;
+}
+
+// ---- banded Cholesky for the natural periods: A is stored by rows, backwards from the diagonal ----
+EXPORT(alloc) void *alloc(int doubles) { return take(doubles * 8ul); }
+EXPORT(cholesky) int cholesky(d *restrict L, int N, int BW) {
+  for (int i = 0; i < N; i++) {
+    d *Li = L + (long)i * BW; int lo = i - BW + 1; if (lo < 0) lo = 0; while (lo < i && Li[i - lo] == 0) lo++;   // skip the empty start of the row
+    for (int j = lo; j <= i; j++) {
+      const d *Lj = L + (long)j * BW; int l2 = j - BW + 1; if (l2 < lo) l2 = lo;
+      d s = Li[i - j]; const d *a = Li + i, *b = Lj + j;
+      d t = 0; for (int k = l2; k < j; k++) t += a[-k] * b[-k];
+      s -= t;
+      if (i == j) { if (s <= 0) return 0; Li[0] = dsqrt(s); } else Li[i - j] = s / Lj[0];
+    }
+  }
+  return 1;
+}
+EXPORT(cholsolve) void cholsolve(const d *restrict L, int N, int BW, d *restrict b) {
+  for (int i = 0; i < N; i++) { const d *Li = L + (long)i * BW; int lo = i - BW + 1; if (lo < 0) lo = 0; d s = b[i]; for (int k = lo; k < i; k++) s -= Li[i - k] * b[k]; b[i] = s / Li[0]; }
+  for (int i = N - 1; i >= 0; i--) { const d *Li = L + (long)i * BW; int lo = i - BW + 1; if (lo < 0) lo = 0; const d v = b[i] / Li[0]; b[i] = v; for (int k = lo; k < i; k++) b[k] -= Li[i - k] * v; }
 }

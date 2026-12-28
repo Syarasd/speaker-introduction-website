@@ -1,8 +1,8 @@
 // The hotel as drawn: every visible part rides on the solver's node positions and rotations.
 import * as THREE from 'three';
-import { buildModel, STORIES, NCOL, NELEM, NPANEL, STORY_H, SLAB_T, BEAM_B, BEAM_D, PER_FLOOR, colSize, nodeId } from '../physics/model.js';
+import { buildModel, B, STORIES, NCOL, NELEM, NPANEL, STORY_H, SLAB_T, BEAM_B, BEAM_D, PER_FLOOR, PANELS_PER_FLOOR, colSize, panelInfo, panelLevel } from '../physics/model.js';
 import { columnPose, beamPose, panelPose, makePose, elemStory, isXBeam, beamHalf, panelNodes, rotAdd } from '../physics/pose.js';
-import { MODULES, CORE_BAY } from '../physics/facade.js';
+import { MODULES } from '../physics/facade.js';
 import { ROOM } from '../physics/furniture.js';
 import { Kit, SURF as S } from './kit.js';
 import { surfaceMaterial, TEX, shared } from './materials.js';
@@ -11,70 +11,69 @@ const LOOK = {
   1970: { wall: '#cfc8b8', trim: '#b9b1a0', accent: '#b07a3c', panel: '#8d8a80', frame: '#6d6a63', rail: '#d3cdbf', core: '#c4bba8', gable: '#cbc3b1', solid: true },
   modern: { wall: '#d9dbd8', trim: '#a9aeae', accent: '#5b6a6d', panel: '#7b8586', frame: '#3b4143', rail: '#8a9496', core: '#9a7f63', gable: '#cfd1cd', solid: false },
 };
-const W = 3.75;
 
-function roomModule(L, variant) {
-  const k = new Kit(), g = new Kit(), h = 3.2;
+function roomModule(L, variant, W, h) {
+  const k = new Kit(), g = new Kit(), dh = Math.min(2.42, h - BEAM_D + 0.02);
   const wz = 0.02;
   // lintel over the window, hiding the edge beam; solid panel beside the sliding door
-  k.at(0.06, 2.42, wz - 0.12, W - 0.12, 0.78, 0.26, L.wall, S.PLASTER, { shade: { ny: 0.6 } });
-  k.at(0.06, 0, wz - 0.1, 0.8, 2.42, 0.16, L.accent, S.PLASTER);
+  k.at(0.06, dh, wz - 0.12, W - 0.12, h - dh, 0.26, L.wall, S.PLASTER, { shade: { ny: 0.6 } });
+  k.at(0.06, 0, wz - 0.1, 0.8, dh, 0.16, L.accent, S.PLASTER);
   // sliding door frame
   const x0 = 0.86, x1 = W - 0.08, f = 0.06;
-  k.at(x0, 0, wz - 0.06, f, 2.42, 0.1, L.frame, S.METAL); k.at(x1 - f, 0, wz - 0.06, f, 2.42, 0.1, L.frame, S.METAL); k.at((x0 + x1) / 2 - 0.04, 0, wz - 0.05, 0.08, 2.42, 0.1, L.frame, S.METAL);
-  k.at(x0, 0, wz - 0.06, x1 - x0, 0.07, 0.1, L.frame, S.METAL); k.at(x0, 2.35, wz - 0.06, x1 - x0, 0.07, 0.1, L.frame, S.METAL);
-  g.quad([x0 + f, 0.07, wz], [x1 - f, 0.07, wz], [x1 - f, 2.36, wz], [x0 + f, 2.36, wz], '#ffffff', 5);
+  k.at(x0, 0, wz - 0.06, f, dh, 0.1, L.frame, S.METAL); k.at(x1 - f, 0, wz - 0.06, f, dh, 0.1, L.frame, S.METAL); k.at((x0 + x1) / 2 - 0.04, 0, wz - 0.05, 0.08, dh, 0.1, L.frame, S.METAL);
+  k.at(x0, 0, wz - 0.06, x1 - x0, 0.07, 0.1, L.frame, S.METAL); k.at(x0, dh - 0.07, wz - 0.06, x1 - x0, 0.07, 0.1, L.frame, S.METAL);
+  g.quad([x0 + f, 0.07, wz], [x1 - f, 0.07, wz], [x1 - f, dh - 0.06, wz], [x0 + f, dh - 0.06, wz], '#ffffff', 5);
   // party fins between balconies and the balcony itself
   k.at(-0.075, -0.2, 0.05, 0.15, h, 1.28, L.wall, S.PLASTER, { shade: { ny: 0.55 } });
   k.at(0.0, -0.2, 0.1, W, 0.2, 1.36, L.trim, S.CONCRETE, { shade: { ny: 0.62 } });
   if (L.solid) {
-    k.at(0.0, 0, 1.36, W, 0.62, 0.1, variant === 1 ? L.accent : L.rail, S.PLASTER); k.bar([0.02, 0.98, 1.41], [W - 0.02, 0.98, 1.41], 0.026, L.frame); for (let i = 0; i <= 4; i++) k.bar([0.1 + i * 0.885, 0.62, 1.41], [0.1 + i * 0.885, 0.98, 1.41], 0.014, L.frame, S.METAL, 4);
+    k.at(0.0, 0, 1.36, W, 0.62, 0.1, variant === 1 ? L.accent : L.rail, S.PLASTER); k.bar([0.02, 0.98, 1.41], [W - 0.02, 0.98, 1.41], 0.026, L.frame); for (let i = 0; i <= 4; i++) k.bar([0.1 + i * (W - 0.2) / 4, 0.62, 1.41], [0.1 + i * (W - 0.2) / 4, 0.98, 1.41], 0.014, L.frame, S.METAL, 4);
     if (variant !== 2) { k.at(0.16, 0.05, 0.16, 0.62, 0.52, 0.28, '#c9c6bb', S.PAINT); k.at(0.2, 0.09, 0.445, 0.46, 0.44, 0.01, '#5a5a56', S.DARK); }
   } else {
-    k.bar([0.02, 1.05, 1.41], [W - 0.02, 1.05, 1.41], 0.024, L.rail); for (let i = 0; i <= 2; i++) k.at(0.06 + i * 1.79, 0, 1.38, 0.045, 1.05, 0.05, L.rail, S.METAL); k.at(0.02, 0.04, 1.39, W - 0.04, 0.05, 0.03, L.rail, S.METAL);
+    k.bar([0.02, 1.05, 1.41], [W - 0.02, 1.05, 1.41], 0.024, L.rail); for (let i = 0; i <= 2; i++) k.at(0.06 + i * (W - 0.17) / 2, 0, 1.38, 0.045, 1.05, 0.05, L.rail, S.METAL); k.at(0.02, 0.04, 1.39, W - 0.04, 0.05, 0.03, L.rail, S.METAL);
     g.quad([0.1, 0.1, 1.405], [W - 0.1, 0.1, 1.405], [W - 0.1, 1.0, 1.405], [0.1, 1.0, 1.405], '#cfdcd8', 5);
   }
-  if (variant === 0) { // chair and small table
+  if (variant === 0 && W > 3.2) { // chair and small table
     k.at(2.5, 0.38, 0.75, 0.42, 0.04, 0.42, '#6d5a43', S.WOOD); k.at(2.5, 0.42, 0.75, 0.42, 0.42, 0.04, '#6d5a43', S.WOOD); for (const [a, b] of [[2.52, 0.77], [2.88, 0.77], [2.52, 1.13], [2.88, 1.13]]) k.bar([a, 0, b], [a, 0.4, b], 0.014, '#4d4a44', S.METAL, 4);
     k.cyl(1.9, 0.5, 0.85, 0.26, 0.53, 0.26, '#77736a', S.PAINT, 10); k.bar([1.9, 0, 0.85], [1.9, 0.5, 0.85], 0.022, '#4d4a44', S.METAL, 5);
   }
   // curtains just inside the glass, drawn to different degrees
-  const cur = [['#d8cfbd', 0.55, 0.45], ['#c9bfa9', 1.2, 0.35], ['#a8927a', 0.4, 0.9]][variant], pleat = (a, w) => { const n = Math.max(3, Math.round(w / 0.11)); for (let i = 0; i < n; i++) k.at(a + (i * w) / n, 0.04, -0.3 - (i % 2) * 0.035, w / n - 0.012, 2.33, 0.03, cur[0], S.FABRIC, { shade: { pz: i % 2 ? 0.8 : 1 } }); };
+  const cur = [['#d8cfbd', 0.55, 0.45], ['#c9bfa9', 1.2, 0.35], ['#a8927a', 0.4, 0.9]][variant], pleat = (a, w) => { const n = Math.max(3, Math.round(w / 0.11)); for (let i = 0; i < n; i++) k.at(a + (i * w) / n, 0.04, -0.3 - (i % 2) * 0.035, w / n - 0.012, dh - 0.09, 0.03, cur[0], S.FABRIC, { shade: { pz: i % 2 ? 0.8 : 1 } }); };
   pleat(x0 + 0.02, cur[1]); pleat(x1 - cur[2] - 0.02, cur[2]);
   return [k, g];
 }
-function windowModule(L) {
-  const k = new Kit(), g = new Kit(), h = 3.2, x0 = 0.8, x1 = 2.95, y0 = 0.85, y1 = 2.35, z = 0.16;
+function windowModule(L, W, h) {
+  const k = new Kit(), g = new Kit(), x0 = (0.8 / 3.75) * W, x1 = (2.95 / 3.75) * W, y0 = 0.85, y1 = Math.min(2.35, h - BEAM_D - 0.05), z = 0.16;
   k.at(0, 0, z - 0.14, x0, h, 0.14, L.wall, S.PLASTER); k.at(x1, 0, z - 0.14, W - x1, h, 0.14, L.wall, S.PLASTER); k.at(x0, 0, z - 0.14, x1 - x0, y0, 0.14, L.wall, S.PLASTER); k.at(x0, y1, z - 0.14, x1 - x0, h - y1, 0.14, L.wall, S.PLASTER);
   k.at(x0 - 0.06, y0 - 0.06, z - 0.06, x1 - x0 + 0.12, 0.06, 0.16, L.trim, S.CONCRETE);
   for (const [a, b, c, d] of [[x0, y0, 0.05, y1 - y0], [x1 - 0.05, y0, 0.05, y1 - y0], [(x0 + x1) / 2 - 0.03, y0, 0.06, y1 - y0], [x0, y0, x1 - x0, 0.05], [x0, y1 - 0.05, x1 - x0, 0.05]]) k.at(a, b, z - 0.12, c, d, 0.06, L.frame, S.METAL);
   k.at(0, h - 0.22, z - 0.1, W, 0.2, 0.14, L.trim, S.CONCRETE);
   g.quad([x0, y0, z - 0.09], [x1, y0, z - 0.09], [x1, y1, z - 0.09], [x0, y1, z - 0.09], '#ffffff', 5);
   for (let i = 0; i < 8; i++) k.at(x0 - 0.05 + i * 0.09, y0 - 0.1, z - 0.32 - (i % 2) * 0.03, 0.08, y1 - y0 + 0.15, 0.03, '#d2c9b8', S.FABRIC);
-  k.at(3.1, 0.35, z, 0.6, 0.5, 0.28, '#c2bfb4', S.PAINT);
+  k.at(x1 + 0.12, 0.35, z, 0.6, 0.5, 0.28, '#c2bfb4', S.PAINT);
   return [k, g];
 }
-function hallModule(L) { // second floor, 4.5 m: restaurant and meeting rooms behind ribbon windows
-  const k = new Kit(), g = new Kit(), h = 4.5, z = 0.16;
-  k.at(0, 0, z - 0.16, W, 0.7, 0.2, L.panel, S.CONCRETE); k.at(0, 3.35, z - 0.16, W, h - 3.35, 0.24, L.wall, S.PLASTER); k.at(0, 3.3, z - 0.1, W, 0.08, 0.4, L.trim, S.CONCRETE);
-  for (let i = 0; i <= 3; i++) k.at(i * 1.25 - (i === 3 ? 0.06 : i ? 0.03 : 0), 0.7, z - 0.1, 0.06, 2.65, 0.14, L.frame, S.METAL); k.at(0, 0.7, z - 0.1, W, 0.06, 0.12, L.frame, S.METAL); k.at(0, 2.6, z - 0.1, W, 0.05, 0.12, L.frame, S.METAL);
-  g.quad([0, 0.74, z - 0.03], [W, 0.74, z - 0.03], [W, 3.34, z - 0.03], [0, 3.34, z - 0.03], '#ffffff', 5); return [k, g];
+function hallModule(L, W, h) { // second floor: restaurant and meeting rooms behind ribbon windows
+  const k = new Kit(), g = new Kit(), z = 0.16, y1 = h - 1.15, n = Math.max(2, Math.round(W / 1.25)), q = W / n;
+  k.at(0, 0, z - 0.16, W, 0.7, 0.2, L.panel, S.CONCRETE); k.at(0, y1, z - 0.16, W, h - y1, 0.24, L.wall, S.PLASTER); k.at(0, y1 - 0.05, z - 0.1, W, 0.08, 0.4, L.trim, S.CONCRETE);
+  for (let i = 0; i <= n; i++) k.at(i * q - (i === n ? 0.06 : i ? 0.03 : 0), 0.7, z - 0.1, 0.06, y1 - 0.7, 0.14, L.frame, S.METAL); k.at(0, 0.7, z - 0.1, W, 0.06, 0.12, L.frame, S.METAL); k.at(0, y1 - 0.75, z - 0.1, W, 0.05, 0.12, L.frame, S.METAL);
+  g.quad([0, 0.74, z - 0.03], [W, 0.74, z - 0.03], [W, y1, z - 0.03], [0, y1, z - 0.03], '#ffffff', 5); return [k, g];
 }
-function lobbyModule(L) {
-  const k = new Kit(), g = new Kit(), h = 5.5, z = 0.1;
-  k.at(0, 4.5, z - 0.14, W, 1.0, 0.36, L.trim, S.CONCRETE, { shade: { ny: 0.6 } }); k.at(0, 0, z - 0.1, W, 0.18, 0.2, '#6f6c66', S.STONE);
-  for (let i = 0; i <= 2; i++) k.at(i * 1.875 - (i === 2 ? 0.07 : i ? 0.035 : 0), 0.18, z - 0.08, 0.07, 4.32, 0.14, L.frame, S.METAL); k.at(0, 2.75, z - 0.08, W, 0.07, 0.12, L.frame, S.METAL);
-  g.quad([0, 0.18, z - 0.02], [W, 0.18, z - 0.02], [W, 4.5, z - 0.02], [0, 4.5, z - 0.02], '#ffffff', 5); void h; return [k, g];
+function lobbyModule(L, W, h) {
+  const k = new Kit(), g = new Kit(), z = 0.1, y1 = h - 1;
+  k.at(0, y1, z - 0.14, W, 1.0, 0.36, L.trim, S.CONCRETE, { shade: { ny: 0.6 } }); k.at(0, 0, z - 0.1, W, 0.18, 0.2, '#6f6c66', S.STONE);
+  for (let i = 0; i <= 2; i++) k.at(i * W / 2 - (i === 2 ? 0.07 : i ? 0.035 : 0), 0.18, z - 0.08, 0.07, y1 - 0.18, 0.14, L.frame, S.METAL); k.at(0, y1 * 0.61, z - 0.08, W, 0.07, 0.12, L.frame, S.METAL);
+  g.quad([0, 0.18, z - 0.02], [W, 0.18, z - 0.02], [W, y1, z - 0.02], [0, y1, z - 0.02], '#ffffff', 5); return [k, g];
 }
-function coreModule(L, story, front) {
-  const k = new Kit(), g = new Kit(), h = STORY_H[story], z = 0.18;
-  if (story === 0 && front) { // entrance: portal and sliding doors, standing open
-    k.at(0, 4.2, z - 0.2, W, 1.3, 0.5, L.core, S.CONCRETE); k.at(0, 0, z - 0.2, 0.5, 4.2, 0.45, '#5c4a38', S.WOOD); k.at(W - 0.5, 0, z - 0.2, 0.5, 4.2, 0.45, '#5c4a38', S.WOOD);
-    for (const a of [0.5, 1.2, 2.5, 3.18]) k.at(a, 0, z - 0.05, 0.06, 4.2, 0.08, L.frame, S.METAL); k.at(0.5, 2.6, z - 0.05, W - 1, 0.07, 0.08, L.frame, S.METAL);
+function coreModule(L, W, h, entrance) {
+  const k = new Kit(), g = new Kit(), z = 0.18, y1 = h - 1.3;
+  if (entrance) { // entrance: portal and sliding doors, standing open
+    k.at(0, y1, z - 0.2, W, 1.3, 0.5, L.core, S.CONCRETE); k.at(0, 0, z - 0.2, 0.5, y1, 0.45, '#5c4a38', S.WOOD); k.at(W - 0.5, 0, z - 0.2, 0.5, y1, 0.45, '#5c4a38', S.WOOD);
+    for (const a of [0.5, 0.5 + (W - 1) * 0.255, 0.5 + (W - 1) * 0.727, W - 0.57]) k.at(a, 0, z - 0.05, 0.06, y1, 0.08, L.frame, S.METAL); k.at(0.5, Math.min(2.6, y1 - 0.3), z - 0.05, W - 1, 0.07, 0.08, L.frame, S.METAL);
     return [k, g];
   }
   k.at(0, 0, z - 0.18, W, h, 0.2, L.core, S.CONCRETE);
-  for (let i = 0; i < 5; i++) k.at(0.24 + i * 0.75, 0, z + 0.02, 0.24, h, 0.2, L.core, S.CONCRETE, { shade: { px: 0.8, nx: 0.8 } });
+  for (let i = 0; i < 5; i++) k.at(0.064 * W + i * 0.2 * W, 0, z + 0.02, 0.064 * W, h, 0.2, L.core, S.CONCRETE, { shade: { px: 0.8, nx: 0.8 } });
   return [k, g];
 }
 function gableModule(L, w, h, mid) {
@@ -85,13 +84,13 @@ function gableModule(L, w, h, mid) {
   k.at(0, h - 0.2, z - 0.02, w, 0.18, 0.05, L.trim, S.CONCRETE); return [k, g];
 }
 /** Plain furniture seen through the windows: bed, headboard, dresser, lamp. x along, z inward (negative). */
-function roomInside() {
-  const k = new Kit();
+function roomInside(w) {
+  const k = new Kit(), e = w - 3.75;
   k.at(0.15, 0.08, -3.7, 2.0, 0.42, 1.6, '#d9d4ca', S.FABRIC); k.at(0.1, 0.35, -3.72, 0.55, 0.22, 1.64, '#efece4', S.FABRIC); k.at(1.3, 0.34, -3.73, 0.8, 0.2, 1.66, '#7a4f3b', S.FABRIC); k.at(0.02, 0.1, -3.9, 0.07, 1.05, 2.0, '#6b4c33', S.WOOD);
-  k.at(3.2, 0, -3.5, 0.45, 0.7, 1.4, '#7a5a3d', S.WOOD); k.at(3.45, 0.75, -3.35, 0.06, 0.6, 1.05, '#141516', S.GLOSS); k.at(0.15, 0, -4.35, 0.4, 0.5, 0.4, '#6b4c33', S.WOOD); k.cyl(0.35, 0.66, -4.15, 0.15, 0.92, 0.1, '#e9d6ac', S.GLOW, 8); k.cyl(0.35, 0.5, -4.15, 0.05, 0.66, 0.02, '#8a7a5c', S.METAL, 6);
+  k.at(3.2 + e, 0, -3.5, 0.45, 0.7, 1.4, '#7a5a3d', S.WOOD); k.at(3.45 + e, 0.75, -3.35, 0.06, 0.6, 1.05, '#141516', S.GLOSS); k.at(0.15, 0, -4.35, 0.4, 0.5, 0.4, '#6b4c33', S.WOOD); k.cyl(0.35, 0.66, -4.15, 0.15, 0.92, 0.1, '#e9d6ac', S.GLOW, 8); k.cyl(0.35, 0.5, -4.15, 0.05, 0.66, 0.02, '#8a7a5c', S.METAL, 6);
   return k.geometry();
 }
-/** Parapet segment on top of the roof edge, 7.5 m. */
+/** Parapet segment on top of the roof edge. */
 const parapetGeo = (L, w) => { const k = new Kit(); k.at(0, 0, 0.02, w, 1.05, 0.18, L.wall, S.PLASTER); k.at(0, 1.05, -0.02, w, 0.07, 0.26, L.trim, S.CONCRETE); return k.geometry(); };
 
 const UNIT = (() => { const k = new Kit(); k.box(0, 0, 0, 1, 1, 1, '#ffffff', S.CONCRETE); return k; })();
@@ -124,9 +123,10 @@ class Parts { // an instanced part with optional damage attribute
 }
 
 export class Hotel {
-  constructor(era) {
-    this.group = new THREE.Group(); this.era = era; const L = LOOK[era]; this.look = L;
-    this.model = buildModel(era);
+  /** Draws the current building (see building.js). */
+  constructor() {
+    const era = B.base; this.group = new THREE.Group(); this.era = era; const L = LOOK[era]; this.look = L;
+    this.model = buildModel();
     const old = era === '1970';
     this.matS = surfaceMaterial({ instanced: true, damage: true, old }); this.matF = surfaceMaterial({ instanced: true, damage: true, old: false });
     this.structure = new THREE.Group(); this.skin = new THREE.Group(); this.inside = new THREE.Group(); this.group.add(this.structure, this.skin, this.inside);
@@ -144,31 +144,31 @@ export class Hotel {
     // facade: one instanced mesh per kind of module, glass drawn separately
     this.glassMat = this.makeGlass();
     this.kinds = {};
-    const add = (key, [k, g], inside) => { const e = (this.kinds[key] = { list: [], k, g, inside }); return e; };
-    add('room0', roomModule(L, 0)); add('room1', roomModule(L, 1)); add('room2', roomModule(L, 2)); add('window', windowModule(L)); add('hall', hallModule(L)); add('lobby', lobbyModule(L));
-    add('core0f', coreModule(L, 0, true)); add('core0b', coreModule(L, 0, false)); add('core1', coreModule(L, 1)); add('core2', coreModule(L, 2));
-    for (const [n, h] of [['a', 5.5], ['b', 4.5], ['c', 3.2]]) { add('gable' + n, gableModule(L, 7, h, false)); add('corr' + n, gableModule(L, 3, h, true)); }
-    for (const m of MODULES) {
-      const st = m.story === 0 ? 'a' : m.story === 1 ? 'b' : 'c';
-      const key = m.kind === 'room' ? 'room' + ((m.id * 7 + (m.story * 5)) % 11 < 4 ? 0 : (m.id * 13) % 5 < 2 ? 1 : 2) : m.kind === 'core' ? (m.story === 0 ? (m.side === 0 ? 'core0f' : 'core0b') : m.story === 1 ? 'core1' : 'core2') : m.kind === 'corridor' ? 'corr' + st : m.kind.startsWith('gable') ? 'gable' + st : m.kind;
-      this.kinds[key].list.push(m);
-    }
+    const make = (m) => { const w = m.width, h = m.height; switch (m.kind) {
+      case 'room': { const v = (m.id * 7 + m.story * 5) % 11 < 4 ? 0 : (m.id * 13) % 5 < 2 ? 1 : 2; return ['room' + v, () => roomModule(L, v, w, h)]; }
+      case 'window': return ['window', () => windowModule(L, w, h)]; case 'hall': return ['hall', () => hallModule(L, w, h)]; case 'lobby': return ['lobby', () => lobbyModule(L, w, h)];
+      case 'core': { const e = m.story === 0 && m.side === 0; return [e ? 'entrance' : 'core', () => coreModule(L, w, h, e)]; }
+      default: return [m.kind === 'corridor' ? 'corridor' : 'gable', () => gableModule(L, w, h, m.kind === 'corridor')]; } };
+    for (const m of MODULES) { const [name, geo] = make(m), key = `${name} ${m.width.toFixed(2)} ${m.height.toFixed(2)}`; let e = this.kinds[key]; if (!e) { const [k, g] = geo(); e = this.kinds[key] = { list: [], k, g }; } e.list.push(m); }
     for (const key in this.kinds) {
-      const e = this.kinds[key], n = e.list.length; if (!n) continue;
+      const e = this.kinds[key], n = e.list.length;
       e.body = new Parts(this.skin, e.k.geometry(), this.matF, n, { damage: true });
       if (e.g.p.length) { const geo = e.g.geometry(); e.state = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2); for (let i = 0; i < n; i++) e.state.array[i * 2 + 1] = (e.list[i].id * 0.377) % 1; geo.setAttribute('aGlass', e.state); e.glass = new Parts(this.skin, geo, this.glassMat, n, { shadow: false, matrixFrom: e.body }); e.glass.mesh.renderOrder = 3; }
       e.list.forEach((m, i) => { e.body.dmg.array[i * 4 + 3] = (m.id * 0.217) % 1; });
     }
     // rooms seen through the glass
-    const rooms = MODULES.filter((m) => (m.kind === 'room' || m.kind === 'window') && !(m.story === ROOM.level && m.side === 0 && m.bay === ROOM.bay && m.half === 0));
-    this.rooms = rooms; this.roomParts = new Parts(this.inside, roomInside(), surfaceMaterial({ instanced: true }), rooms.length, { shadow: false });
+    const mine = (story, cell, side, half) => story === ROOM.level && cell === ROOM.panel && side === 0 && (half === null || half === ROOM.face.half);
+    const rooms = MODULES.filter((m) => (m.kind === 'room' || m.kind === 'window') && !mine(m.story, m.cell, m.side, m.half)), roomMat = surfaceMaterial({ instanced: true });
+    this.rooms = [...new Set(rooms.map((m) => m.width))].map((w) => { const list = rooms.filter((m) => m.width === w); return { list, parts: new Parts(this.inside, roomInside(w), roomMat, list.length, { shadow: false }) }; });
     // partition walls: those the solver knows, and the ones between two rooms of the same bay
     const wallMat = surfaceMaterial({ instanced: true, damage: true }); this.wallMat = wallMat;
-    this.walls = this.model.walls; this.extraWalls = []; for (let s = 2; s < STORIES; s++) for (let ix = 0; ix < 7; ix++) for (const iz of [0, 2]) if (ix !== CORE_BAY && !(s === ROOM.level && ix === ROOM.bay && iz === 0)) this.extraWalls.push({ story: s, ix, iz });
+    this.walls = this.model.walls; this.extraWalls = [];
+    for (let s = 2; s < STORIES; s++) for (const f of B.faces) if (f.half === 1 && (f.face === 'balcony' || f.face === 'window') && !mine(s, f.cell, f.side, null)) { const [a, b, c, d] = B.panels[f.cell].j, up = (j) => s * PER_FLOOR + j, along = f.side < 2, p = along ? [a, c] : [a, b], q = along ? [b, d] : [c, d]; this.extraWalls.push({ story: s, cell: f.cell, c: [up(p[0]), up(p[1]), up(p[0]) + PER_FLOOR, up(p[1]) + PER_FLOOR], d: [up(q[0]), up(q[1]), up(q[0]) + PER_FLOOR, up(q[1]) + PER_FLOOR], len: along ? B.panels[f.cell].d : B.panels[f.cell].w }); }
     this.wallParts = new Parts(this.inside, unitGeo('#d8d2c6', S.PLASTER), wallMat, this.walls.length + this.extraWalls.length, { damage: true, shadow: false }); seeds(this.wallParts);
     this.heaps = new Parts(this.inside, heapGeo(), surfaceMaterial({ instanced: false }), this.walls.length + this.extraWalls.length, { shadow: false });
     // parapet along the roof edge
-    this.parX = new Parts(this.skin, parapetGeo(L, 7.5), this.matF, 14, { damage: true }); this.parZ = [7, 3].map((w) => new Parts(this.skin, parapetGeo(L, w), this.matF, w === 7 ? 4 : 2, { damage: true }));
+    const rim = []; for (const f of B.faces) if (f.half === 0) rim.push({ len: f.span, from: STORIES * PER_FLOOR + (f.side === 0 || f.side === 3 ? f.b : f.a), to: STORIES * PER_FLOOR + (f.side === 0 || f.side === 3 ? f.a : f.b) });
+    this.parapets = [...new Set(rim.map((r) => r.len))].map((len) => { const list = rim.filter((r) => r.len === len); return { len, list, parts: new Parts(this.skin, parapetGeo(L, len), this.matF, list.length, { damage: true }) }; });
     this.tmp = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
   }
 
@@ -192,7 +192,7 @@ export class Hotel {
     const per = 36, g = new THREE.BufferGeometry(); this.sp = new Float32Array(NPANEL * per * 3); this.sn = new Float32Array(NPANEL * per * 3);
     const col = new Float32Array(NPANEL * per * 3), sf = new Float32Array(NPANEL * per), top = new THREE.Color('#8f8a80'), bot = new THREE.Color('#d9d5cb'), edge = new THREE.Color('#bdb6a8'), roof = new THREE.Color('#8b8a86');
     this.sd = new Float32Array(NPANEL * per * 4);
-    for (let p = 0; p < NPANEL; p++) for (let v = 0; v < per; v++) { const i = p * per + v, face = Math.floor(v / 6), lv = Math.floor(p / 21) + 1, corridor = Math.floor((p % 21) / 7) === 1; const c = face === 0 ? (lv === STORIES ? roof : lv > 1 && !corridor ? top.clone().set('#7d6a55') : top.clone().set('#5d6470')) : face === 1 ? bot : edge; col.set([c.r, c.g, c.b], i * 3); sf[i] = face === 0 ? (lv === STORIES ? S.CONCRETE : S.CARPET) : face === 1 ? S.PLASTER : S.CONCRETE; this.sd[i * 4 + 3] = (p * 0.37) % 1; }
+    for (let p = 0; p < NPANEL; p++) for (let v = 0; v < per; v++) { const i = p * per + v, face = Math.floor(v / 6), lv = panelLevel(p), corridor = panelInfo(p).kind === 'corridor'; const c = face === 0 ? (lv === STORIES ? roof : lv > 1 && !corridor ? top.clone().set('#7d6a55') : top.clone().set('#5d6470')) : face === 1 ? bot : edge; col.set([c.r, c.g, c.b], i * 3); sf[i] = face === 0 ? (lv === STORIES ? S.CONCRETE : S.CARPET) : face === 1 ? S.PLASTER : S.CONCRETE; this.sd[i * 4 + 3] = (p * 0.37) % 1; }
     g.setAttribute('position', new THREE.BufferAttribute(this.sp, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(this.sn, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('surf', new THREE.BufferAttribute(sf, 1)); g.setAttribute('aDmg', new THREE.BufferAttribute(this.sd, 4).setUsage(THREE.DynamicDrawUsage));
     this.slabMat = surfaceMaterial({ damage: true }); this.slabs = new THREE.Mesh(g, this.slabMat); this.slabs.frustumCulled = false; this.slabs.castShadow = this.slabs.receiveShadow = true; this.structure.add(this.slabs);
@@ -260,7 +260,7 @@ export class Hotel {
 
   /** Frame of a facade module: x along the wall, y up, z outwards; sheared with the bay it sits in. */
   moduleFrame(X, m, out) {
-    const [a, b, c, d] = m.nodes, flip = m.side === 0 || m.side === 3, A = a * 3, B = b * 3, Cc = c * 3, D = d * 3, w = m.side < 2 ? 7.5 : m.width;
+    const [a, b, c, d] = m.nodes, flip = m.side === 0 || m.side === 3, A = a * 3, B = b * 3, Cc = c * 3, D = d * 3, w = m.span;
     const { ex, ey, ez, p } = out, u = flip ? m.u1 : m.u0;
     for (let k = 0; k < 3; k++) { ex[k] = ((X[B + k] - X[A + k] + X[D + k] - X[Cc + k]) / (2 * w)) * (flip ? -1 : 1); const lo = X[A + k] + (X[B + k] - X[A + k]) * u, hi = X[Cc + k] + (X[D + k] - X[Cc + k]) * u; ey[k] = (hi - lo) / m.height; p[k] = lo; }
     ez[0] = ex[1] * ey[2] - ex[2] * ey[1]; ez[1] = ex[2] * ey[0] - ex[0] * ey[2]; ez[2] = ex[0] * ey[1] - ex[1] * ey[0]; const l = 1 / (Math.hypot(ez[0], ez[1], ez[2]) || 1); ez[0] *= l; ez[1] *= l; ez[2] *= l;
@@ -281,25 +281,23 @@ export class Hotel {
     }
     // parapets
     const roof = (part, i, a, b, w) => { if (f.gone[a] || f.gone[b]) return part.hide(i); const A = a * 3, B = b * 3, ex = P.ex, ey = P.ey, ez = P.ez; for (let k = 0; k < 3; k++) ex[k] = (X[B + k] - X[A + k]) / w; ey[0] = ey[2] = 0; ey[1] = 1; const dt = ex[1]; ey[0] -= dt * ex[0]; ey[1] -= dt * ex[1]; ey[2] -= dt * ex[2]; ez[0] = ex[1] * ey[2] - ex[2] * ey[1]; ez[1] = ex[2] * ey[0] - ex[0] * ey[2]; ez[2] = ex[0] * ey[1] - ex[1] * ey[0]; part.set(i, ex, 1, ey, 1, ez, 1, X[A] + ez[0] * 0.3, X[A + 1] + ez[1] * 0.3, X[A + 2] + ez[2] * 0.3); };
-    const R = STORIES; for (let ix = 0; ix < 7; ix++) { roof(this.parX, ix, nodeId(R, ix + 1, 0), nodeId(R, ix, 0), 7.5); roof(this.parX, ix + 7, nodeId(R, ix, 3), nodeId(R, ix + 1, 3), 7.5); }
-    [[0, 0, 0], [2, 0, 1]].forEach(([iz, w, j]) => { roof(this.parZ[w], j * 2, nodeId(R, 0, iz), nodeId(R, 0, iz + 1), 7); roof(this.parZ[w], j * 2 + 1, nodeId(R, 7, iz + 1), nodeId(R, 7, iz), 7); }); roof(this.parZ[1], 0, nodeId(R, 0, 1), nodeId(R, 0, 2), 3); roof(this.parZ[1], 1, nodeId(R, 7, 2), nodeId(R, 7, 1), 3);
-    this.parX.flush(); this.parZ.forEach((p) => p.flush());
+    for (const { len, list, parts } of this.parapets) { list.forEach((r, i) => roof(parts, i, r.from, r.to, len)); parts.flush(); }
   }
   /** Concrete core walls belong to the structure, so the damage cutaway shows them too. */
   updateCore(X, f) {
     const { ex, ey, ez } = this.pose, C = this.coreParts;
     this.coreWalls.forEach((w, j) => {
-      const z = w.dir === 'z', a = nodeId(w.story, w.ix, w.iz), b = z ? nodeId(w.story, w.ix, w.iz + 1) : nodeId(w.story, w.ix + 1, w.iz), c = a + PER_FLOOR, d = b + PER_FLOOR, st = f.walls[w.i], len = z ? 7 : 7.5, h = STORY_H[w.story];
+      const [a, b, c, d] = w.nodes, st = f.walls[w.i], len = w.len, h = STORY_H[w.story];
       if (f.gone[a] || f.gone[b] || f.gone[c] || f.gone[d] || st >= 250) return C.hide(j);
       for (let k = 0; k < 3; k++) { ex[k] = (X[b * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[c * 3 + k]) / (2 * len); ey[k] = (X[c * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[b * 3 + k]) / (2 * h); }
       ez[0] = ex[1] * ey[2] - ex[2] * ey[1]; ez[1] = ex[2] * ey[0] - ex[0] * ey[2]; ez[2] = ex[0] * ey[1] - ex[1] * ey[0]; const l = 1 / (Math.hypot(...ez) || 1); for (let k = 0; k < 3; k++) ez[k] *= l;
-      const H = h - SLAB_T; C.set(j, ex, len - 0.7, ey, H, ez, 0.3, (X[a * 3] + X[b * 3]) / 2 + ey[0] * H / 2, (X[a * 3 + 1] + X[b * 3 + 1]) / 2 + ey[1] * H / 2, (X[a * 3 + 2] + X[b * 3 + 2]) / 2 + ey[2] * H / 2); C.damage(j, Math.min(1, st / 230), st / 300, 0);
+      const H = h - SLAB_T; C.set(j, ex, len - 0.7, ey, H, ez, w.thick, (X[a * 3] + X[b * 3]) / 2 + ey[0] * H / 2, (X[a * 3 + 1] + X[b * 3 + 1]) / 2 + ey[1] * H / 2, (X[a * 3 + 2] + X[b * 3 + 2]) / 2 + ey[2] * H / 2); C.damage(j, Math.min(1, st / 230), st / 300, 0);
     });
     C.flush();
   }
   updateInside(X, f) {
     const P = this.pose;
-    this.rooms.forEach((m, i) => { const s = f.module[m.id]; if (s >= 3 || m.nodes.some((n) => f.gone[n])) return this.roomParts.hide(i); this.moduleFrame(X, m, P); this.roomParts.set(i, P.ex, 1, P.ey, 1, P.ez, 1, P.p[0] - P.ez[0] * 0.3, P.p[1] - P.ez[1] * 0.3, P.p[2] - P.ez[2] * 0.3); }); this.roomParts.flush();
+    for (const { list, parts } of this.rooms) { list.forEach((m, i) => { const s = f.module[m.id]; if (s >= 3 || m.nodes.some((n) => f.gone[n])) return parts.hide(i); this.moduleFrame(X, m, P); parts.set(i, P.ex, 1, P.ey, 1, P.ez, 1, P.p[0] - P.ez[0] * 0.3, P.p[1] - P.ez[1] * 0.3, P.p[2] - P.ez[2] * 0.3); }); parts.flush(); }
     const put = (i, n00, n10, n01, n11, len, story, t, state, trim) => {
       if (f.gone[n00] || f.gone[n10] || f.gone[n01] || f.gone[n11]) return this.wallParts.hide(i);
       const { ex, ey, ez, p } = P, h = STORY_H[story], A = n00 * 3, B = n10 * 3, Cc = n01 * 3, D = n11 * 3, out = state >= 250;
@@ -309,16 +307,16 @@ export class Hotel {
       const H = h - SLAB_T, th = t; for (let k = 0; k < 3; k++) p[k] = (X[A + k] + X[B + k]) / 2 + ey[k] * H / 2;
       this.wallParts.set(i, ex, len - trim, ey, H, ez, th, p[0], p[1], p[2]); this.wallParts.damage(i, Math.min(1, state / 200), state / 260, 0);
     };
-    this.heaps.begin(); const id = nodeId; let i = 0;
-    for (const w of this.walls) { if (w.kind === 'core') { this.wallParts.hide(i++); continue; } const z = w.dir === 'z', { story: s, ix, iz } = w; const len = z ? (iz === 1 ? 3 : 7) : 7.5; if (z) put(i, id(s, ix, iz), id(s, ix, iz + 1), id(s + 1, ix, iz), id(s + 1, ix, iz + 1), len, s, w.kind === 'core' ? 0.3 : 0.15, f.walls[i], 0.7); else put(i, id(s, ix, iz), id(s, ix + 1, iz), id(s + 1, ix, iz), id(s + 1, ix + 1, iz), len, s, w.kind === 'core' ? 0.3 : 0.12, f.walls[i], 0.7); i++; }
+    this.heaps.begin(); let i = 0;
+    for (const w of this.walls) { if (w.kind === 'core') { this.wallParts.hide(i++); continue; } put(i, ...w.nodes, w.len, w.story, w.dir === 'z' ? 0.15 : 0.12, f.walls[i], 0.7); i++; }
     for (const w of this.extraWalls) { // between two rooms of one bay: hangs between the middles of the beams
-      const { story: s, ix, iz } = w, c = [id(s, ix, iz), id(s, ix, iz + 1), id(s + 1, ix, iz), id(s + 1, ix, iz + 1)], d = [id(s, ix + 1, iz), id(s, ix + 1, iz + 1), id(s + 1, ix + 1, iz), id(s + 1, ix + 1, iz + 1)];
-      if ([...c, ...d].some((n) => f.gone[n]) || f.panel[(s - 1) * 21 + iz * 7 + ix] === 2 || f.panel[s * 21 + iz * 7 + ix] === 2) { this.wallParts.hide(i++); continue; }
+      const { story: s, c, d, cell } = w;
+      if ([...c, ...d].some((n) => f.gone[n]) || f.panel[(s - 1) * PANELS_PER_FLOOR + cell] === 2 || f.panel[s * PANELS_PER_FLOOR + cell] === 2) { this.wallParts.hide(i++); continue; }
       const m = this.mid ||= new Float32Array(12); for (let q = 0; q < 4; q++) for (let k = 0; k < 3; k++) m[q * 3 + k] = (X[c[q] * 3 + k] + X[d[q] * 3 + k]) / 2;
-      const { ex, ey, ez, p } = P; for (let k = 0; k < 3; k++) { ex[k] = (m[3 + k] - m[k] + m[9 + k] - m[6 + k]) / 14; ey[k] = (m[6 + k] - m[k] + m[9 + k] - m[3 + k]) / (2 * STORY_H[s]); }
+      const { ex, ey, ez, p } = P; for (let k = 0; k < 3; k++) { ex[k] = (m[3 + k] - m[k] + m[9 + k] - m[6 + k]) / (2 * w.len); ey[k] = (m[6 + k] - m[k] + m[9 + k] - m[3 + k]) / (2 * STORY_H[s]); }
       ez[0] = ex[1] * ey[2] - ex[2] * ey[1]; ez[1] = ex[2] * ey[0] - ex[0] * ey[2]; ez[2] = ex[0] * ey[1] - ex[1] * ey[0]; const l = 1 / (Math.hypot(...ez) || 1); for (let k = 0; k < 3; k++) ez[k] *= l;
-      const pk = f.peak[s], H = 3.0; for (let k = 0; k < 3; k++) p[k] = (m[k] + m[3 + k]) / 2;
-      if (pk > 0.017) { this.wallParts.hide(i); this.heaps.set(this.heaps.next(), ex, 6.6, ey, 1, ez, 1, p[0], p[1], p[2]); } else { this.wallParts.set(i, ex, 6.6, ey, H, ez, 0.13, p[0] + ey[0] * H / 2, p[1] + ey[1] * H / 2, p[2] + ey[2] * H / 2); this.wallParts.damage(i, Math.min(1, Math.max(0, pk - 0.002) * 90), 0, 0); } i++;
+      const pk = f.peak[s], H = STORY_H[s] - 0.2; for (let k = 0; k < 3; k++) p[k] = (m[k] + m[3 + k]) / 2;
+      if (pk > 0.017) { this.wallParts.hide(i); this.heaps.set(this.heaps.next(), ex, w.len - 0.4, ey, 1, ez, 1, p[0], p[1], p[2]); } else { this.wallParts.set(i, ex, w.len - 0.4, ey, H, ez, 0.13, p[0] + ey[0] * H / 2, p[1] + ey[1] * H / 2, p[2] + ey[2] * H / 2); this.wallParts.damage(i, Math.min(1, Math.max(0, pk - 0.002) * 90), 0, 0); } i++;
     }
     this.wallParts.flush(); this.heaps.end();
   }

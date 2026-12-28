@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Pipeline } from './view/pipeline.js';
 import workerSource from 'worker-source';
-import { viewFrame, H, NN } from './physics/protocol.js';
+import { viewFrame, H } from './physics/protocol.js';
 import { MODULES } from './physics/facade.js';
+import { B, NN, PER_FLOOR, setBuilding } from './physics/building.js';
 import { MAXB } from './physics/limits.js';
 import { ROOM } from './physics/furniture.js';
 import { loadTextures, skyEnvironment, surfaceMaterial, shared } from './view/materials.js';
@@ -12,6 +13,7 @@ import { Hotel } from './view/hotel.js';
 import { Bodies, fixtureGeometry } from './view/debris.js';
 import { Effects } from './view/effects.js';
 import { Rooms } from './view/rooms.js';
+import { Preview } from './view/preview.js';
 import { Recorder } from './ui/recorder.js';
 import { Sound } from './ui/audio.js';
 import { UI } from './ui/ui.js';
@@ -33,11 +35,11 @@ class App {
     const sun = (this.sun = new THREE.DirectionalLight('#fff0db', 4.3)); this.sunTarget = new THREE.Vector3(24, 14, -4); sun.position.copy(this.sunTarget).addScaledVector(SUN_DIR, 160); sun.target.position.copy(this.sunTarget); sun.castShadow = true;
     const c = sun.shadow.camera; c.left = -72; c.right = 72; c.top = 62; c.bottom = -58; c.near = 20; c.far = 330; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06; S.add(sun, sun.target);
     this.world = new THREE.Group(); S.add(this.world); // moves with the ground
-    this.city = new City(); this.world.add(this.city.group); this.fx = new Effects(); this.world.add(this.fx.group); this.rooms = new Rooms(); this.world.add(this.rooms.group);
+    this.fx = new Effects(); this.world.add(this.fx.group); this.site(); this.preview = new Preview(); this.world.add(this.preview.group);
     this.carMat = surfaceMaterial({ envMapIntensity: 1.25 }); this.fixMat = surfaceMaterial({});
-    this.camera = new THREE.PerspectiveCamera(42, 1, 0.12, 1600); this.pipe = new Pipeline(R, S, this.camera); this.orbit = new OrbitControls(this.camera, canvas); this.orbit.enableDamping = true; this.orbit.dampingFactor = 0.09; this.orbit.maxDistance = 260; this.orbit.minDistance = 4; this.orbit.maxPolarAngle = Math.PI * 0.53;
+    this.camera = new THREE.PerspectiveCamera(42, 1, 0.12, 1600); this.pipe = new Pipeline(R, S, this.camera); this.orbit = new OrbitControls(this.camera, canvas); this.orbit.enableDamping = true; this.orbit.dampingFactor = 0.09; this.orbit.maxDistance = 480; this.orbit.minDistance = 4; this.orbit.maxPolarAngle = Math.PI * 0.53;
     this.look = { yaw: 0, pitch: 0 }; this.cam = 'orbit'; this.shake = new THREE.Vector3(); this.saved = {};
-    this.Xi = new Float32Array(NN * 3); this.Qi = new Float32Array(NN * 4); this.snaps = []; this.shown = 0; this.rate = 1; this.events = []; this.rec = new Recorder(MAXB); this.replay = null; this.frameNo = 0; this.fps = 60; this.info = null; this.lastDrift = 0;
+    this.snaps = []; this.shown = 0; this.rate = 1; this.events = []; this.rec = new Recorder(MAXB); this.replay = null; this.frameNo = 0; this.fps = 60; this.info = null; this.lastDrift = 0;
     this.sound = new Sound(); this.ui = new UI(this); this.setQuality('medium'); this.setCamera('orbit'); this.dragLook(canvas);
     addEventListener('resize', () => this.resize()); this.resize();
     this.clock = performance.now(); this.renderer.setAnimationLoop(() => this.tick());
@@ -48,14 +50,14 @@ class App {
   startWorker() {
     const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' })); this.worker = new Worker(url);
     this.worker.onmessage = ({ data }) => this.receive(data); this.worker.onerror = (e) => this.fail(e.message || 'The physics worker could not start.');
-    this.send('init', { era: '1970' });
+    this.send('init', { building: B.params });
   }
   send(type, data = {}, transfer = []) { this.worker.postMessage({ type, ...data }, transfer); }
   fail(m) { console.error(m); document.getElementById('loadtext').textContent = `The simulation stopped: ${m}`; this.ui?.toast(`The simulation stopped. Press Reset to start again. (${String(m).split('\n')[0]})`); }
   receive(d) {
     if (d.type === 'error') return this.fail(d.message);
     if (d.type === 'ready') {
-      this.info = d; this.buildHotel(d); this.snaps = []; this.events = []; this.shown = 0; this.rec.clear(); this.fx.reset(); this.leaveReplay(); this.ui.ready(d); return;
+      this.info = d; const moved = JSON.stringify(d.params) !== JSON.stringify(B.params); setBuilding(d.params); if (moved) { this.site(); this.saved = {}; this.setCamera(this.cam); } this.Xi = new Float32Array(NN * 3); this.Qi = new Float32Array(NN * 4); this.preview.hide(); this.buildHotel(d); this.snaps = []; this.events = []; this.shown = 0; this.rec.clear(); this.fx.reset(); this.leaveReplay(); this.ui.ready(d); return;
     }
     if (d.type === 'record') return this.ui.record(d);
     if (d.type !== 'frame' || !this.hotel) return;
@@ -65,9 +67,20 @@ class App {
     this.snaps.push(v); this.rate = d.rate; this.running = d.running; this.ui.frame(v, d);
     if (this.snaps.length === 1) { v.applied = true; this.bodies.advance(v.moved); this.bodies.advance(v.moved); document.getElementById('loading').hidden = true; document.getElementById('loading').style.display = 'none'; }
   }
+  /** Street, plot and rooms around the current building. */
+  site() {
+    if (this.city) { this.world.remove(this.city.group, this.rooms.group); this.city.dispose(); this.rooms.dispose(); }
+    this.city = new City(); this.rooms = new Rooms(); this.world.add(this.city.group, this.rooms.group);
+    // how much larger than the original hotel everything around it has to look
+    this.scale = Math.max(0.4, B.height / 61.2, (B.length * 0.75 + B.depth * 0.4) / 46.2); this.centre = [(B.x0 + B.x1) / 2, B.depth / 2];
+  }
+  /** Shows the shape that the sliders describe while they are being dragged. */
+  showPreview(params) { this.preview.show(params); if (this.hotel) this.hotel.group.visible = this.fixGroup.visible = this.bodies.group.visible = this.rooms.group.visible = false; }
+  hidePreview() { this.preview.hide(); if (this.hotel) this.hotel.group.visible = this.fixGroup.visible = this.bodies.group.visible = this.rooms.group.visible = true; }
+  rebuild(params) { this.send('reset', { building: params }); }
   buildHotel(d) {
     if (this.hotel) { this.world.remove(this.hotel.group, this.bodies.group, this.fixGroup); this.hotel.dispose(); }
-    this.hotel = new Hotel(d.era); this.world.add(this.hotel.group); this.bodies = new Bodies(this.hotel.look, this.carMat); this.world.add(this.bodies.group);
+    this.hotel = new Hotel(); this.world.add(this.hotel.group); this.bodies = new Bodies(this.hotel.look, this.carMat); this.world.add(this.bodies.group);
     this.fixGroup = new THREE.Group(); this.fixtures = d.fixtures.map((f) => { const m = new THREE.Mesh(fixtureGeometry(f.kind, f.size), this.fixMat); m.castShadow = m.receiveShadow = true; this.fixGroup.add(m); return m; }); this.world.add(this.fixGroup); if (this.cam === 'cutaway') this.hotel.setCutaway(true); if (this.cam === 'room' || this.cam === 'lobby') this.hotel.glassMat.opacity = 0.12;
   }
 
@@ -76,29 +89,29 @@ class App {
     if (this.cam === 'orbit' || this.cam === 'cutaway') this.saved.orbit = { p: this.camera.position.clone(), t: this.orbit.target.clone() };
     const first = !this.saved.orbit?.used; this.cam = name; this.hotel?.setCutaway(name === 'cutaway'); this.city.showTrees(name !== 'cutaway'); this.orbit.enabled = name === 'orbit' || name === 'cutaway';
     const C = this.camera; this.look = { yaw: 0, pitch: 0 }; C.up.set(0, 1, 0);
-    if (this.orbit.enabled) { const s = this.saved.orbit; if (first) { C.position.set(-56, 29, -87); this.orbit.target.set(27, 29, 6); } else { C.position.copy(s.p); this.orbit.target.copy(s.t); } if (this.saved.orbit) this.saved.orbit.used = true; else this.saved.orbit = { used: true, p: C.position.clone(), t: this.orbit.target.clone() }; Object.assign(this.saved.orbit, { used: true }); C.fov = 47; this.orbit.update(); }
+    if (this.orbit.enabled) { const s = this.saved.orbit; if (first) { const k = this.scale, y = B.height * 0.474; this.orbit.target.set(this.centre[0] + 0.75, y, B.depth * 0.35); C.position.set(this.orbit.target.x - 83 * k, Math.max(3, y, k > 1.03 ? Math.min(75, 38 + 60 * (k - 1)) : 0), this.orbit.target.z - 93 * k); } else { C.position.copy(s.p); this.orbit.target.copy(s.t); } if (this.saved.orbit) this.saved.orbit.used = true; else this.saved.orbit = { used: true, p: C.position.clone(), t: this.orbit.target.clone() }; Object.assign(this.saved.orbit, { used: true }); C.fov = 47; this.orbit.update(); }
     else C.fov = { street: 60, drone: 44, room: 72, lobby: 68 }[name];
-    if (name === 'street') this.look = { yaw: 0.16, pitch: 0.36 }; if (name === 'room') this.look = { yaw: -0.18, pitch: -0.13 }; if (name === 'lobby') this.look = { yaw: 0.62, pitch: 0.0 }; if (name === 'drone') { this.look = { yaw: -2.25, pitch: 0.42 }; this.zoom = 124; }
+    if (name === 'street') this.look = { yaw: 0.16, pitch: Math.max(0.12, Math.min(0.62, 0.36 * B.height / 61.2)) }; if (name === 'room') this.look = { yaw: -0.18, pitch: -0.13 }; if (name === 'lobby') this.look = { yaw: 0.62, pitch: 0.0 }; if (name === 'drone') { this.look = { yaw: -2.25, pitch: 0.42 }; this.zoom = 124 * this.scale; }
     const inside = name === 'room' || name === 'lobby'; this.rooms.setLights(name === 'room', name === 'lobby'); this.renderer.toneMappingExposure = inside ? 1.25 : 0.92; if (this.hotel) this.hotel.glassMat.opacity = inside ? 0.12 : 0.5; C.near = inside ? 0.05 : 0.3; C.updateProjectionMatrix(); this.sunFocus(); this.ui?.camera(name); this.needShadow = true;
   }
   /** Street and overview need the whole block in the shadow map; rooms want it sharp. */
-  sunFocus() { const c = this.sun.shadow.camera, room = this.cam === 'room', lobby = this.cam === 'lobby', t = room ? [32, 48, 3] : lobby ? [26, 3, 6] : [24, 14, -4], h = room ? 9 : lobby ? 30 : 0; this.sunTarget.set(...t); c.left = h ? -h : -72; c.right = h ? h : 72; c.top = h ? h : 62; c.bottom = h ? -h : -58; c.updateProjectionMatrix(); this.sun.position.copy(this.sunTarget).addScaledVector(SUN_DIR, 160); this.sun.target.position.copy(this.sunTarget); this.sun.target.updateMatrixWorld(); }
+  sunFocus() { const c = this.sun.shadow.camera, room = this.cam === 'room', lobby = this.cam === 'lobby', k = Math.max(0.6, this.scale), t = room ? [ROOM.x0 + ROOM.w / 2, B.levelY[ROOM.level] + 1.5, 3] : lobby ? [B.entranceX, 3, 6] : [this.centre[0] - 2, 14 * k, B.depth / 2 - 12.5], h = room ? 9 : lobby ? 30 : 0; this.sunTarget.set(...t); c.left = h ? -h : -72 * k; c.right = h ? h : 72 * k; c.top = h ? h : 62 * k; c.bottom = h ? -h : -58 * k; c.far = 170 + 160 * k; c.updateProjectionMatrix(); this.sun.position.copy(this.sunTarget).addScaledVector(SUN_DIR, 160 * Math.max(1, k)); this.sun.target.position.copy(this.sunTarget); this.sun.target.updateMatrixWorld(); }
   dragLook(el) {
     let on = null; el.addEventListener('pointerdown', (e) => { this.sound.start(); if (this.orbit.enabled) return; on = [e.clientX, e.clientY]; el.setPointerCapture(e.pointerId); });
     el.addEventListener('pointermove', (e) => { if (!on) return; const k = this.cam === 'drone' ? 0.005 : 0.0032; this.look.yaw += (e.clientX - on[0]) * k * (this.cam === 'drone' ? 1 : 1); this.look.pitch += (e.clientY - on[1]) * k; const lim = this.cam === 'drone' ? [0.04, 1.4] : [-1.3, 1.35]; this.look.pitch = Math.max(lim[0], Math.min(lim[1], this.look.pitch)); on = [e.clientX, e.clientY]; });
     const end = () => { on = null; }; el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
-    el.addEventListener('wheel', (e) => { if (this.orbit.enabled) return; e.preventDefault(); if (this.cam === 'drone') this.zoom = Math.max(30, Math.min(220, this.zoom * (1 + e.deltaY * 0.001))); else { this.camera.fov = Math.max(18, Math.min(85, this.camera.fov * (1 + e.deltaY * 0.0008))); this.camera.updateProjectionMatrix(); } }, { passive: false });
+    el.addEventListener('wheel', (e) => { if (this.orbit.enabled) return; e.preventDefault(); if (this.cam === 'drone') this.zoom = Math.max(20, Math.min(420, this.zoom * (1 + e.deltaY * 0.001))); else { this.camera.fov = Math.max(18, Math.min(85, this.camera.fov * (1 + e.deltaY * 0.0008))); this.camera.updateProjectionMatrix(); } }, { passive: false });
   }
   placeCamera(dt, head) {
     const C = this.camera, d = [head[H.d], head[H.d + 1], head[H.d + 2]], L = this.look, moving = this.cam === 'orbit' || this.cam === 'cutaway';
     if (moving) { this.orbit.update(); return; }
     const aim = (yaw, pitch) => new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-    if (this.cam === 'drone') { L.yaw += dt * 0.022 * (this.paused() ? 0 : 1); const y = Math.max(0, Math.min(1, (head[H.roof + 1] + 55) / 55)), t = new THREE.Vector3(26, 7 + y * 21, 7), v = aim(L.yaw, L.pitch); C.position.copy(t).addScaledVector(v, this.zoom); C.position.y = Math.max(3, C.position.y); C.lookAt(t); return; }
+    if (this.cam === 'drone') { L.yaw += dt * 0.022 * (this.paused() ? 0 : 1); const y = Math.max(0, Math.min(1, 1 + head[H.roof + 1] / (B.height * 0.9))), t = new THREE.Vector3(this.centre[0], 4 + (0.05 + y * 0.35) * B.height, this.centre[1] - 1.5), v = aim(L.yaw, L.pitch); C.position.copy(t).addScaledVector(v, this.zoom); C.position.y = Math.max(3, C.position.y); C.lookAt(t); return; }
     // hand-held feel: the operator's body lags behind sudden ground or floor motion
     const a = [head[H.a], head[H.a + 1], head[H.a + 2]]; for (let k = 0; k < 3; k++) this.shake.setComponent(k, this.shake.getComponent(k) * Math.exp(-dt * 7) - a[k] * dt * 0.018);
     if (this.cam === 'street') { C.position.set(-9 + d[0], 1.66 + d[1], -28.7 + d[2]).add(this.shake); C.lookAt(C.position.clone().add(aim(L.yaw * -1 + 0.62, L.pitch))); return; }
-    if (this.cam === 'lobby') { C.position.set(9.5 + d[0], 1.62 + d[1], 13.2 + d[2]).add(this.shake); const v = aim(Math.PI - 0.95 - L.yaw * -0.3, L.pitch); C.lookAt(C.position.clone().add(v)); return; }
-    const m = this.rooms.room.matrix, p = new THREE.Vector3(2.5, 1.58, 4.74).applyMatrix4(m); p.x += d[0]; p.y += d[1]; p.z += d[2]; C.position.copy(p); const v = aim(Math.PI + 0.12 - L.yaw, L.pitch); v.transformDirection(m); C.up.set(m.elements[4], m.elements[5], m.elements[6]); C.lookAt(p.clone().add(v));
+    if (this.cam === 'lobby') { C.position.set(Math.max(B.x0 + 1.6, B.entranceX - 16.75) + d[0], 1.62 + d[1], (2 * B.roomDepth + B.corridor) * 0.776 + d[2]).add(this.shake); const v = aim(Math.PI - 0.95 - L.yaw * -0.3, L.pitch); C.lookAt(C.position.clone().add(v)); return; }
+    const m = this.rooms.room.matrix, p = new THREE.Vector3((ROOM.w * 2) / 3, 1.58, ROOM.d - ROOM.bathD - 0.06).applyMatrix4(m); p.x += d[0]; p.y += d[1]; p.z += d[2]; C.position.copy(p); const v = aim(Math.PI + 0.12 - L.yaw, L.pitch); v.transformDirection(m); C.up.set(m.elements[4], m.elements[5], m.elements[6]); C.lookAt(p.clone().add(v));
   }
   paused() { return this.replay ? !this.replay.playing : !this.running; }
 
@@ -137,7 +150,7 @@ class App {
     this.world.position.set(head[H.d], head[H.d + 1], head[H.d + 2]);
     this.hotel.update(this.Xi, this.Qi, s); this.bodies.draw(f, s.cars, t, head[H.car], head[H.car + 1]); this.city.update(s.lamp, s.tree); this.fx.setTime(t);
     this.fixtures.forEach((m, i) => { const o = i * 8, F = s.fix; m.visible = F[o] > 0.5; m.position.set(F[o + 1], F[o + 2], F[o + 3]); m.quaternion.set(F[o + 4], F[o + 5], F[o + 6], F[o + 7]); });
-    const roomSeen = s.head[H.roomAlive] > 0 && this.cam !== 'cutaway' && !s.gone[(ROOM.level) * 32 + ROOM.bay]; this.rooms.update(this.Xi, s.room, roomSeen, dt); this.rooms.pendant.rotation.set(-head[H.pend + 1], 0, head[H.pend]); this.rooms.lobbyMesh.visible = this.cam !== 'cutaway';
+    const roomSeen = s.head[H.roomAlive] > 0 && this.cam !== 'cutaway' && !s.gone[ROOM.level * PER_FLOOR + B.panels[ROOM.panel].j[0]]; this.rooms.update(this.Xi, s.room, roomSeen, dt); this.rooms.pendant.rotation.set(-head[H.pend + 1], 0, head[H.pend]); this.rooms.lobbyMesh.visible = this.cam !== 'cutaway';
     this.placeCamera(dt, head);
     let md = 0; for (const q of s.drift) if (q > md && q < 0.2) md = q; const rate = this.paused() ? 0 : Math.abs(md - this.lastDrift) / Math.max(dt, 0.004); this.lastDrift = md; const still = this.paused();
     this.sound.update(still ? 0 : Math.hypot(head[H.v], head[H.v + 1], head[H.v + 2]), still ? 0 : rate, md, still ? 0 : (head[H.roof + 1] < -0.4 ? head[H.kinetic] : 0), this.near());

@@ -1,6 +1,7 @@
 // Runs the simulation in a Web Worker and streams its state to the page.
-import { Simulation, initPhysics, TICK, DT, MAXB } from './sim.js';
+import { Simulation, initPhysics, TICK, MAXB } from './sim.js';
 import { makeRecord } from './ground.js';
+import { B as BD } from './building.js';
 import { packFrame } from './protocol.js';
 
 let sim = null, running = false, speed = 1, simClock = 0, wallClock = 0, lastPost = 0, rate = 1, meter = { wall: 0, sim: 0 }, dirty = true, pool = [];
@@ -41,16 +42,16 @@ function loop() {
 const resync = () => { simClock = sim ? sim.time : 0; wallClock = performance.now(); meter = { wall: performance.now(), sim: 0 }; };
 
 function describe() {
-  postMessage({ type: 'ready', era: sim.era, period: sim.sway, modes: sim.modes, omegaMax: sim.omegaMax, dt: DT, weight: sim.model.weight, maxBodies: MAXB, members: sim.model.ne, fixtures: sim.fixtures.map((f) => ({ name: f.name, kind: f.kind, size: f.size, off: f.off })) });
+  postMessage({ type: 'ready', era: sim.era, params: sim.params, height: BD.height, speed: sim.expectedSpeed, period: sim.sway, modes: sim.modes, omegaMax: sim.omegaMax, dt: sim.dt, weight: sim.model.weight, maxBodies: MAXB, members: sim.model.ne, fixtures: sim.fixtures.map((f) => ({ name: f.name, kind: f.kind, size: f.size, off: f.off })) });
 }
-async function build(era) {
+async function build(building) {
   await initPhysics();
-  if (!sim) sim = new Simulation({ era }); else sim.reset(era);
+  if (!sim) sim = new Simulation({ building }); else sim.reset(building);
   running = false; describe(); resync(); dirty = true; post(true);
 }
 
 const handlers = {
-  init: (m) => build(m.era), reset: (m) => build(m.era ?? sim.era),
+  init: (m) => build(m.building), reset: (m) => build(m.building ?? sim.params),
   recycle: (m) => { if (pool.length < 4) pool.push(m.buffer); },
   play: () => { running = true; resync(); schedule(); },
   pause: () => { running = false; dirty = true; post(true); },

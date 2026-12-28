@@ -17,7 +17,7 @@
     <fieldset><legend>Hotel built as</legend><div class="seg small" id="era"><button data-v="1970">1970s concrete</button><button data-v="modern">Modern code</button></div></fieldset>
     <p class="fact" id="erafact"></p>
   </section>
-  <div class="seg" role="tablist" aria-label="Mode"><button role="tab" id="tab-quake" aria-selected="true" aria-controls="pane-quake">Earthquake</button><button role="tab" id="tab-table" aria-selected="false" aria-controls="pane-table">Shake table</button></div>
+  <div class="seg" role="tablist" aria-label="Mode"><button role="tab" id="tab-quake" aria-selected="true" aria-controls="pane-quake">Earthquake</button><button role="tab" id="tab-table" aria-selected="false" aria-controls="pane-table">Shake table</button><button role="tab" id="tab-build" aria-selected="false" aria-controls="pane-build">Building</button></div>
   <div class="scroll">
   <section id="pane-quake" role="tabpanel" aria-labelledby="tab-quake">
     <div class="presets" id="presets"></div>
@@ -31,6 +31,26 @@
     <button class="primary" id="run">Start earthquake</button>
     <button id="new">New earthquake, same settings</button>
     <p class="fact" id="predict"></p>
+  </section>
+  <section id="pane-build" role="tabpanel" aria-labelledby="tab-build" hidden>
+    <p class="fact" id="buildfact"></p>
+    <div class="seed"><button id="random">Random building</button><label>Seed <input type="number" id="bseed" min="1" max="999999" step="1" value="1"></label></div>
+    <fieldset><legend>Shape</legend><div class="seg small" id="shape"><button data-v="rect">Rectangle</button><button data-v="L">L</button><button data-v="U">U</button></div></fieldset>
+    <label class="slide"><span>Floors</span><output id="o-floors"></output><input type="range" id="b-floors"></label>
+    <label class="slide"><span>Bays along the street</span><output id="o-bays"></output><input type="range" id="b-bays"></label>
+    <div id="wingrow"><label class="slide"><span>Bays in each wing</span><output id="o-wing"></output><input type="range" id="b-wing"></label></div>
+    <label class="slide"><span>Bay width</span><output id="o-bayWidth"></output><input type="range" id="b-bayWidth"></label>
+    <label class="slide"><span>Room depth</span><output id="o-roomDepth"></output><input type="range" id="b-roomDepth"></label>
+    <label class="slide"><span>Corridor width</span><output id="o-corridor"></output><input type="range" id="b-corridor"></label>
+    <label class="slide"><span>Lobby height</span><output id="o-lobbyH"></output><input type="range" id="b-lobbyH"></label>
+    <label class="slide"><span>Guest floor height</span><output id="o-guestH"></output><input type="range" id="b-guestH"></label>
+    <fieldset><legend>Lobby</legend><div class="seg small" id="lobby"><button data-v="open">Open</button><button data-v="walled">With walls</button></div></fieldset>
+    <label class="slide"><span>Column size</span><output id="o-colPct"></output><input type="range" id="b-colPct"></label>
+    <label class="slide"><span>Beam depth</span><output id="o-beamPct"></output><input type="range" id="b-beamPct"></label>
+    <label class="slide"><span>Concrete strength</span><output id="o-fc"></output><input type="range" id="b-fc"></label>
+    <label class="slide"><span>Steel in columns</span><output id="o-rho"></output><input type="range" id="b-rho"></label>
+    <label class="slide"><span>Tie spacing</span><output id="o-ties"></output><input type="range" id="b-ties"></label>
+    <label class="check"><input type="checkbox" id="core"><span>Concrete core walls</span></label>
   </section>
   <section id="pane-table" role="tabpanel" aria-labelledby="tab-table" hidden>
     <label class="slide"><span>Amplitude</span><output id="o-amp"></output><input type="range" id="amp" min="0" max="1.5" step="0.01" value="0.05"></label>
@@ -54,7 +74,7 @@
   </dl>
 </aside>
 
-<div id="cams" class="panel" role="group" aria-label="Camera"><button data-c="orbit">Orbit</button><button data-c="street">Street</button><button data-c="drone">Drone</button><button data-c="room">Room, 15th floor</button><button data-c="lobby">Lobby</button><button data-c="cutaway">Damage cutaway</button></div>
+<div id="cams" class="panel" role="group" aria-label="Camera"><button data-c="orbit">Orbit</button><button data-c="street">Street</button><button data-c="drone">Drone</button><button data-c="room" id="roomcam">Room, 15th floor</button><button data-c="lobby">Lobby</button><button data-c="cutaway">Damage cutaway</button></div>
 
 <footer id="deck" class="panel">
   <div class="transport">

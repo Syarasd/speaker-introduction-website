@@ -2,6 +2,7 @@
 // replay can be scrubbed in both directions and shows exactly what was seen live.
 import * as THREE from 'three';
 import { SUN_DIR } from './city.js';
+import { B as BD, PER_FLOOR } from '../physics/building.js';
 
 const MAX_DUST = 5200, MAX_SHARD = 14000, MAX_GRIT = 11000;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
@@ -62,13 +63,13 @@ export class Effects {
       const key = `${Math.floor(e.x / 7)},${Math.floor(e.y / 4)},${Math.floor(e.z / 6)}`, B = this.bucket; let sum = (B.get(key) || 0) + Math.min(E, 2.5e6) * scale; const unit = 7.5e5;
       const big = e.k === 'crush' || e.k === 'impact', first = !B.has(key) && E > 1.2e5 && big;
       if (sum > unit || first) { const n = first ? 1 : Math.min(2, Math.floor(sum / unit)); sum = first ? sum : Math.min(unit, sum - n * unit);
-        for (let i = 0; i < n; i++) { const a = r(i + 1) * 6.28, w = big ? 0.8 : 0.25, v = (big ? 4.5 : 2) * (0.5 + r(i + 9) * 0.9); let dx = Math.cos(a) * 0.8 + ((e.x - 26) / 26) * w * 1.2, dz = Math.sin(a) * 0.8 + ((e.z - 8.5) / 8.5) * w * 1.7; const l = Math.hypot(dx, dz) || 1, s1 = first ? 5.5 + r(3) * 4 : 7.5 + r(i + 8) * 8;
+        for (let i = 0; i < n; i++) { const a = r(i + 1) * 6.28, w = big ? 0.8 : 0.25, v = (big ? 4.5 : 2) * (0.5 + r(i + 9) * 0.9); let dx = Math.cos(a) * 0.8 + ((e.x - (BD.x0 + BD.x1) / 2) / (BD.length / 2)) * w * 1.2, dz = Math.sin(a) * 0.8 + ((e.z - BD.depth / 2) / (BD.depth / 2)) * w * 1.7; const l = Math.hypot(dx, dz) || 1, s1 = first ? 5.5 + r(3) * 4 : 7.5 + r(i + 8) * 8;
           this.puff(e.x + (r(i + 3) - 0.5) * 5, Math.max(0.5, e.y + (r(i + 4) - 0.4) * 2), e.z + (r(i + 5) - 0.5) * 5, (dx / l) * v * 1.6, 0.8 + r(i + 6) * 2.4, (dz / l) * v * 1.6, e.t + r(i + 7) * 0.2, 1.4 + r(i + 2) * 1.6, s1, first ? 7 + r(i + 12) * 6 : 12 + r(i + 12) * 20, first ? 0.2 : 0.3 + r(i + 13) * 0.2); } }
       B.set(key, sum);
       const m = Math.min(9, Math.floor(q * 3)); for (let i = 0; i < m; i++) { const a = r(i + 20) * 6.28, v = 1 + r(i + 40) * 4; this.throw(this.grit, e.x + (r(i + 30) - 0.5) * 1.4, Math.max(0.2, e.y + r(i + 50)), e.z + (r(i + 35) - 0.5) * 1.4, Math.cos(a) * v, r(i + 60) * 2.5, Math.sin(a) * v, e.t, 0.05 + r(i + 70) ** 3 * 0.32); }
-    } else if (e.k === 'shear') { for (let i = 0; i < 14; i++) { const a = r(i) * 6.28; this.throw(this.grit, e.x + Math.cos(a) * 0.45, e.y + (r(i + 9) - 0.3) * 1.5, e.z + Math.sin(a) * 0.45, Math.cos(a) * (0.6 + r(i + 3) * 1.6), r(i + 5), Math.sin(a) * (0.6 + r(i + 3) * 1.6), e.t + r(i + 8) * 0.2, 0.03 + r(i + 11) * 0.09, e.y - 1.5 + 0.02, Math.floor((e.id ?? 0) / 32)); } this.puff(e.x, e.y, e.z, 0, 0.2, 0, e.t, 0.6, 3, 6, 0.2); }
+    } else if (e.k === 'shear') { for (let i = 0; i < 14; i++) { const a = r(i) * 6.28; this.throw(this.grit, e.x + Math.cos(a) * 0.45, e.y + (r(i + 9) - 0.3) * 1.5, e.z + Math.sin(a) * 0.45, Math.cos(a) * (0.6 + r(i + 3) * 1.6), r(i + 5), Math.sin(a) * (0.6 + r(i + 3) * 1.6), e.t + r(i + 8) * 0.2, 0.03 + r(i + 11) * 0.09, e.y - 1.5 + 0.02, Math.floor((e.id ?? 0) / PER_FLOOR)); } this.puff(e.x, e.y, e.z, 0, 0.2, 0, e.t, 0.6, 3, 6, 0.2); }
     else if (e.k === 'partition' || e.k === 'wallout') { if (r(1) < (e.k === 'wallout' ? 0.9 : 0.35)) this.puff(e.x, e.y, e.z, 0, 0.1, 0, e.t, 0.8, 3.4, 7, 0.1); }
-    else if (e.k === 'facade') { for (let i = 0; i < 2; i++) this.puff(e.x + r(i) - 0.5, e.y, e.z, 0, -0.4, 0, e.t, 1, 6, 8, 0.1); for (let i = 0; i < 8; i++) this.throw(this.grit, e.x + (r(i) - 0.5) * 3, e.y + r(i + 3) * 2, e.z, (r(i + 5) - 0.5) * 2, 0, (r(i + 6) - 0.5) * 2 + Math.sign(e.z - 8.5), e.t, 0.04 + r(i + 7) * 0.14); }
+    else if (e.k === 'facade') { for (let i = 0; i < 2; i++) this.puff(e.x + r(i) - 0.5, e.y, e.z, 0, -0.4, 0, e.t, 1, 6, 8, 0.1); for (let i = 0; i < 8; i++) this.throw(this.grit, e.x + (r(i) - 0.5) * 3, e.y + r(i + 3) * 2, e.z, (r(i + 5) - 0.5) * 2, 0, (r(i + 6) - 0.5) * 2 + Math.sign(e.z - BD.depth / 2), e.t, 0.04 + r(i + 7) * 0.14); }
     else if (e.k === 'glass') {
       const m = modules[e.id], big = m.kind === 'lobby' || m.kind === 'hall', n = big ? 44 : 30, side = m.side, w = big ? 3.4 : 2.6, h = big ? 3.4 : 2.1, out = side === 0 ? [0, -1] : side === 1 ? [0, 1] : side === 2 ? [-1, 0] : [1, 0];
       const base = side < 2 ? 0.32 : 0.45; for (let i = 0; i < n; i++) { const u = (r(i) - 0.5) * w, y = e.y + (r(i + 50) - 0.45) * h, vo = 0.2 + r(i + 90) ** 2 * 2.4, vl = (r(i + 130) - 0.5) * 1.1, V = e.v || [0, 0, 0]; const inner = r(i + 210) < 0.22, dir = inner ? -1 : 1, fl = m.kind === 'room' && r(i + 250) < 0.35 ? e.y - 1.42 : inner && m.story > 0 ? e.y - 1.42 : 0.012;

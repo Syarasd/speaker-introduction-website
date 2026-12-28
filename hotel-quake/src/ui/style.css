@@ -44,3 +44,5 @@ body.bare .panel:not(#deck){display:none}body.bare #deck .trace,body.bare #deck 
 @media (max-width:1180px){.transport{flex-wrap:wrap}.transport #status{order:-1;flex:1 0 100%;padding:0}#cams{top:auto;bottom:calc(var(--deck,112px) + 20px);max-width:calc(100vw - 24px);overflow-x:auto}#cams button{padding:5px 8px}.rate{min-width:0}}
 @media (max-width:820px){#readout{display:none}#controls{width:min(276px,72vw);max-height:46%}.transport{flex-wrap:wrap}.transport #status{order:-1;flex-basis:100%;padding:0}}
 @media (max-height:700px){#drift{height:36vh}}
+#buildfact{color:var(--ink);line-height:1.45}#pane-build .slide output{font-size:13px}.seed{display:flex;gap:8px;align-items:center;justify-content:space-between}.seed label{color:var(--soft);font-size:13px;display:flex;gap:6px;align-items:center}.seed input{width:76px;background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r);padding:4px 5px;color:var(--ink);font-variant-numeric:tabular-nums}
+.warn{color:var(--amber)}

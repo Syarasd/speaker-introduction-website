@@ -1,11 +1,15 @@
 // Natural periods from the assembled stiffness and mass matrices (independent of the time stepping).
 // Member stiffness: Timoshenko beam-columns with rigid end offsets, plus the geometric stiffness of
 // the gravity load they carry. Banded Cholesky + subspace iteration.
-import { EF, TF, PER_FLOOR, NCOL } from './model.js';
+import { EF, TF, PER_FLOOR, NCOL, B } from './model.js';
+import { newInstance } from './frame.js';
 
 export function assemble(frame) {
   const { nn, ne, nt } = frame;
-  const free = nn - PER_FLOOR, N = free * 6, BW = 2 * PER_FLOOR * 6; // couples adjacent levels only
+  const free = nn - PER_FLOOR, N = free * 6; let reach = 0; // how far apart two connected joints are numbered
+  for (let e = 0; e < ne; e++) reach = Math.max(reach, Math.abs(frame.EN[e * 6 + 1] - frame.EN[e * 6]));
+  for (let t = 0; t < nt; t++) reach = Math.max(reach, Math.abs(frame.TN[t * 4 + 1] - frame.TN[t * 4]));
+  const BW = (reach + 1) * 6;
   const K = new Float64Array(N * BW);                              // lower band: K[i*BW + (i-j)]
   const M = new Float64Array(N);
   const dof = (n) => (n - PER_FLOOR) * 6;
@@ -62,23 +66,11 @@ export function assemble(frame) {
   return { K, M, N, BW };
 }
 
-function cholesky({ K, N, BW }) {
-  const L = Float64Array.from(K);
-  for (let i = 0; i < N; i++) {
-    const oi = i * BW, lo = Math.max(0, i - BW + 1);
-    for (let j = lo; j <= i; j++) {
-      const oj = j * BW, l2 = Math.max(lo, j - BW + 1);
-      let s = L[oi + i - j];
-      // sum over k of L[i][k] L[j][k]; both rows are stored backwards from the diagonal
-      for (let k = l2, a = oi + i - l2, b = oj + j - l2; k < j; k++, a--, b--) s -= L[a] * L[b];
-      if (i === j) { if (s <= 0) return null; L[oi] = Math.sqrt(s); } else L[oi + i - j] = s / L[oj];
-    }
-  }
-  return L;
-}
-function solve(L, N, BW, b) {
-  for (let i = 0; i < N; i++) { let s = b[i]; for (let k = Math.max(0, i - BW + 1); k < i; k++) s -= L[i * BW + i - k] * b[k]; b[i] = s / L[i * BW]; }
-  for (let i = N - 1; i >= 0; i--) { const v = b[i] / L[i * BW]; b[i] = v; for (let k = Math.max(0, i - BW + 1); k < i; k++) b[k] -= L[i * BW + i - k] * v; }
+/** Factorizes in the compiled solver, in memory of its own that is dropped afterwards. */
+function factorize({ K, N, BW }) {
+  const x = newInstance().exports, at = x.alloc(K.length), v = x.alloc(N), L = new Float64Array(x.memory.buffer, at, K.length); L.set(K);
+  if (!x.cholesky(at, N, BW)) return null;
+  const b = new Float64Array(x.memory.buffer, v, N); return (y) => { b.set(y); x.cholsolve(at, N, BW, v); y.set(b); };
 }
 const mulK = ({ K, N, BW }, x, y) => {
   y.fill(0);
@@ -87,19 +79,19 @@ const mulK = ({ K, N, BW }, x, y) => {
 
 /** Lowest `count` modes: [{ period, omega, shape, mx, mz }] with effective mass ratios in x and z. */
 export function modes(frame, count = 6) {
-  const A = assemble(frame), { M, N, BW } = A;
-  const L = cholesky(A);
-  if (!L) return { modes: [], omegaMax: maxFrequency(A) };
+  const A = assemble(frame), { M, N } = A;
+  const solve = factorize(A);
+  if (!solve) return { modes: [], omegaMax: maxFrequency(A) };
   const found = [];
   let total = 0; for (let i = 0; i < N; i += 6) total += M[i];
   for (let m = 0; m < count; m++) {
     let v = new Float64Array(N);
-    for (let i = 0; i < N; i += 6) { const h = Math.floor(i / 6 / PER_FLOOR) + 1, c = (i / 6) % 8 - 3.5; v[i] = (m % 3 === 0 ? 1 : 0.02) * Math.sin(h * (0.1 + 0.05 * m)); v[i + 2] = (m % 3 === 1 ? 1 : 0.02) * Math.sin(h * (0.1 + 0.05 * m)) + (m % 3 === 2 ? c * h * 0.01 : 0); }
+    for (let i = 0; i < N; i += 6) { const h = Math.floor(i / 6 / PER_FLOOR) + 1, c = (frame.X[(i / 6 + PER_FLOOR) * 3] - B.x0) / B.length * 7 - 3.5; v[i] = (m % 3 === 0 ? 1 : 0.02) * Math.sin(h * (0.1 + 0.05 * m)); v[i + 2] = (m % 3 === 1 ? 1 : 0.02) * Math.sin(h * (0.1 + 0.05 * m)) + (m % 3 === 2 ? c * h * 0.01 : 0); }
     let w2 = 0;
     for (let it = 0; it < 60; it++) {
       for (const f of found) { let s = 0; for (let i = 0; i < N; i++) s += M[i] * f.shape[i] * v[i]; for (let i = 0; i < N; i++) v[i] -= s * f.shape[i]; }
       const y = new Float64Array(N); for (let i = 0; i < N; i++) y[i] = M[i] * v[i];
-      let vy = 0; const old = v; solve(L, N, BW, y);
+      let vy = 0; const old = v; solve(y);
       let yy = 0; for (let i = 0; i < N; i++) { yy += M[i] * y[i] * y[i]; vy += M[i] * y[i] * old[i]; }
       const n2 = vy / yy, s = 1 / Math.sqrt(yy); for (let i = 0; i < N; i++) y[i] *= s;
       v = y; if (it > 4 && Math.abs(n2 / w2 - 1) < 1e-8) { w2 = n2; break; } w2 = n2;
@@ -110,6 +102,8 @@ export function modes(frame, count = 6) {
   found.sort((a, b) => b.period - a.period);
   return { modes: found, omegaMax: maxFrequency(A) };
 }
+/** The same for a hotel that is not settled yet: only the mesh matters. */
+export const frequencyLimit = (frame) => maxFrequency(assemble(frame));
 /** Highest frequency in the mesh (power iteration): sets the largest stable time step. */
 export function maxFrequency(A) {
   const { M, N } = A;

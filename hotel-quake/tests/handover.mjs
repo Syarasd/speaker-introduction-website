@@ -3,7 +3,7 @@ import { Simulation, initPhysics } from '../src/physics/sim.js';
 import { makeRecord } from '../src/physics/ground.js';
 import { makePose, beamPose, isXBeam, beamHalf } from '../src/physics/pose.js';
 await initPhysics();
-const sim = new Simulation({ era: '1970', interior: false }), f = sim.frame;
+const sim = new Simulation({ building: '1970', interior: false }), f = sim.frame;
 sim.motion.playRecord(makeRecord({ magnitude: 7.8, distance: 10, soil: 'soft', directionDeg: 90, intensity: 1, seed: 4 }));
 let worstP = 0, worstQ = 0, worstV = 0, worstW = 0, n = 0;
 const orig = sim.memberBody.bind(sim), P = makePose();

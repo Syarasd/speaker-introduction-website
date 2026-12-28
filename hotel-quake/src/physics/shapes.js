@@ -1,7 +1,7 @@
 // Broken-concrete shape library, shared by the physics worker (collision hulls) and the renderer.
 // Slabs break along irregular cells; beams and columns break into blocks with rough ends.
 import { rng } from './rng.js';
-import { SLAB_T } from './model.js';
+import { SLAB_T, onBuilding } from './building.js';
 
 function clip(poly, nx, nz, c) { // keep points with nx*x + nz*z <= c
   const out = [];
@@ -37,15 +37,14 @@ function cells(w, d, count, seed) {
 }
 
 // Slab panels are cut to the clear size between beams so that pieces never start inside each other.
-export const PANEL_SIZE = [[7.5, 7], [7.5, 3]];
+export let PANEL_SIZE = [];                // one entry per size of slab panel in this building
 const PATTERNS = 3;
-export const slabShapes = [];          // every slab chunk: { panelType, pattern, poly, center, area, edges }
-export const slabPatterns = [[], []];  // [panelType][pattern] -> shape indices
-PANEL_SIZE.forEach(([w, d], type) => {
-  for (let p = 0; p < PATTERNS; p++) {
-    const list = cells(w, d, type === 0 ? 7 : 4, 101 + type * 31 + p * 7);
-    slabPatterns[type].push(list.map((c) => slabShapes.push({ panelType: type, pattern: p, ...c }) - 1));
-  }
+export let slabShapes = [];              // every slab chunk: { panelType, pattern, poly, center, area, edges }
+export let slabPatterns = [];            // [panelType][pattern] -> shape indices
+onBuilding((B) => {
+  PANEL_SIZE = []; slabShapes = []; slabPatterns = [];
+  for (const q of B.panels) { let t = PANEL_SIZE.findIndex(([w, d]) => Math.abs(w - q.w) + Math.abs(d - q.d) < 0.01); if (t < 0) { t = PANEL_SIZE.push([q.w, q.d]) - 1; slabPatterns.push([]); } q.type = t; }
+  PANEL_SIZE.forEach(([w, d], type) => { for (let p = 0; p < PATTERNS; p++) slabPatterns[type].push(cells(w, d, Math.max(3, Math.min(12, Math.round((w * d) / 7.1 + 0.4))), 101 + type * 31 + p * 7).map((c) => slabShapes.push({ panelType: type, pattern: p, ...c }) - 1)); });
 });
 /** Hull points of a slab chunk (slightly shrunk, so neighbours do not start in contact). */
 export function slabHull(shape, shrink = 0.985) {

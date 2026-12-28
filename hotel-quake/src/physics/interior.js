@@ -2,7 +2,7 @@
 // The floor's computed acceleration and tilt act on every object as a changing gravity.
 import { FURNITURE, ROOM, ROOM_ITEMS } from './furniture.js';
 import { makePose, panelPose } from './pose.js';
-import { G0, panelId } from './model.js';
+import { G0, PANELS_PER_FLOOR } from './building.js';
 
 export class Interior {
   constructor(R, sim) {
@@ -10,13 +10,13 @@ export class Interior {
     const W = (this.world = new R.World({ x: 0, y: -G0, z: 0 }));
     W.timestep = 0.008; W.integrationParameters.numSolverIterations = 6;
     const wall = (x, y, z, hx, hy, hz) => W.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(0.5));
-    const { w, d, h, bathD, bathW } = ROOM, t = 0.1;
+    const { w, d, h, bathD, bathW, corridor: c } = ROOM, t = 0.1;
     wall(w / 2, -0.5, 5, 14, 0.5, 7); wall(w / 2, h + 0.5, 5, 14, 0.5, 7);              // floor, ceiling
     wall(-t, h / 2, d / 2, t, h, d / 2); wall(w + t, h / 2, d / 2, t, h, d / 2);          // party walls
     wall(w / 2, h / 2, -0.12, w / 2, h, t);                                              // window wall
     wall(bathW / 2, h / 2, d - bathD / 2, bathW / 2, h, bathD / 2);                      // bathroom block
     wall(bathW / 2 - 7, h / 2, d - 0.05, bathW / 2 + 7, h, 0.05); wall(w + 6, h / 2, d - 0.05, 6.0, h, 0.05); wall(w - 0.4, h / 2, d - 0.05, 0.4, h, 0.05); // corridor wall with door opening
-    wall(w / 2, h / 2, 10.1, 14, h, 0.1); wall(-9, h / 2, 8.5, 0.1, h, 1.6); wall(w + 9, h / 2, 8.5, 0.1, h, 1.6);
+    wall(w / 2, h / 2, d + c + 0.1, 14, h, 0.1); wall(-9, h / 2, d + c / 2, 0.1, h, c / 2 + 0.1); wall(w + 9, h / 2, d + c / 2, 0.1, h, c / 2 + 0.1);
     this.items = ROOM_ITEMS.map((it) => {
       const f = FURNITURE[it.type], [a, b, c] = f.size, yaw = it.yaw || 0;
       const rb = W.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(it.x, (it.y || 0) + b / 2 + 0.002, it.z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setAngularDamping(0.25).setLinearDamping(0.03));
@@ -25,7 +25,7 @@ export class Interior {
       return { rb, type: it.type };
     });
     this.P = new Float32Array(this.items.length * 7);
-    this.pose = makePose(); this.panel = panelId(ROOM.level, ROOM.bay, 0);
+    this.pose = makePose(); this.panel = (ROOM.level - 1) * PANELS_PER_FLOOR + ROOM.panel;
     this.a = [0, 0, 0]; this.lastV = null; this.alive = true; this.loud = 0;
     this.pend = [0, 0]; this.pv = [0, 0];
     this.write();

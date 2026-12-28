@@ -1,16 +1,19 @@
 // Binary layout of one state snapshot. Shared by the worker (writes) and the page (reads, records).
-import { STORIES, NELEM, NPANEL, PER_FLOOR } from './model.js';
+import { STORIES, NELEM, NPANEL, PER_FLOOR, NN, onBuilding } from './building.js';
 import { MODULES } from './facade.js';
 import { LAMPS, TREES, CARS, ROOF_UNITS } from './street.js';
 import { ROOM_ITEMS } from './furniture.js';
 
-export const NN = (STORIES + 1) * PER_FLOOR, HEAD = 40, NFIX = 2 + ROOF_UNITS.length, MAX_WALLS = 600;
-const floats = [['head', HEAD], ['drift', STORIES], ['peak', STORIES], ['X', NN * 3], ['Q', NN * 4], ['room', ROOM_ITEMS.length * 7], ['lamp', LAMPS.length * 2], ['tree', TREES.length * 2], ['fix', NFIX * 8]];
-const bytes = [['damage', NELEM], ['shear', NELEM], ['crush', NELEM], ['state', NELEM], ['walls', MAX_WALLS], ['panel', NPANEL], ['crack', NPANEL], ['module', MODULES.length], ['cars', CARS.length], ['gone', NN]];
-export const LAYOUT = {}; let off = 0;
-for (const [k, n] of floats) { LAYOUT[k] = { off, n, f: true }; off += n * 4; }
-for (const [k, n] of bytes) { LAYOUT[k] = { off, n }; off += n; }
-export const FIXED_BYTES = Math.ceil(off / 4) * 4;
+export const HEAD = 40;
+export let LAYOUT = {}, FIXED_BYTES = 0;
+onBuilding(() => {
+  const nf = 2 + ROOF_UNITS.length, floats = [['head', HEAD], ['drift', STORIES], ['peak', STORIES], ['X', NN * 3], ['Q', NN * 4], ['room', ROOM_ITEMS.length * 7], ['lamp', LAMPS.length * 2], ['tree', TREES.length * 2], ['fix', nf * 8]];
+  const bytes = [['damage', NELEM], ['shear', NELEM], ['crush', NELEM], ['state', NELEM], ['walls', STORIES * PER_FLOOR * 2], ['panel', NPANEL], ['crack', NPANEL], ['module', MODULES.length], ['cars', CARS.length], ['gone', NN]];
+  LAYOUT = {}; let off = 0;
+  for (const [k, n] of floats) { LAYOUT[k] = { off, n, f: true }; off += n * 4; }
+  for (const [k, n] of bytes) { LAYOUT[k] = { off, n }; off += n; }
+  FIXED_BYTES = Math.ceil(off / 4) * 4;
+});
 /** Header slots. */
 export const H = { time: 0, a: 1, v: 4, d: 7, roof: 10, react: 13, peakRoof: 16, bodies: 17, moved: 18, active: 19, kinetic: 20, roomAlive: 21, plastic: 22, pend: 23, car: 25 };
 

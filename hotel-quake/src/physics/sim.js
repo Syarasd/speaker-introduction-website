@@ -1,18 +1,20 @@
 // The whole simulation: frame solver + damage bookkeeping + rigid-body debris, advanced in ticks of 8 ms.
 import RAPIER from '@dimforge/rapier3d-compat';
-import { buildModel, STORIES, PER_FLOOR, NX, NZ, NCOL, NELEM, NPANEL, STORY_H, LEVEL_Y, GX, GZ, EF, TF, G0, SLAB_T, BEAM_D, BEAM_B, colSize, nodeId, xBeamId, zBeamId } from './model.js';
+import { buildModel, B as BD, setBuilding, PRESET_BUILDINGS, STORIES, PER_FLOOR, NCOL, NELEM, NPANEL, PANELS_PER_FLOOR, STORY_H, LEVEL_Y, EF, TF, G0, SLAB_T, BEAM_D, BEAM_B, FACADE, colSize, beamId, beamInfo, panelInfo, panelLevel, panelUnder } from './model.js';
 import { Frame } from './frame.js';
-import { modes } from './modal.js';
+import { modes, frequencyLimit } from './modal.js';
 import { GroundMotion } from './motion.js';
 import { makePose, columnPose, beamPose, panelPose, elemStory, isXBeam, beamHalf, panelNodes, rotAdd } from './pose.js';
 import { slabPatterns, slabShapes, slabHull, rockShapes, PANEL_SIZE, KIND } from './shapes.js';
-import { MODULES, glassStrength, hasBalcony } from './facade.js';
+import { MODULES, glassStrength, OUT } from './facade.js';
 import { CARS, CAR_SIZE, CANOPY, SIGN, ROOF_UNITS, LAMPS, TREES, LAMP_DYN, treeDyn } from './street.js';
 import { Interior } from './interior.js';
 import { FURNITURE, LOBBY_ITEMS } from './furniture.js';
 import { rng } from './rng.js';
 
-export const DT = 0.0005, SUB = 16, TICK = DT * SUB;
+export const TICK = 0.008;
+/** Solver steps per tick: about a quarter of the largest step the stiffest part of the building allows. */
+export const stepsFor = (omegaMax) => Math.max(8, 4 * Math.ceil((TICK * omegaMax) / (2 * 0.27) / 4));
 export { MAXB } from './limits.js';
 import { MAXB } from './limits.js';
 const ACTIVE_LIMIT = 1150;            // moving bodies; beyond this, pieces stay whole or stay on their floor
@@ -20,34 +22,42 @@ const SMALL_PIECE = 12;               // structural fragments up to this many jo
 const RUBBLE = 0.25;                  // thickness of crushed material caught between two floors
 const G_STRUCT = 1, G_DEBRIS = 2, G_GROUND = 4;
 const groups = (member, filter) => ((member << 16) | filter) >>> 0;
-const S_FACADE = 850 * 3.75;
 
 // Height of the rubble layer on the ground, on a 1.5 m grid. It makes sure crushed material keeps its volume:
 // floors that come down later land on it instead of passing through.
-const RC = 1.5, RX = -30, RZ = -30, RW = 76, RD = 52, BULK = 1.35;
+const RC = 1.5, BULK = 1.35;
+let RX, RZ, RW, RD;
 
 export const MODULE_OK = 0, MODULE_CRACKED = 1, MODULE_FALLEN = 2, MODULE_OFF = 3, MODULE_CRUSHED = 4;
 
 let ready = null;
 export const initPhysics = () => (ready ||= RAPIER.init());
 
+/** Period of the mode that carries most of the mass along (x) and across (z), and the first that is mainly sway. */
+export const swayPeriods = (list) => { const best = (k) => list.reduce((a, b) => (b[k] > a[k] ? b : a)).period; return { x: best('mx'), z: best('mz'), first: (list.find((q) => q.mx + q.mz > 0.3) || list[0]).period }; };
+
 export class Simulation {
-  constructor({ era = '1970', interior = true } = {}) {
-    this.era = era; this.withInterior = interior;
+  /** building: slider values (see building.js), or the name of a preset. */
+  constructor({ building = '1970', interior = true } = {}) {
+    this.params = PRESET_BUILDINGS[building] || building; this.withInterior = interior;
     this.motion = new GroundMotion();
     this.build();
   }
 
   build() {
     this.dispose();
-    const model = buildModel(this.era);
+    setBuilding(this.params); this.era = BD.base; this.tough = BD.detailing > 0.5;
+    const model = buildModel();
     this.model = model;
     const f = (this.frame = new Frame(model));
-    f.settle(DT);
+    // The stiffest part of the building sets the time step, so find that before anything moves.
+    this.sub = stepsFor(frequencyLimit(f)); this.dt = TICK / this.sub;
+    // How long settling takes tells how fast this building will run on this computer.
+    const t0 = performance.now(); f.settle(this.dt); this.expectedSpeed = 2 / Math.max(0.001, (performance.now() - t0) / 1000);
     const m = modes(f, 6);
     this.modes = m.modes.map(({ period, mx, mz }) => ({ period, mx, mz }));
     this.omegaMax = m.omegaMax;
-    this.sway = { x: m.modes.find((q) => q.mx > 0.3)?.period ?? 2, z: m.modes.find((q) => q.mz > 0.3)?.period ?? 2 };
+    this.sway = swayPeriods(m.modes);
     this.time = 0; this.ticks = 0; this.events = [];
     this.random = rng(77);
     this.ES = f.ES; this.TS = f.TS;
@@ -74,7 +84,7 @@ export class Simulation {
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(300, 5, 300).setTranslation(0, -5, 0).setFriction(0.8).setCollisionGroups(groups(G_GROUND, G_DEBRIS)));
     this.proxyPanel = new Array(NPANEL).fill(null); this.proxyCol = new Array(NCOL).fill(null);
     this.hanging = [];
-    this.rubble = new Float32Array(RW * RD);
+    const reach = 30 + BD.height * 0.35; RX = BD.x0 - reach; RZ = -reach; RW = Math.ceil((BD.length + 2 * reach) / RC); RD = Math.ceil((BD.depth + 2 * reach) / RC); this.rubble = new Float32Array(RW * RD);
     this.panelN = Array.from({ length: NPANEL }, (_, p) => panelNodes(p));
     this.nodeMass0 = Float64Array.from(f.mass);
     this.pose = makePose(); this.pose2 = makePose();
@@ -86,18 +96,18 @@ export class Simulation {
     this.status = 'Standing, no damage'; this.stats = { wallsCracked: 0, wallsOut: 0, glassCracked: 0, glassFallen: 0, colsShear: 0, colsCrushed: 0, colsGone: 0, hinges: 0, beamsGone: 0, panelsGone: 0 };
   }
   dispose() { this.world?.free(); this.queue?.free(); this.interior?.dispose(); this.world = null; this.queue = null; this.interior = null; }
-  reset(era = this.era) { this.era = era; this.motion.reset(); this.build(); }
+  reset(building = this.params) { this.params = PRESET_BUILDINGS[building] || building; this.motion.reset(); this.build(); }
 
   emit(k, x, y, z, e = 0, extra) { if (this.events.length < 4000) this.events.push({ k, t: this.time, x, y, z, e, ...extra }); }
 
   // ---- one tick --------------------------------------------------------------------------------
   tick() {
     const f = this.frame;
-    this.motion.fill(f.AG, SUB, DT);
+    this.motion.fill(f.AG, this.sub, this.dt);
     // A heap at rest on quiet ground has nothing left to solve; the solver wakes up with the next shaking.
     if (this.resting && this.motion.mode === 'rest') { this.time += TICK; this.ticks++; this.stepDebris(); this.oscillate(); if (this.ticks % 12 === 0) this.updateStatus(); return; }
     this.resting = false;
-    f.x.step(SUB, DT);
+    f.x.step(this.sub, this.dt);
     this.time += TICK; this.ticks++;
     this.scanMembers();
     if (this.ticks % 2 === 0) this.scanFacade();
@@ -116,7 +126,7 @@ export class Simulation {
       // tangled bars and rubble damp slow movements of what is left; fast falls are untouched
       const o = i * 3; if (f.V[o] ** 2 + f.V[o + 1] ** 2 + f.V[o + 2] ** 2 < 1) for (let k = 0; k < 3; k++) { const q = this.quiet > 4 && f.CN[i * 6 + 5] ? 0 : kv; f.V[o + k] *= q; f.W[o + k] *= q; }
       v = Math.max(v, Math.abs(f.V[i * 3]), Math.abs(f.V[i * 3 + 1]), Math.abs(f.V[i * 3 + 2])); }
-      this.calm = v < 0.1 || (this.quiet > 8 && v < 0.8) ? (this.calm || 0) + 1 : 0; if (this.calm > 60) { this.resting = true; this.calm = 0; f.V.fill(0); f.W.fill(0); } }
+      this.calm = v < 0.1 || (this.quiet > 6 && v < 0.8) ? (this.calm || 0) + 1 : 0; if (this.calm > 60) { this.resting = true; this.calm = 0; f.V.fill(0); f.W.fill(0); } }
   }
   run(seconds, cb) { const n = Math.round(seconds / TICK); for (let i = 0; i < n; i++) { this.tick(); if (cb && cb(this) === false) break; } }
 
@@ -186,7 +196,7 @@ export class Simulation {
 
   scanFacade() {
     const X = this.frame.X, X0 = this.frame.restX, st = this.stats, gone = this.nodeGone;
-    const modern = this.era === 'modern', off = modern ? 0.075 : 0.05;
+    const modern = this.tough, off = modern ? 0.075 : 0.05;
     st.glassCracked = st.glassFallen = 0;
     for (const m of MODULES) {
       const s = this.moduleState[m.id];
@@ -196,7 +206,7 @@ export class Simulation {
       const [a, b, c, d] = m.nodes, h = m.side < 2 ? 0 : 2;
       if (gone[a] || gone[b] || gone[c] || gone[d]) { this.moduleOff(m); continue; }
       const u = (n, k) => X[n * 3 + k] - X0[n * 3 + k];
-      const w = m.side < 2 ? 7.5 : m.width;
+      const w = m.span;
       // racking of this bay: sideways slope plus tilt of the floors
       const rack = ((u(c, h) + u(d, h)) / 2 - (u(a, h) + u(b, h)) / 2) / m.height + ((u(b, 1) - u(a, 1)) + (u(d, 1) - u(c, 1))) / (2 * w);
       const squash = 1 - ((X[c * 3 + 1] + X[d * 3 + 1]) - (X[a * 3 + 1] + X[b * 3 + 1])) / (2 * m.height);
@@ -217,12 +227,12 @@ export class Simulation {
   /** A facade module loses its fixings: window wall and balcony become loose pieces. */
   moduleOff(m) {
     if (this.moduleState[m.id] >= MODULE_OFF) return;
-    if (m.glass && this.moduleState[m.id] < MODULE_FALLEN) { const n = m.nodes[0] * 3, X = this.frame.X; this.emit('glass', X[n] + (m.side < 2 ? 7.5 * (m.u0 + m.u1) / 2 : 0), X[n + 1] + 1.4, X[n + 2], 200, { id: m.id, v: [0, 0, 0] }); }
+    if (m.glass && this.moduleState[m.id] < MODULE_FALLEN) { const n = m.nodes[0] * 3, k = m.nodes[1] * 3, X = this.frame.X, t = (m.u0 + m.u1) / 2; this.emit('glass', X[n] + (X[k] - X[n]) * t, X[n + 1] + 1.4, X[n + 2] + (X[k + 2] - X[n + 2]) * t, 200, { id: m.id, v: [0, 0, 0] }); }
     const f = this.frame, X = f.X, V = f.V, [a, b, c, d] = m.nodes;
     if (this.activeCount() > ACTIVE_LIMIT * 0.8 || m.kind === 'lobby') { this.moduleState[m.id] = m.kind === 'lobby' ? MODULE_OFF : MODULE_CRUSHED; return; }
     this.moduleState[m.id] = MODULE_OFF;
     this.beginDebris();
-    const t = (m.u0 + m.u1) / 2, out = m.side === 0 ? [0, 0, -1] : m.side === 1 ? [0, 0, 1] : m.side === 2 ? [-1, 0, 0] : [1, 0, 0];
+    const t = (m.u0 + m.u1) / 2, out = OUT[m.side], wide = m.width - 0.25;
     const at = (k, up) => { const lo = X[a * 3 + k] + (X[b * 3 + k] - X[a * 3 + k]) * t, hi = X[c * 3 + k] + (X[d * 3 + k] - X[c * 3 + k]) * t; return lo + (hi - lo) * up; };
     const vat = (k, up) => { const lo = V[a * 3 + k] + (V[b * 3 + k] - V[a * 3 + k]) * t, hi = V[c * 3 + k] + (V[d * 3 + k] - V[c * 3 + k]) * t; return lo + (hi - lo) * up; };
     const yaw = m.side < 2 ? 0 : Math.PI / 2, q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
@@ -234,11 +244,11 @@ export class Simulation {
       this.addBody({ kind, p, q: qt, size: [w, h, extra || 0.14], v, w: [0, 0, 0], mass: w * h * (extra || 0.14) * 2300 });
     };
     if (m.kind === 'room') {
-      wall(0.0, 0.16, 3.5, 0.72, KIND.BALCONY, 1.35);
-      wall(0.86, 0.55, 3.5, 0, KIND.WALL);
+      wall(0.0, 0.16, wide, 0.72, KIND.BALCONY, 1.35);
+      wall(0.86, 0.55, wide, 0, KIND.WALL);
     } else if (m.kind === 'gable') { wall(0.27, m.height * 0.5, m.width * 0.48, 0, KIND.WALL); wall(0.77, m.height * 0.42, m.width * 0.46, 0, KIND.WALL); }
-    else { wall(0.14, 0.8, 3.5, 0, KIND.WALL); wall(0.88, 0.5, 3.5, 0, KIND.WALL); }
-    const w = (m.side < 2 ? S_FACADE : 850 * m.width) / 4;
+    else { wall(0.14, 0.8, wide, 0, KIND.WALL); wall(0.88, 0.5, wide, 0, KIND.WALL); }
+    const w = (FACADE * m.width) / 4;
     for (const n of m.nodes) if (!f.fixed[n]) f.mass[n] = Math.max(6000, f.mass[n] - w);
     this.emit('facade', at(0, 0.5), at(1, 0.5), at(2, 0.5), 5e4, { id: m.id });
   }
@@ -262,7 +272,7 @@ export class Simulation {
     if (this.failing && this.ticks % 5 === 0) for (let l = 1; l <= STORIES; l++) {
       if (this.floorLost[l]) continue; let low = 0, n2 = 0;
       for (let c = 0; c < PER_FLOOR; c++) { const i = l * PER_FLOOR + c; if (gone[i]) { low++; continue; } n2++; if (X[i * 3 + 1] - X0[i * 3 + 1] < -0.3) low++; }
-      if (low > 3) { this.floorLost[l] = 1; this.emit('floor', 26, X0[(l * PER_FLOOR) * 3 + 1], 8.5, 0, { id: l }); }
+      if (low > PER_FLOOR * 0.1) { this.floorLost[l] = 1; this.emit('floor', 26, X0[(l * PER_FLOOR) * 3 + 1], 8.5, 0, { id: l }); }
     }
     if (!this.collapsed && (this.roof[1] < -1.6 || this.drift.some((d) => d > 0.3))) this.collapsed = true;
   }
@@ -273,7 +283,7 @@ export class Simulation {
     if (!keepMass) for (const n of [f.EN[e * 6], f.EN[e * 6 + 1]]) if (!f.fixed[n]) f.mass[n] = Math.max(6000, f.mass[n] - (this.bodyMass(e) / 2));
     if (e < NCOL) { this.dropProxy(this.proxyCol, e); this.elemCrush[e] = 250; }
   }
-  bodyMass(e) { const l = e < NCOL ? STORY_H[elemStory(e)] - BEAM_D : isXBeam(e) ? 7.5 : 5; return e < NCOL ? colSize(elemStory(e)) ** 2 * l * 2400 : BEAM_B * (BEAM_D - SLAB_T) * l * 2400; }
+  bodyMass(e) { const l = e < NCOL ? STORY_H[elemStory(e)] - BEAM_D : beamInfo(e).len; return e < NCOL ? colSize(elemStory(e)) ** 2 * l * 2400 : BEAM_B * (BEAM_D - SLAB_T) * l * 2400; }
   endVel(n, r, out) { // velocity of a point r away from node n
     const V = this.frame.V, W = this.frame.W, i = n * 3;
     out[0] = V[i] + W[i + 1] * r[2] - W[i + 2] * r[1]; out[1] = V[i + 1] + W[i + 2] * r[0] - W[i] * r[2]; out[2] = V[i + 2] + W[i] * r[1] - W[i + 1] * r[0];
@@ -328,8 +338,8 @@ export class Simulation {
   }
 
   panelMotion(P, n) {
-    const V = this.frame.V, v = [0, 0, 0], dx = [0, 0, 0], dz = [0, 0, 0], lx = 7.5, lz = GZ[1] - GZ[0];
-    const X = this.frame.X, wz = Math.hypot(X[n[2] * 3] - X[n[0] * 3], X[n[2] * 3 + 1] - X[n[0] * 3 + 1], X[n[2] * 3 + 2] - X[n[0] * 3 + 2]) || lz;
+    const V = this.frame.V, v = [0, 0, 0], dx = [0, 0, 0], dz = [0, 0, 0], X = this.frame.X;
+    const side = (i, j) => Math.hypot(X[n[j] * 3] - X[n[i] * 3], X[n[j] * 3 + 1] - X[n[i] * 3 + 1], X[n[j] * 3 + 2] - X[n[i] * 3 + 2]) || 1, lx = side(0, 1), wz = side(0, 2);
     for (let k = 0; k < 3; k++) {
       const A = V[n[0] * 3 + k], B = V[n[1] * 3 + k], C = V[n[2] * 3 + k], D = V[n[3] * 3 + k];
       v[k] = (A + B + C + D) / 4; dx[k] = (B + D - A - C) / (2 * lx); dz[k] = (C + D - A - B) / (2 * wz);
@@ -348,7 +358,7 @@ export class Simulation {
     const f = this.frame, n = this.panelN[p];
     this.beginDebris();
     const P = panelPose(f.X, ...n, this.pose), mo = this.panelMotion(P, n);
-    const row = Math.floor((p % 21) / 7), type = row === 1 ? 1 : 0, l = Math.floor(p / 21) + 1, ix = p % 7;
+    const info = panelInfo(p), type = info.type, l = panelLevel(p);
     this.panelState[p] = 2; this.stats.panelsGone++;
     this.dropProxy(this.proxyPanel, p);
     for (let k = 0; k < 2; k++) f.TN[(p * 2 + k) * 4 + 3] = 1;
@@ -363,7 +373,7 @@ export class Simulation {
       this.addBody({ kind: KIND.SLAB, shape: -1, p: P.p, q: P.q, size: [w - 0.1, SLAB_T, d - 0.1], v: mo.v, w: mo.w, mass: this.model.panelSlabMass[p] * extra });
       return;
     }
-    const edges = { x0: zBeamId(l, ix, row), x1: zBeamId(l, ix + 1, row), z0: xBeamId(l, ix, row), z1: xBeamId(l, ix, row + 1) };
+    const edges = Object.fromEntries(Object.entries(info.edges).map(([k, v]) => [k, beamId(l, v)]));
     const pattern = p % 3;
     for (const si of slabPatterns[type][pattern]) {
       const s = slabShapes[si], c = s.center;
@@ -426,7 +436,7 @@ export class Simulation {
       if (f.fixed[n]) { CN[n * 6 + 5] = 0; continue; }
       const x = X[n * 3], y = X[n * 3 + 1], z = X[n * 3 + 2], level = Math.floor(n / PER_FLOOR);
       let top = this.rubbleAt(x, z) + (this.contactPanel[n] === -1 ? 0.2 : 0), bp = -1, held = this.contactPanel[n] === -1 ? 0.2 : 0;
-      for (let p = 0; p < (level - 1) * 21; p++) {
+      for (let p = 0; p < (level - 1) * PANELS_PER_FLOOR; p++) {
         const b = p * 4; const mine = p === this.contactPanel[n], g = mine ? 0.4 : 0; if (x < boxes[b] - g || x > boxes[b + 1] + g || z < boxes[b + 2] - g || z > boxes[b + 3] + g) continue;
         const q = this.panelN[p]; const s = baryQuad(X, q, x, z, w, mine ? 0.06 : 1e-3); if (s === null) continue;
         // stay on the same support unless another one is clearly higher, so two floors at one level do not swap
@@ -458,14 +468,14 @@ export class Simulation {
   }
 
   scanPanels() {
-    const f = this.frame, X = f.X, T = f.T, TN = f.TN, gone = this.nodeGone, reach = this.era === 'modern' ? 0.5 : 0.4;
+    const f = this.frame, X = f.X, T = f.T, TN = f.TN, gone = this.nodeGone, reach = this.tough ? 0.5 : 0.4;
     for (let p = 0; p < NPANEL; p++) {
       if (this.panelState[p] === 2) continue;
       const [a, b, c, d] = this.panelN[p];
       if (gone[a] || gone[b] || gone[c] || gone[d]) { this.panelGone(p); continue; }
       const warp = Math.hypot(X[a * 3] - X[b * 3] - X[c * 3] + X[d * 3], X[a * 3 + 1] - X[b * 3 + 1] - X[c * 3 + 1] + X[d * 3 + 1], X[a * 3 + 2] - X[b * 3 + 2] - X[c * 3 + 2] + X[d * 3 + 2]);
       const sm = Math.max(T[p * 2 * this.TS + TF.smax], T[(p * 2 + 1) * this.TS + TF.smax]);
-      const limit = reach * (Math.floor((p % 21) / 7) === 1 ? 3 : 7);
+      const { w: pw, d: pd } = panelInfo(p), limit = reach * Math.min(pw, pd);
       const k = Math.min(240, Math.max(Math.min(1, warp / 0.7), sm / 0.06) * 240);
       if (k > this.panelCrack[p]) this.panelCrack[p] = k;
       if (k > 60 && !this.panelState[p]) this.panelState[p] = 1;
@@ -560,8 +570,7 @@ export class Simulation {
     for (let p = 0; p < NPANEL; p++) {
       if (this.panelState[p] === 2) continue;
       panelPose(X, ...this.panelN[p], P);
-      const row = Math.floor((p % 21) / 7);
-      if (!this.proxyPanel[p]) this.proxyPanel[p] = make(3.74, SLAB_T / 2 - 0.005, row === 1 ? 1.49 : 3.49, null, { panel: p }); else place(this.proxyPanel[p]);
+      if (!this.proxyPanel[p]) this.proxyPanel[p] = make(panelInfo(p).w / 2 - 0.01, SLAB_T / 2 - 0.005, panelInfo(p).d / 2 - 0.01, null, { panel: p }); else place(this.proxyPanel[p]);
     }
     for (let e = 0; e < NCOL; e++) {
       if (f.EN[e * 6 + 5]) continue;
@@ -580,7 +589,7 @@ export class Simulation {
       if (shaking < 0.8 && this.ticks % 4) return;       // parked cars only: nothing moves below their friction
     } else { this.checkFixtures(); this.syncProxies(); this.updateHanging(); }
     // Inertial load of the shaking ground, averaged over the tick.
-    let ax = 0, ay = 0, az = 0; for (let i = 0; i < SUB; i++) { ax += f.AG[i * 3]; ay += f.AG[i * 3 + 1]; az += f.AG[i * 3 + 2]; }
+    let ax = 0, ay = 0, az = 0; const SUB = this.sub; for (let i = 0; i < SUB; i++) { ax += f.AG[i * 3]; ay += f.AG[i * 3 + 1]; az += f.AG[i * 3 + 2]; }
     W.gravity = { x: -ax / SUB, y: -G0 - ay / SUB, z: -az / SUB };
     if (shaking > 2.5) for (const b of this.bodies) if (b.state === 1 && b.rb.isSleeping()) b.rb.wakeUp();
     W.step(this.queue);
@@ -661,7 +670,7 @@ export class Simulation {
       for (let i = 0; i < n; i++) { const l = (cuts[i + 1] - cuts[i]) * L, c = ((cuts[i + 1] + cuts[i]) / 2 - 0.5) * L; const off = [0, 0, 0]; off[ax] = c;
         parts.push({ kind: KIND.BLOCK, off, size: ax === 0 ? [l - 0.03, b.size[1], b.size[2]] : [l - 0.03, b.size[0], b.size[2]], turn: ax === 1, mass: b.mass * l / L }); }
     } else if (b.kind === KIND.SLAB && b.shape === -1) {
-      const type = b.size[2] > 5 ? 0 : 1; for (const si of slabPatterns[type][b.id % 3]) { const s = slabShapes[si]; parts.push({ kind: KIND.SLAB, shape: si, off: [s.center[0], 0, s.center[1]], size: [1, 1, 1], mass: b.mass * s.area / (b.size[0] * b.size[2]) }); }
+      const type = PANEL_SIZE.reduce((k, [w, d], i) => (Math.abs(w - 0.1 - b.size[0]) + Math.abs(d - 0.1 - b.size[2]) < 0.02 ? i : k), 0); for (const si of slabPatterns[type][b.id % 3]) { const s = slabShapes[si]; parts.push({ kind: KIND.SLAB, shape: si, off: [s.center[0], 0, s.center[1]], size: [1, 1, 1], mass: b.mass * s.area / (b.size[0] * b.size[2]) }); }
     } else if ((b.kind === KIND.WALL && b.size[0] > 2.5) || b.kind === KIND.BALCONY) {
       for (const s of [-1, 1]) parts.push({ kind: KIND.WALL, off: [s * b.size[0] / 4, 0, 0], size: [b.size[0] / 2 - 0.04, b.size[1], b.size[2]], mass: b.mass / 2 });
     } else return;
@@ -729,14 +738,14 @@ export class Simulation {
       return this.addBody({ kind: KIND.CAR, shape: c.body, p: [c.x, s[1] / 2 + 0.01, c.z], q: [0, Math.sin(c.yaw / 2), 0, Math.cos(c.yaw / 2)], size: s, v: [0, 0, 0], w: [0, 0, 0], mass: 1450, friction: 0.7 }); });
     LOBBY_ITEMS.forEach((it) => { const t = FURNITURE[it.type]; this.addBody({ kind: KIND.FURN, shape: it.type, p: [it.x, (it.y || 0) + t.size[1] / 2 + 0.005, it.z], q: [0, Math.sin((it.yaw || 0) / 2), 0, Math.cos((it.yaw || 0) / 2)], size: t.size, v: [0, 0, 0], w: [0, 0, 0], mass: t.mass, friction: t.mu }); });
     this.fixtures = [{ name: 'canopy', kind: KIND.CANOPY, off: [CANOPY.x, CANOPY.y, CANOPY.z], size: CANOPY.size, mass: 9000 },
-      { name: 'sign', kind: KIND.SIGN, off: [SIGN.x, LEVEL_Y[STORIES] + 2.7, SIGN.z], size: SIGN.size, mass: SIGN.mass, panel: this.roofPanel(SIGN.x, SIGN.z), hold: 2.4 },
+      { name: 'sign', kind: KIND.SIGN, off: [SIGN.x, LEVEL_Y[STORIES] + 1 + SIGN.size[1] / 2, SIGN.z], size: SIGN.size, mass: SIGN.mass, panel: this.roofPanel(SIGN.x, SIGN.z), hold: 2.4 },
       ...ROOF_UNITS.map((u, i) => ({ name: 'unit' + i, kind: KIND.ROOFUNIT, off: [u.x, LEVEL_Y[STORIES] + 0.12 + u.size[1] / 2, u.z], size: u.size, mass: u.mass, panel: this.roofPanel(u.x, u.z), hold: 1.7 }))];
     for (const x of this.fixtures) {
       x.loose = false; x.lastV = null;
       if (x.panel !== undefined) { const P = panelPose(this.frame.X, ...this.panelN[x.panel], this.pose), iq = [-P.q[0], -P.q[1], -P.q[2], P.q[3]]; x.rel = qRot(iq, [x.off[0] - P.p[0], x.off[1] - P.p[1], x.off[2] - P.p[2]]); }
     }
   }
-  roofPanel(x, z) { const ix = Math.min(6, Math.max(0, Math.floor(x / 7.5))), iz = z < 7 ? 0 : z < 10 ? 1 : 2; return (STORIES - 1) * 21 + iz * 7 + ix; }
+  roofPanel(x, z) { return panelUnder(STORIES, x, z); }
   checkFixtures() {
     const f = this.frame;
     for (const x of this.fixtures) {
@@ -805,4 +814,4 @@ function baryQuad(X, q, x, z, w, tol = 1e-3) {
 }
 const TMP_W = [0, 0, 0, 0];
 function* trussOf(sim, nodes) { const f = sim.frame; for (let t = 0; t < f.nt; t++) if (!f.TN[t * 4 + 3] && (nodes.has(f.TN[t * 4]) || nodes.has(f.TN[t * 4 + 1]))) yield t; }
-export { G_DEBRIS, G_GROUND, GX, NX };
+export { G_DEBRIS, G_GROUND };

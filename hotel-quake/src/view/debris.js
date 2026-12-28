@@ -81,7 +81,7 @@ export class Bodies {
     const { id, kind, shape, size, seed } = ev; let P = null, scale = size, turn = false; const v3 = seed % 3;
     if (kind === KIND.BLOCK) P = this.pool('block', v3); else if (kind === KIND.BEAM) P = this.pool('beam', v3);
     else if (kind === KIND.COLUMN) { P = this.pool('block', v3); scale = [size[1], size[0], size[2]]; turn = true; }
-    else if (kind === KIND.SLAB) { P = shape >= 0 ? this.pool('slab', shape) : this.pool('plate', size[2] > 5 ? 0 : 1); scale = [1, 1, 1]; }
+    else if (kind === KIND.SLAB) { P = shape >= 0 ? this.pool('slab', shape) : this.pool('plate', PANEL_SIZE.reduce((k, [w, d], i) => (Math.abs(w - 0.1 - size[0]) + Math.abs(d - 0.1 - size[2]) < 0.02 ? i : k), 0)); scale = [1, 1, 1]; }
     else if (kind === KIND.ROCK) P = this.pool('rock', shape % 6); else if (kind === KIND.WALL) P = this.pool('wall', v3); else if (kind === KIND.BALCONY) P = this.pool('balcony', 0);
     const s = { id, kind, scale, turn, pool: P, index: P ? P.take(seed) : -1, mesh: null };
     if (!P) {

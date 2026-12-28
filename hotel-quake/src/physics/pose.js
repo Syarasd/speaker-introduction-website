@@ -1,7 +1,7 @@
 // Where each structural part is, computed from the solver's node positions and rotations.
 // The renderer and the physics handover use the same functions, so a part that turns into a
 // rigid body starts in exactly the place where it was last drawn.
-import { BEAM_D, SLAB_T, NX, PER_FLOOR, NCOL, BEAMS_PER_FLOOR, NZ, STORIES, colSize, nodeId } from './model.js';
+import { BEAM_D, SLAB_T, STORIES, colSize, elemStory, isXBeam, panelNodes } from './building.js';
 
 /** Rotates (x, y, z) by quaternion q[o..o+3] = (w, x, y, z), adds to out. */
 export function rotAdd(q, o, x, y, z, out) {
@@ -70,8 +70,5 @@ export function panelPose(X, a, b, c, d, out) {
 }
 
 // ---- element id helpers ----
-export const elemStory = (e) => (e < NCOL ? Math.floor(e / PER_FLOOR) : Math.floor((e - NCOL) / BEAMS_PER_FLOOR) + 1); // column: story index; beam: level
-export const isXBeam = (e) => e >= NCOL && (e - NCOL) % BEAMS_PER_FLOOR < NZ * (NX - 1);
+export { elemStory, isXBeam, panelNodes };
 export const beamHalf = (e) => colSize(Math.min(elemStory(e), STORIES - 1)) / 2;
-export const panelNodes = (p) => { const per = (NX - 1) * (NZ - 1), l = Math.floor(p / per) + 1, r = p % per, iz = Math.floor(r / (NX - 1)), ix = r % (NX - 1);
-  return [nodeId(l, ix, iz), nodeId(l, ix + 1, iz), nodeId(l, ix, iz + 1), nodeId(l, ix + 1, iz + 1)]; };

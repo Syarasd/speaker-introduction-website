@@ -9,22 +9,21 @@ const bytes = () => {
   return a;
 };
 let compiled = null;
-export const MAX_CONTACTS = 4096, MAX_BATCH = 4096;
+export const newInstance = () => new WebAssembly.Instance((compiled ||= new WebAssembly.Module(bytes())), {});
+export const MAX_BATCH = 4096;
 
 export class Frame {
   constructor(model) {
-    compiled ||= new WebAssembly.Module(bytes());
-    this.x = new WebAssembly.Instance(compiled, {}).exports;
-    const w = this.x, mem = w.memory.buffer;
+    this.x = newInstance().exports;
+    const w = this.x, { nn, ne, nt } = model; w.init(nn, ne, nt, nn); const mem = w.memory.buffer;
     const f = (k, n) => new Float64Array(mem, w.ptr(k), n), i = (k, n) => new Int32Array(mem, w.ptr(k), n);
     this.ES = w.sizes(0); this.TS = w.sizes(1); this.CS = w.sizes(2);
     if (this.ES !== ELEM_FIELDS.length || this.TS !== TRUSS_FIELDS.length) throw new Error('solver layout mismatch');
-    const { nn, ne, nt } = model;
     this.model = model; this.nn = nn; this.ne = ne; this.nt = nt; this.nc = 0;
     this.X = f(0, nn * 3); this.Q = f(1, nn * 4); this.V = f(2, nn * 3); this.W = f(3, nn * 3); this.F = f(4, nn * 3);
     this.FX = f(6, nn * 3); this.TX = f(7, nn * 3); this.mass = f(8, nn); this.inertia = f(9, nn); this.fixed = i(10, nn);
     this.E = f(11, ne * this.ES); this.EN = i(12, ne * 6); this.T = f(13, nt * this.TS); this.TN = i(14, nt * 4);
-    this.C = f(15, MAX_CONTACTS * this.CS); this.CN = i(16, MAX_CONTACTS * 6);
+    this.C = f(15, nn * this.CS); this.CN = i(16, nn * 6);
     this.AG = f(17, MAX_BATCH * 3); this.energy = f(18, 12); this.react = f(19, 3); this.R = f(20, nn * 9);
     this.X.set(model.pos); this.mass.set(model.mass); this.inertia.set(model.inertia); this.fixed.set(model.fixed);
     this.E.set(model.ed); this.EN.set(model.ei); this.T.set(model.td); this.TN.set(model.ti);

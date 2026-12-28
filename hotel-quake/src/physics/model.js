@@ -1,58 +1,37 @@
-// The hotel: geometry, sections, strengths, stiffnesses and masses for both design eras.
-// Everything is derived from dimensions and material strengths (SI units).
+// Members, strengths, stiffnesses and masses of the current building (SI units). Everything is derived from
+// dimensions and material strengths; the building itself is described in building.js.
+import { B, STORIES, PER_FLOOR, NCOL, NELEM, NPANEL, PANELS_PER_FLOOR, STORY_H, LEVEL_Y, BEAM_B, BEAM_D, NN, SLAB_T, G0, CONCRETE, FINISH, FACADE, colSize, beamId, panelNodes } from './building.js';
 import { rng } from './rng.js';
-export const NX = 8, NZ = 4, STORIES = 18;
-export const GX = Array.from({ length: NX }, (_, i) => i * 7.5);      // 52.5 m
-export const GZ = [0, 7, 10, 17];                                     // room, corridor, room
-export const STORY_H = [5.5, 4.5, ...Array(16).fill(3.2)];
-export const LEVEL_Y = STORY_H.reduce((a, h) => (a.push(a[a.length - 1] + h), a), [0]); // 61.2 m
-export const PER_FLOOR = NX * NZ;
-export const nodeId = (level, ix, iz) => level * PER_FLOOR + iz * NX + ix;
-export const colId = (story, ix, iz) => story * PER_FLOOR + iz * NX + ix;
-export const NCOL = STORIES * PER_FLOOR;
-export const BEAMS_PER_FLOOR = NZ * (NX - 1) + NX * (NZ - 1);          // 28 + 24
-export const xBeamId = (level, ix, iz) => NCOL + (level - 1) * BEAMS_PER_FLOOR + iz * (NX - 1) + ix;
-export const zBeamId = (level, ix, iz) => NCOL + (level - 1) * BEAMS_PER_FLOOR + NZ * (NX - 1) + iz * NX + ix;
-export const NELEM = NCOL + STORIES * BEAMS_PER_FLOOR;                 // 1512
-export const PANELS_PER_FLOOR = (NX - 1) * (NZ - 1);                   // 21
-export const panelId = (level, ix, iz) => (level - 1) * PANELS_PER_FLOOR + iz * (NX - 1) + ix;
-export const NPANEL = STORIES * PANELS_PER_FLOOR;
-export const BEAM_B = 0.5, BEAM_D = 0.8, SLAB_T = 0.2;
-export const colSize = (s) => (s < 2 ? 0.85 : s < 6 ? 0.8 : s < 10 ? 0.75 : s < 14 ? 0.65 : 0.6);
-export const G0 = 9.81;
-const CONCRETE = 2400;
+export * from './building.js';
 
+// Two sets of detailing. Tie spacing decides where between (or slightly beyond) them a building falls;
+// the steel grade, wall type and damping come with the preset it started from.
 export const ERAS = {
   1970: {
-    label: '1970s concrete', alpha: 0.21,
-    fc: 26e6, fy: 330e6,
-    colRho: 0.011, tieArea: 1.42e-4, tieSpacing: 0.3,
+    label: '1970s concrete', alpha: 0.21, fy: 330e6, tieBar: 0.0095, tieLegs: 2,
     colEI: 0.55, beamEI: 0.35, flange: 2.6,
-    // beam moment strength (hogging, sagging) from bottom to top floor, N m
+    // beam moment strength (hogging, sagging) from bottom to top floor for a 0.5 x 0.8 m beam, N m
     beamHog: [820e3, 470e3], beamSag: [430e3, 260e3],
-    colHinge: { tcap: 0.012, tult: 0.035, res: 0.1, hard: 0.05, lam: 6 },
-    beamHinge: { tcap: 0.022, tult: 0.07, res: 0.06, hard: 0.05, lam: 8 },
-    beamFrac: 0.22,
-    drift: { ds: 0.01, daLo: 0.02, daHi: 0.03, rs: 0.12, ec: 0.03, rN: 0.2 },
+    beamHinge: { tcap: 0.022, tult: 0.07, res: 0.06, hard: 0.05, lam: 8 }, beamFrac: 0.22,
     // clay-block partitions, plastered
     wallE: 2.6e9, wallT: 0.15, wallTau: 0.34e6, gableT: 0.2,
-    core: false,
   },
   modern: {
-    label: 'Modern code', alpha: 0.27,
-    fc: 45e6, fy: 480e6,
-    colRho: 0.022, tieArea: 6.0e-4, tieSpacing: 0.1,
+    label: 'Modern code', alpha: 0.27, fy: 480e6, tieBar: 0.0125, tieLegs: 4.889,
     colEI: 0.5, beamEI: 0.3, flange: 2.6,
     beamHog: [1250e3, 780e3], beamSag: [850e3, 520e3],
-    colHinge: { tcap: 0.034, tult: 0.1, res: 0.2, hard: 0.08, lam: 22 },
-    beamHinge: { tcap: 0.045, tult: 0.13, res: 0.15, hard: 0.08, lam: 26 },
-    beamFrac: 0.32,
-    drift: { ds: 0.03, daLo: 0.06, daHi: 0.08, rs: 0.3, ec: 0.06, rN: 0.3 },
+    beamHinge: { tcap: 0.045, tult: 0.13, res: 0.15, hard: 0.08, lam: 26 }, beamFrac: 0.32,
     // light steel-stud partitions
     wallE: 0.35e9, wallT: 0.12, wallTau: 0.06e6, gableT: 0.12,
-    core: true, coreT: 0.3,
   },
 };
+const LOOSE = { hinge: { tcap: 0.012, tult: 0.035, res: 0.1, hard: 0.05, lam: 6 }, drift: { ds: 0.01, daLo: 0.02, daHi: 0.03, rs: 0.12, ec: 0.03, rN: 0.2 }, tieArea: 1.42e-4 };
+const TIGHT = { hinge: { tcap: 0.034, tult: 0.1, res: 0.2, hard: 0.08, lam: 22 }, drift: { ds: 0.03, daLo: 0.06, daHi: 0.08, rs: 0.3, ec: 0.06, rN: 0.3 }, tieArea: 6.0e-4 };
+/** Material and detailing properties of the current building. */
+export function properties() {
+  const era = ERAS[B.base], q = B.detailing, mix = (a, b) => (q === 0 ? a : q === 1 ? b : a + (b - a) * q), blend = (a, b) => Object.fromEntries(Object.keys(a).map((k) => [k, Math.max(0.3 * a[k], mix(a[k], b[k]))]));
+  return { ...era, fc: B.params.fc * 1e6, colRho: B.params.rho / 100, tieSpacing: B.params.ties / 1000, tieArea: Math.max(1.0e-4, mix(LOOSE.tieArea, TIGHT.tieArea)), core: B.params.core, coreT: B.params.core ? B.coreT : 0, colHinge: blend(LOOSE.hinge, TIGHT.hinge), drift: blend(LOOSE.drift, TIGHT.drift), shearCut: mix(1, 0.7) };
+}
 
 // Names of the doubles in the C structs, in order.
 export const ELEM_FIELDS = ['L0', 'oi', 'oj', 'kA', 'kT', 'fz11', 'fz12', 'fz22', 'fy11', 'fy12', 'fy22', 'z01', 'z02',
@@ -69,37 +48,25 @@ const DAMP_BEND = 0.0042, DAMP_AXIAL = 0.0009, DAMP_TRUSS = 0.0007;
 
 
 /** Real columns are not identical: strength scatters by about 10 %, drift capacity by about 15 %. */
-const scatter = (() => { const r = rng(1970), c = (s) => Math.exp(s * Math.max(-2, Math.min(2, r.normal()))); return Array.from({ length: NCOL }, () => [c(0.1), c(0.15)]); })();
+const scatter = (() => { const r = rng(1970), c = (s) => Math.exp(s * Math.max(-2, Math.min(2, r.normal()))); return Array.from({ length: 6000 }, () => [c(0.1), c(0.15)]); })();
 
-export function buildModel(eraKey = '1970') {
-  const era = ERAS[eraKey];
-  const E = 4700e6 * Math.sqrt(era.fc / 1e6), Gm = E / 2.4;
-  const nn = (STORIES + 1) * PER_FLOOR;
+export function buildModel() {
+  const era = properties();
+  const E = 4700e6 * Math.sqrt(era.fc / 1e6), Gm = E / 2.4, nn = NN;
   const pos = new Float64Array(nn * 3), mass = new Float64Array(nn), inertia = new Float64Array(nn), fixed = new Int32Array(nn);
-  for (let l = 0; l <= STORIES; l++) for (let iz = 0; iz < NZ; iz++) for (let ix = 0; ix < NX; ix++) {
-    const n = nodeId(l, ix, iz);
-    pos[n * 3] = GX[ix]; pos[n * 3 + 1] = LEVEL_Y[l]; pos[n * 3 + 2] = GZ[iz];
-    fixed[n] = l === 0 ? 1 : 0;
-  }
+  for (let l = 0; l <= STORIES; l++) B.joints.forEach((j, k) => { const n = l * PER_FLOOR + k; pos[n * 3] = j.x; pos[n * 3 + 1] = LEVEL_Y[l]; pos[n * 3 + 2] = j.z; fixed[n] = l === 0 ? 1 : 0; });
 
   // ---- masses, kept per part so that a part can later take its own mass with it ----
   const elemMass = new Float64Array(NELEM), panelMass = new Float64Array(NPANEL), panelSlabMass = new Float64Array(NPANEL);
-  const FINISH = 345;       // finishes, partitions, services, share of live load, kg/m2
-  const FACADE = 850;       // glazing, spandrels, balconies along the outside, kg/m
-  const wallMassPerPanel = (ix, iz) => (era.core && ix === 3 && iz !== 1 ? 2 * 7 * era.coreT * 2.8 * CONCRETE * 0.5 : 0);
+  const coreCell = (q) => era.core && !q.wing && q.iz !== 1 && B.cores.includes(q.ix);
   for (let s = 0; s < STORIES; s++) for (let c = 0; c < PER_FLOOR; c++) elemMass[s * PER_FLOOR + c] = colSize(s) ** 2 * STORY_H[s] * CONCRETE;
   for (let l = 1; l <= STORIES; l++) {
-    for (let iz = 0; iz < NZ; iz++) for (let ix = 0; ix < NX - 1; ix++)
-      elemMass[xBeamId(l, ix, iz)] = BEAM_B * (BEAM_D - SLAB_T) * 7.5 * CONCRETE + (iz === 0 || iz === NZ - 1 ? FACADE * 7.5 : 0);
-    for (let iz = 0; iz < NZ - 1; iz++) for (let ix = 0; ix < NX; ix++) {
-      const L = GZ[iz + 1] - GZ[iz];
-      elemMass[zBeamId(l, ix, iz)] = BEAM_B * (BEAM_D - SLAB_T) * L * CONCRETE + (ix === 0 || ix === NX - 1 ? FACADE * L : 0);
-    }
-    for (let iz = 0; iz < NZ - 1; iz++) for (let ix = 0; ix < NX - 1; ix++) {
-      const A = 7.5 * (GZ[iz + 1] - GZ[iz]), p = panelId(l, ix, iz);
+    for (const b of B.beams) elemMass[beamId(l, b.id)] = BEAM_B * (BEAM_D - SLAB_T) * b.len * CONCRETE + (b.edge ? FACADE * b.len : 0);
+    B.panels.forEach((q, i) => {
+      const A = q.w * q.d, p = (l - 1) * PANELS_PER_FLOOR + i;
       panelSlabMass[p] = A * SLAB_T * CONCRETE;
-      panelMass[p] = panelSlabMass[p] + A * FINISH + wallMassPerPanel(ix, iz);
-    }
+      panelMass[p] = panelSlabMass[p] + A * FINISH + (coreCell(q) ? 2 * q.d * era.coreT * 2.8 * CONCRETE * 0.5 : 0);
+    });
   }
 
   // ---- members ----
@@ -109,18 +76,15 @@ export function buildModel(eraKey = '1970') {
     const s = 1 / (GAs * L);
     o[EF[key + '11']] = L / (3 * EI) + s; o[EF[key + '22']] = L / (3 * EI) + s; o[EF[key + '12']] = -L / (6 * EI) + s;
   };
-  const wallAt = (ix, iz) => { // wall lengths tied to this column line: [transverse, longitudinal]
-    if (!era.core || (ix !== 3 && ix !== 4)) return [0, 0];
-    return [7, iz === 1 || iz === 2 ? 7.5 : 0];
-  };
-  for (let s = 0; s < STORIES; s++) for (let iz = 0; iz < NZ; iz++) for (let ix = 0; ix < NX; ix++) {
-    const id = colId(s, ix, iz), o = ed.subarray(id * S, id * S + S);
+  // Core wall lengths tied to a column line: [across, along]
+  const tied = B.joints.map((j, k) => era.core ? [Math.max(0, ...B.beams.filter((b) => b.alongZ && B.isCore(b) && (b.a === k || b.b === k)).map((b) => b.len)), Math.max(0, ...B.beams.filter((b) => !b.alongZ && B.isCore(b) && (b.a === k || b.b === k)).map((b) => b.len))] : [0, 0]);
+  for (let s = 0; s < STORIES; s++) for (let c = 0; c < PER_FLOOR; c++) {
+    const id = s * PER_FLOOR + c, o = ed.subarray(id * S, id * S + S);
     const b = colSize(s), A = b * b, I = (b ** 4) / 12, As = era.colRho * A;
-    ei.set([nodeId(s, ix, iz), nodeId(s + 1, ix, iz), 1, 2, 1, 0], id * 6);
-    const oi = s === 0 ? 0 : 0.25, oj = 0.45;     // joint zones: half a beam depth, partly rigid
+    ei.set([id, id + PER_FLOOR, 1, 2, 1, 0], id * 6);
+    const oi = s === 0 ? 0 : 0.3125 * BEAM_D, oj = 0.5625 * BEAM_D;     // joint zones: half a beam depth, partly rigid
     const L = STORY_H[s] - oi - oj;
-    const [wt, wl] = wallAt(ix, iz);
-    const tw = era.coreT || 0;
+    const [wt, wl] = tied[c], tw = era.coreT || 0;
     const chord = tw * (wt / 6 + (wl * 0.65) / 6), wallA = tw * (wt / 2 + (wl * 0.65) / 2);
     o[EF.L0] = L; o[EF.oi] = oi; o[EF.oj] = oj;
     o[EF.kA] = (E * (A + 0.45 * chord)) / L;
@@ -131,23 +95,25 @@ export function buildModel(eraKey = '1970') {
     o[EF.P0] = P0 + 0.85 * era.fc * 0.7 * wallA; o[EF.Pm] = o[EF.P0];
     o[EF.Nt] = As * era.fy + 0.007 * wallA * era.fy;
     const ratio = Math.max(2, Math.min(4, L / 2 / (0.9 * b))), rt = 0.5 * Math.sqrt(era.fc / 1e6) * 1e6;
-    o[EF.Vc] = (rt / ratio) * 0.8 * A * (era.core ? 0.7 : 1); o[EF.Vs] = rt * A;
+    o[EF.Vc] = (rt / ratio) * 0.8 * A * era.shearCut; o[EF.Vs] = rt * A;
     o[EF.Vt] = (era.tieArea * era.fy * 0.8 * b) / era.tieSpacing;
     const H = era.colHinge, Dr = era.drift;
     o[EF.tcap] = H.tcap; o[EF.tult] = H.tult; o[EF.res] = H.res; o[EF.hard] = H.hard; o[EF.lam] = H.lam; o[EF.tfrac] = 1;
-    const [ks, kd] = scatter[id];
+    const [ks, kd] = scatter[id % scatter.length];
     for (const n of ['Ms', 'Vc', 'Vt', 'P0', 'Pm']) o[EF[n]] *= ks;
     o[EF.ds] = Dr.ds * kd; o[EF.dsi] = Dr.ds * kd; o[EF.daLo] = Dr.daLo * kd; o[EF.daHi] = Dr.daHi * kd; o[EF.rs] = Dr.rs; o[EF.ec] = Dr.ec; o[EF.rN] = Dr.rN;
     o[EF.bB] = DAMP_BEND; o[EF.bA] = DAMP_AXIAL;
   }
-  const lerp = (p, l) => p[0] + ((p[1] - p[0]) * (l - 1)) / (STORIES - 1);
-  const beam = (id, l, ni, nj, axis, span, trib) => {
-    const o = ed.subarray(id * S, id * S + S);
-    ei.set([ni, nj, axis, 1, 0, 0], id * 6);
+  // Beam strength follows the section and, towards the bottom, the height that has to be held against sway.
+  const sect = (BEAM_B * BEAM_D ** 2) / (0.5 * 0.8 ** 2), tall = Math.min(1.8, STORIES / 18);
+  const lerp = (p, l) => { const top = p[1], bottom = top + (p[0] - top) * tall; return sect * (bottom + ((top - bottom) * (l - 1)) / Math.max(1, STORIES - 1)); };
+  for (let l = 1; l <= STORIES; l++) for (const bm of B.beams) {
+    const id = beamId(l, bm.id), o = ed.subarray(id * S, id * S + S), span = bm.len, trib = bm.trib;
+    ei.set([l * PER_FLOOR + bm.a, l * PER_FLOOR + bm.b, bm.alongZ ? 2 : 0, 1, 0, 0], id * 6);
     const off = 0.4 * colSize(Math.min(l, STORIES - 1));
     const L = span - 2 * off;
-    // T-section: web 0.5 x 0.8 with part of the slab acting as a flange
-    const edge = trib < 4.1, bf = edge ? 0.62 * era.flange : era.flange;
+    // T-section: web with part of the slab acting as a flange
+    const bf = 0.62 * era.flange;
     const A1 = BEAM_B * (BEAM_D - SLAB_T), A2 = bf * SLAB_T, y1 = (BEAM_D - SLAB_T) / 2, y2 = BEAM_D - SLAB_T / 2;
     const yc = (A1 * y1 + A2 * y2) / (A1 + A2);
     const I = (BEAM_B * (BEAM_D - SLAB_T) ** 3) / 12 + A1 * (yc - y1) ** 2 + (bf * SLAB_T ** 3) / 12 + A2 * (yc - y2) ** 2;
@@ -155,7 +121,9 @@ export function buildModel(eraKey = '1970') {
     o[EF.kA] = (0.6 * E * (A1 + A2)) / L; o[EF.kT] = (0.15 * Gm * 0.02) / L;
     flex(o, 'fz', L, era.beamEI * E * I, 0.4 * Gm * BEAM_B * BEAM_D);
     flex(o, 'fy', L, era.beamEI * E * 0.12, 0.4 * Gm * A2);
-    const hog = lerp(era.beamHog, l), sag = lerp(era.beamSag, l);
+    // Gravity on the span gives hogging moments at both ends before anything moves; the beam is made to carry them.
+    const w = (SLAB_T * CONCRETE + FINISH) * trib * G0 + BEAM_B * (BEAM_D - SLAB_T) * CONCRETE * G0, M0 = (w * L * L) / 12;
+    const need = 1.7 * M0, hog = Math.max(need, lerp(era.beamHog, l)), sag = Math.max(0.55 * need, lerp(era.beamSag, l));
     o[EF.capP1] = hog; o[EF.capN1] = sag; o[EF.capP2] = sag; o[EF.capN2] = hog; o[EF.capL] = 1.4 * hog;
     o[EF.h] = BEAM_D; o[EF.P0] = 0.6 * era.fc * (A1 + 0.5 * A2); o[EF.Pm] = o[EF.P0];
     o[EF.Nt] = 0.012 * BEAM_B * BEAM_D * era.fy + 0.003 * A2 * era.fy;
@@ -163,34 +131,25 @@ export function buildModel(eraKey = '1970') {
     o[EF.tcap] = H.tcap; o[EF.tult] = H.tult; o[EF.res] = H.res; o[EF.hard] = H.hard; o[EF.lam] = H.lam; o[EF.tfrac] = era.beamFrac;
     o[EF.ds] = 1; o[EF.dsi] = 1; o[EF.daLo] = 2; o[EF.daHi] = 2; o[EF.rs] = 1; o[EF.ec] = 0.06; o[EF.rN] = 0.3;
     o[EF.bB] = DAMP_BEND; o[EF.bA] = DAMP_AXIAL * 0.6;
-    // Gravity on the span gives hogging moments at both ends before anything moves.
-    const w = (SLAB_T * CONCRETE + FINISH) * trib * G0 + BEAM_B * (BEAM_D - SLAB_T) * CONCRETE * G0;
-    const M0 = (w * L * L) / 12;
     o[EF.z01] = -(o[EF.fz11] * M0 - o[EF.fz12] * M0); o[EF.z02] = -(o[EF.fz12] * M0 - o[EF.fz22] * M0);
-  };
-  for (let l = 1; l <= STORIES; l++) {
-    // Long bays in both directions; the slab spans to all four edge beams, half each way.
-    for (let iz = 0; iz < NZ; iz++) for (let ix = 0; ix < NX - 1; ix++)
-      beam(xBeamId(l, ix, iz), l, nodeId(l, ix, iz), nodeId(l, ix + 1, iz), 0, 7.5, iz === 0 || iz === 3 ? 1.9 : 3.0);
-    for (let iz = 0; iz < NZ - 1; iz++) for (let ix = 0; ix < NX; ix++)
-      beam(zBeamId(l, ix, iz), l, nodeId(l, ix, iz), nodeId(l, ix, iz + 1), 2, GZ[iz + 1] - GZ[iz], (ix === 0 || ix === NX - 1 ? 1 : 2) * (iz === 1 ? 0.8 : 1.8));
   }
 
   // ---- slab diaphragms, partition walls, core walls ----
   const trusses = [], walls = [];
   const addPair = (n00, n10, n01, n11, props, type) => { trusses.push([n00, n11, type, props], [n10, n01, type, props]); };
   const dist = (a, b) => Math.hypot(pos[a * 3] - pos[b * 3], pos[a * 3 + 1] - pos[b * 3 + 1], pos[a * 3 + 2] - pos[b * 3 + 2]);
-  for (let l = 1; l <= STORIES; l++) for (let iz = 0; iz < NZ - 1; iz++) for (let ix = 0; ix < NX - 1; ix++) {
-    const a = 7.5, b = GZ[iz + 1] - GZ[iz], dg = Math.hypot(a, b);
+  for (let p = 0; p < NPANEL; p++) {
+    const { w: a, d: b } = B.panels[p % PANELS_PER_FLOOR], dg = Math.hypot(a, b);
     const k = (0.5 * Gm * SLAB_T * dg * dg) / (2 * a * b);
     const vn = (0.17 * Math.sqrt(era.fc / 1e6) * 1e6 + 0.003 * era.fy) * SLAB_T;
     const f = (vn * dg) / 2;
-    addPair(nodeId(l, ix, iz), nodeId(l, ix + 1, iz), nodeId(l, ix, iz + 1), nodeId(l, ix + 1, iz + 1),
-      { k, Fc: f, Ft: f, ey: 0.006, eu: 0.03, res: 0.1 }, 0);
+    addPair(...panelNodes(p), { k, Fc: f, Ft: f, ey: 0.006, eu: 0.03, res: 0.1 }, 0);
   }
   const slabTrusses = trusses.length;
-  const addWall = (s, n00, n10, n01, n11, len, thick, kind, dir, ix, iz) => {
+  const place = (s, b) => ({ dir: b.alongZ ? 'z' : 'x', story: s, ix: b.ix, iz: b.iz, len: b.len, beam: b.id, nodes: [s * PER_FLOOR + b.a, s * PER_FLOOR + b.b, (s + 1) * PER_FLOOR + b.a, (s + 1) * PER_FLOOR + b.b], truss: trusses.length });
+  const addWall = (s, b, thick) => {
     // Equivalent compression strut (Mainstone): width 0.175 (lambda h)^-0.4 times the diagonal.
+    const len = b.len, at = place(s, b), [n00, n10, n01, n11] = at.nodes;
     const h = STORY_H[s] - BEAM_D, dg = Math.hypot(len - 0.7, h), full = dist(n00, n11);
     const Ic = colSize(s) ** 4 / 12, sin2 = Math.sin(2 * Math.atan2(h, len));
     const lam = Math.pow((era.wallE * thick * sin2) / (4 * E * Ic * h), 0.25);
@@ -201,37 +160,35 @@ export function buildModel(eraKey = '1970') {
     // Strut strain at 0.3 % story drift is where it cracks; at 1 % little is left.
     const dcr = 0.003 * sc, dend = 0.0095 * sc;
     const kk = Math.max(k, Fc / (dcr * full));
-    walls.push({ kind: 'partition', dir, story: s, ix, iz, truss: trusses.length });
+    walls.push({ kind: 'partition', thick, ...at });
     addPair(n00, n10, n01, n11, { k: Math.min(kk, k * 1.6), Fc: Math.min(Fc, k * 1.6 * dcr * full), Ft: 0, ey: dcr, eu: dend, res: 0.12, mass: 0 }, 1);
   };
-  const vertical = (s, dir, ix, iz) => dir === 'z'
-    ? [nodeId(s, ix, iz), nodeId(s, ix, iz + 1), nodeId(s + 1, ix, iz), nodeId(s + 1, ix, iz + 1), GZ[iz + 1] - GZ[iz]]
-    : [nodeId(s, ix, iz), nodeId(s, ix + 1, iz), nodeId(s + 1, ix, iz), nodeId(s + 1, ix + 1, iz), 7.5];
-  const isCore = (dir, ix, iz) => (dir === 'z' ? (ix === 3 || ix === 4) && iz !== 1 : ix === 3 && (iz === 1 || iz === 2));
+  const walled = B.params.lobby === 'walled';
   for (let s = 0; s < STORIES; s++) {
-    for (let ix = 0; ix < NX; ix++) for (const iz of [0, 2]) {
-      if (era.core && isCore('z', ix, iz)) continue;
-      const gable = ix === 0 || ix === NX - 1;
+    for (const { b, gable } of B.party) {
+      const shaft = B.isCore(b); if (era.core && shaft) continue;
       // Guest floors have a wall on every frame line, plus one between frames (shared by both sides).
-      const t = s === 0 ? (isCore('z', ix, iz) ? era.wallT : 0) : s === 1 ? (gable || ix % 3 === 0 ? era.gableT : 0) : gable ? era.gableT + era.wallT * 0.5 : era.wallT * 2;
-      if (t) addWall(s, ...vertical(s, 'z', ix, iz), t, 'partition', 'z', ix, iz);
+      // An open lobby has none but the lift shaft; a walled one is divided like the floor above it.
+      const few = gable || b.ix % 3 === 0 ? era.gableT : 0;
+      const t = s === 0 ? (shaft ? era.wallT : walled ? few : 0) : s === 1 ? few : gable ? era.gableT + era.wallT * 0.5 : era.wallT * 2;
+      if (t) addWall(s, b, t);
     }
-    for (const iz of [1, 2]) for (let ix = 0; ix < NX - 1; ix++) {
-      if (era.core && isCore('x', ix, iz)) continue;
-      const t = s === 0 ? (isCore('x', ix, iz) ? era.wallT * 0.7 : 0) : s === 1 ? (ix % 2 ? era.wallT : 0) : era.wallT;
-      if (t) addWall(s, ...vertical(s, 'x', ix, iz), t, 'partition', 'x', ix, iz);
+    for (const b of B.corridorWalls) {
+      const shaft = B.isCore(b); if (era.core && shaft) continue;
+      const few = (b.alongZ ? b.iz : b.ix) % 2 ? era.wallT : 0;
+      const t = s === 0 ? (shaft ? era.wallT * 0.7 : walled ? few : 0) : s === 1 ? few : era.wallT;
+      if (t) addWall(s, b, t);
     }
     if (era.core) {
-      const add = (dir, ix, iz, factor) => {
-        const [n00, n10, n01, n11, len] = vertical(s, dir, ix, iz);
+      const core = B.beams.filter((b) => B.isCore(b)).sort((m, n) => n.alongZ - m.alongZ || (m.alongZ ? m.ix - n.ix || m.iz - n.iz : m.iz - n.iz || m.ix - n.ix));
+      for (const b of core) {
+        const factor = b.alongZ ? 1 : 0.65, at = place(s, b), [n00, n10, n01, n11] = at.nodes, len = b.len;
         const full = dist(n00, n11), cos = len / full, sc = cos * (STORY_H[s] / full), Aw = len * era.coreT * factor;
         const kLat = (0.4 * Gm * Aw) / STORY_H[s];
         const Vw = (0.17 * Math.sqrt(era.fc / 1e6) * 1e6 + 0.0035 * era.fy) * Aw;
-        walls.push({ kind: 'core', dir, story: s, ix, iz, truss: trusses.length });
+        walls.push({ kind: 'core', thick: era.coreT, ...at });
         addPair(n00, n10, n01, n11, { k: kLat / (2 * cos * cos), Fc: Vw / (2 * cos), Ft: Vw / (2 * cos), ey: 0.013 * sc, eu: 0.04 * sc, res: 0.25 }, 2);
-      };
-      for (const ix of [3, 4]) for (const iz of [0, 2]) add('z', ix, iz, 1);
-      for (const iz of [1, 2]) add('x', 3, iz, 0.65);
+      }
     }
   }
   const TS = TRUSS_FIELDS.length, td = new Float64Array(trusses.length * TS), ti = new Int32Array(trusses.length * 4);
@@ -245,10 +202,7 @@ export function buildModel(eraKey = '1970') {
   // ---- nodal masses, gravity load per column, camber ----
   const addMass = (n, m) => { mass[n] += m; };
   for (let e = 0; e < NELEM; e++) { addMass(ei[e * 6], elemMass[e] / 2); addMass(ei[e * 6 + 1], elemMass[e] / 2); }
-  for (let l = 1; l <= STORIES; l++) for (let iz = 0; iz < NZ - 1; iz++) for (let ix = 0; ix < NX - 1; ix++) {
-    const q = panelMass[panelId(l, ix, iz)] / 4;
-    for (const n of [nodeId(l, ix, iz), nodeId(l, ix + 1, iz), nodeId(l, ix, iz + 1), nodeId(l, ix + 1, iz + 1)]) addMass(n, q);
-  }
+  for (let p = 0; p < NPANEL; p++) for (const n of panelNodes(p)) addMass(n, panelMass[p] / 4);
   for (let n = 0; n < nn; n++) inertia[n] = Math.max(2e4, mass[n] * 1.0);
   const colLoad = new Float64Array(NCOL);
   for (let c = 0; c < PER_FLOOR; c++) {
@@ -270,6 +224,6 @@ export function buildModel(eraKey = '1970') {
   }
   let weight = 0;
   for (let n = 0; n < nn; n++) weight += mass[n] * G0;
-  return { era: eraKey, props: era, nn, ne: NELEM, nt: trusses.length, pos, mass, inertia, fixed, ed, ei, td, ti, slabTrusses, walls,
+  return { era: B.base, building: B, props: era, nn, ne: NELEM, nt: trusses.length, pos, mass, inertia, fixed, ed, ei, td, ti, slabTrusses, walls,
     elemMass, panelMass, panelSlabMass, colLoad, weight, E };
 }

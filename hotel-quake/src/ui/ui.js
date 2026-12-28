@@ -1,15 +1,17 @@
 // Controls and readouts.
 import { PRESETS, GROUND_TYPES } from '../physics/ground.js';
 import { H } from '../physics/protocol.js';
-import { STORIES } from '../physics/model.js';
+import { B, STORIES, NCOL, PRESET_BUILDINGS, LIMITS as RANGE, describe, randomBuilding, ordinal } from '../physics/building.js';
+import { GLASS_COUNT } from '../physics/facade.js';
 const $ = (id) => document.getElementById(id);
 const INK = '#1f2a2d', SOFT = '#56656a', RULE = '#c9d1cd', PEN = '#1c4f74', RED = '#a5301d', AMBER = '#c58a1c', OK = '#4a7560';
 const dirName = (d) => (d <= 10 || d >= 170 ? 'along the front' : d >= 80 && d <= 100 ? 'across, front to back' : 'diagonal');
-const LIMITS = { 1970: [[0.003, 'Walls crack'], [0.01, 'Windows, columns crack'], [0.025, 'Columns give way']], modern: [[0.003, 'Walls crack'], [0.01, 'Windows crack'], [0.03, 'Columns weaken'], [0.07, 'Columns give way']] };
+const LOOSE = [[0.003, 'Walls crack'], [0.01, 'Windows, columns crack'], [0.025, 'Columns give way']], TIGHT = [[0.003, 'Walls crack'], [0.01, 'Windows crack'], [0.03, 'Columns weaken'], [0.07, 'Columns give way']];
+const UNIT = { floors: (v) => `${v}`, bays: (v) => `${v}`, wing: (v) => `${v}`, bayWidth: (v) => `${v.toFixed(1)} m`, roomDepth: (v) => `${v.toFixed(1)} m`, corridor: (v) => `${v.toFixed(1)} m`, lobbyH: (v) => `${v.toFixed(1)} m`, guestH: (v) => `${v.toFixed(1)} m`, fc: (v) => `${v} MPa`, rho: (v) => `${v.toFixed(1)}%`, ties: (v) => `every ${v} mm` };
 
 export class UI {
   constructor(app) {
-    this.app = app; this.era = '1970'; this.mode = 'quake'; this.speed = 1; this.p = { ...PRESETS[2] }; this.seed = 1 + (Math.random() * 1e6 | 0); this.table = { amp: 0.05, freq: 0.46, dir: 0, vertical: false, padX: 0, padZ: 0 }; this.tableOn = false; this.trace = []; this.rec = null; this.f = null; this.pads = 0; this.pv = [0, 0];
+    this.app = app; this.mode = 'quake'; this.speed = 1; this.p = { ...PRESETS[2] }; this.seed = 1 + (Math.random() * 1e6 | 0); this.table = { amp: 0.05, freq: 0.46, dir: 0, vertical: false, padX: 0, padZ: 0 }; this.tableOn = false; this.trace = []; this.rec = null; this.f = null; this.pads = 0; this.pv = [0, 0];
     this.build();
   }
   build() {
@@ -19,11 +21,15 @@ export class UI {
     slide('mag', (v) => (this.p.magnitude = v)); slide('dist', (v) => (this.p.distance = Math.round(5 * Math.pow(40, v)))); slide('dir', (v) => (this.p.directionDeg = v)); slide('int', (v) => (this.p.intensity = v)); $('vert').onchange = () => { this.p.vertical = $('vert').checked; };
     $('soil').onclick = (e) => { if (e.target.dataset.v) { this.p.soil = e.target.dataset.v; this.showQuake(); } };
     $('run').onclick = () => { if (this.moving && this.mode === 'quake') A.send('stop'); else this.quake(); }; $('new').onclick = () => { this.seed++; this.quake(); };
-    $('tab-quake').onclick = () => this.setMode('quake'); $('tab-table').onclick = () => this.setMode('table');
+    $('tab-quake').onclick = () => this.setMode('quake'); $('tab-table').onclick = () => this.setMode('table'); $('tab-build').onclick = () => this.setMode('build');
     // shake table
     $('amp').oninput = () => { this.table.amp = +$('amp').value; this.showTable(); }; $('freq').oninput = () => { this.table.freq = 0.1 * Math.pow(100, +$('freq').value); this.showTable(); }; $('tdir').oninput = () => { this.table.dir = +$('tdir').value; this.showTable(); }; $('tvert').onchange = () => { this.table.vertical = $('tvert').checked; this.showTable(); };
     $('tune').onclick = () => { this.table.freq = this.natural(); this.showTable(); }; $('tstart').onclick = () => { if (this.tableOn) this.stop(); else { this.tableOn = true; this.showTable(true); } }; this.pad();
-    $('era').onclick = (e) => { const v = e.target.dataset.v; if (v && v !== this.era) { this.era = v; this.tableOn = false; A.send('reset', { era: v }); this.toast(v === 'modern' ? 'Rebuilding with modern code' : 'Rebuilding as a 1970s frame'); } };
+$('era').onclick = (e) => { const v = e.target.dataset.v; if (v) this.setBuilding({ ...PRESET_BUILDINGS[v] }, v === 'modern' ? 'Rebuilding with modern code' : 'Rebuilding as a 1970s frame'); };
+    // the building
+    this.bp = { ...B.params }; for (const k in RANGE) { const el = $('b-' + k), [lo, hi, st] = RANGE[k]; el.min = lo; el.max = hi; el.step = st; el.oninput = () => { this.bp[k] = +el.value; this.showBuilding(true); }; el.onchange = () => this.setBuilding(this.bp); }
+    for (const k of ['shape', 'lobby']) $(k).onclick = (e) => { if (e.target.dataset.v) this.setBuilding({ ...this.bp, [k]: e.target.dataset.v }); }; $('core').onchange = () => this.setBuilding({ ...this.bp, core: $('core').checked });
+    $('random').onclick = () => { $('bseed').value = 1 + (Math.random() * 99999 | 0); $('bseed').onchange(); }; $('bseed').onchange = () => { const n = Math.max(1, Math.round(+$('bseed').value) || 1); $('bseed').value = n; this.setBuilding(randomBuilding(n), `Random building ${n}`); };
     // transport
     $('stop').onclick = () => this.stop(); $('pause').onclick = () => { if (A.replay) { A.replay.playing = !A.replay.playing; if (A.replay.playing && A.replay.t >= A.rec.end) A.seek(A.rec.start); this.paused(!A.replay.playing); } else { const p = A.running; A.send(p ? 'pause' : 'play'); this.paused(p); } };
     $('reset').onclick = () => { this.tableOn = false; A.send('reset'); }; $('after').onclick = () => this.aftershock(); $('replay').onclick = () => (A.replay ? A.leaveReplay() : A.enterReplay());
@@ -34,7 +40,15 @@ export class UI {
     addEventListener('keydown', (e) => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') return; if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('pause').click(); } const n = +e.key; if (n >= 1 && n <= 6) $('cams').children[n - 1].click(); });
     addEventListener('pointerdown', () => A.sound.start(), { once: true }); this.showQuake(); this.resize();
   }
-  setMode(m) { this.mode = m; $('tab-quake').setAttribute('aria-selected', m === 'quake'); $('tab-table').setAttribute('aria-selected', m === 'table'); $('pane-quake').hidden = m !== 'quake'; $('pane-table').hidden = m !== 'table'; if (this.tableOn && m === 'quake') this.stop(); this.showTable(); }
+  setMode(m) { this.mode = m; for (const [k, id] of [['quake', 'quake'], ['table', 'table'], ['build', 'build']]) { $('tab-' + id).setAttribute('aria-selected', m === k); $('pane-' + id).hidden = m !== k; } if (this.tableOn && m === 'quake') this.stop(); this.showTable(); }
+  /** Sends the building to the solver. Everything restarts with it. */
+  setBuilding(p, note) { this.bp = { ...p }; this.tableOn = false; this.building = true; this.showBuilding(true); $('buildfact').textContent = 'Building it and letting it settle'; this.app.rebuild(this.bp); if (note) this.toast(note); }
+  showBuilding(preview) {
+    const p = this.bp, b = describe(p); for (const k in RANGE) { $('b-' + k).value = p[k]; $('o-' + k).textContent = k === 'colPct' ? `${p[k]}%, ${b.colSizes[0].toFixed(2)} m` : k === 'beamPct' ? `${p[k]}%, ${b.beamD.toFixed(2)} m` : UNIT[k](+p[k]); }
+    for (const k of ['shape', 'lobby']) for (const q of $(k).children) q.classList.toggle('on', q.dataset.v === p[k]); $('core').checked = p.core; $('wingrow').hidden = p.shape === 'rect';
+    for (const q of $('era').children) q.classList.toggle('on', Object.entries(PRESET_BUILDINGS[q.dataset.v]).every(([k, v]) => p[k] === v));
+    if (preview) { this.app.showPreview(p); $('buildfact').textContent = `${b.height.toFixed(0)} m tall, ${b.length.toFixed(0)} by ${b.depth.toFixed(0)} m. Let go to build it.`; }
+  }
   showQuake() {
     const p = this.p; $('mag').value = p.magnitude; $('o-mag').textContent = p.magnitude.toFixed(1); $('dist').value = Math.log(p.distance / 5) / Math.log(40); $('o-dist').textContent = `${p.distance} km`; $('dir').value = p.directionDeg; $('o-dir').textContent = `${p.directionDeg}°, ${dirName(p.directionDeg)}`; $('int').value = p.intensity; $('o-int').textContent = `${p.intensity.toFixed(1)}x`; $('int-note').hidden = p.intensity <= 1.001; $('vert').checked = p.vertical;
     for (const b of $('soil').children) b.classList.toggle('on', b.dataset.v === p.soil); for (const b of $('presets').children) { const q = PRESETS.find((k) => k.id === b.dataset.v); b.classList.toggle('on', ['magnitude', 'distance', 'soil', 'directionDeg', 'intensity'].every((k) => q[k] === p[k])); }
@@ -69,8 +83,11 @@ export class UI {
   camera(name) { for (const b of $('cams').children) b.classList.toggle('on', b.dataset.c === name); }
   toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(this.tt); this.tt = setTimeout(() => (t.hidden = true), 3600); }
   ready(d) {
-    this.era = d.era; this.trace = []; this.rec = null; this.peaks = null; for (const b of $('era').children) b.classList.toggle('on', b.dataset.v === d.era); if (!this.waveSet) this.table.freq = 1 / d.period.x; this.showTable(); this.paused(true);
-    $('erafact').textContent = `${d.era === 'modern' ? 'Ductile frame, core walls' : 'Open lobby, weak columns'}. Sways every ${d.period.x.toFixed(1)}\u00a0s.`; $('predict').textContent = '';
+    this.trace = []; this.rec = null; this.peaks = null; if (!this.waveSet) this.table.freq = 1 / d.period.x; this.building = false; this.bp = { ...d.params }; this.showBuilding(); this.showTable(); this.paused(true);
+    const preset = Object.keys(PRESET_BUILDINGS).find((k) => Object.entries(PRESET_BUILDINGS[k]).every(([n, v]) => d.params[n] === v)), slow = d.speed < 1; this.limits = B.detailing > 0.5 ? TIGHT : LOOSE;
+    $('erafact').textContent = `${preset ? (preset === 'modern' ? 'Ductile frame, core walls' : 'Open lobby, weak columns') : `Own design, ${B.stories} floors`}. Sways every ${d.period.first.toFixed(1)}\u00a0s.`; $('predict').textContent = '';
+    $('buildfact').textContent = `${B.height.toFixed(0)} m tall, ${B.length.toFixed(0)} by ${B.depth.toFixed(0)} m, ${Math.round(d.weight / 9.81e6).toLocaleString('en')} thousand tonnes. Sways every ${d.period.first.toFixed(1)} s. ${slow ? `The solver will run at about ${d.speed.toFixed(1)}x real time here.` : 'The solver keeps up with real time here.'}`; $('buildfact').classList.toggle('warn', slow);
+    $('roomcam').textContent = `Room, ${ordinal(B.roomLevel + 1)} floor`;
   }
   record(r) { this.rec = r; this.recs = [...(this.recs || []), r]; $('predict').textContent = `This record peaks at ${r.pga.toFixed(2)} g and moves the ground ${(r.pgd * 100).toFixed(0)} cm. Strong waves arrive after ${r.tS.toFixed(1)} s, shaking lasts about ${Math.round(r.duration - r.tS)} s.`; }
   frame(v, d) {
@@ -83,13 +100,13 @@ export class UI {
   draw(s, t) {
     if ((this.n = (this.n || 0) + 1) % 3) return; const h = s.head, A = this.app;
     $('r-roof').textContent = h[H.roof + 1] < -1 ? `${(-h[H.roof + 1]).toFixed(0)} m down` : `${Math.hypot(h[H.roof], h[H.roof + 2]).toFixed(2)} m`; $('r-peak').textContent = h[H.roof + 1] < -1 ? 'collapsed' : `${h[H.peakRoof].toFixed(2)} m`; $('r-ground').textContent = `${(Math.hypot(h[H.a], h[H.a + 2]) / 9.81).toFixed(2)} g`;
-    let g = 0, c = 0; for (const m of s.module) if (m === 2) g++; else if (m > 2) g++; for (let i = 0; i < 576; i++) if (s.crush[i] > 40 || s.state[i] === 2) c++; $('r-glass').textContent = `${Math.min(468, g)} of 468`; $('r-cols').textContent = `${c} of 576`;
+    let g = 0, c = 0; for (const m of s.module) if (m === 2) g++; else if (m > 2) g++; for (let i = 0; i < NCOL; i++) if (s.crush[i] > 40 || s.state[i] === 2) c++; $('r-glass').textContent = `${Math.min(GLASS_COUNT, g)} of ${GLASS_COUNT}`; $('r-cols').textContent = `${c} of ${NCOL}`;
     if (A.replay) { $('status').textContent = `Replay, ${(t - A.rec.start).toFixed(1)} s of ${(A.rec.end - A.rec.start).toFixed(1)} s`; $('rate').textContent = `${this.speed}x`; if (A.replay.playing) $('scrub').value = (t - A.rec.start) / Math.max(0.01, A.rec.end - A.rec.start); }
     this.drawDrift(s); this.drawTrace(t);
   }
   drawDrift(s) {
-    const f = this.fit($('drift')); if (!f) return; const [x, w, h] = f, L = LIMITS[this.era], max = this.era === 'modern' ? 0.08 : 0.04, x0 = 22, W = w - x0 - 4, foot = 16 * L.length + 4, top = 2, rowH = (h - foot - top) / STORIES, X = (d) => x0 + W * Math.sqrt(Math.min(1, d / max)); x.font = '500 11px "Barlow Semi Condensed", sans-serif'; x.textBaseline = 'middle';
-    for (let i = 0; i < STORIES; i++) { const y = top + (STORIES - 1 - i) * rowH, d = s.drift[i], p = s.peak[i], col = p < L[0][0] ? OK : p < L[1][0] ? AMBER : p < L[2][0] ? '#c0561c' : RED; x.fillStyle = '#e2e7e3'; x.fillRect(x0, y + 1, W, rowH - 2); x.globalAlpha = 0.35; x.fillStyle = col; x.fillRect(x0, y + 1, X(p) - x0, rowH - 2); x.globalAlpha = 1; x.fillRect(x0, y + 1, X(d) - x0, rowH - 2); if (i % 2 === 0 || rowH > 15) { x.fillStyle = SOFT; x.textAlign = 'right'; x.fillText(i === 0 ? 'L' : String(i + 1), x0 - 5, y + rowH / 2 + 0.5); } }
+    const f = this.fit($('drift')); if (!f) return; const [x, w, h] = f, L = this.limits || LOOSE, max = L === TIGHT ? 0.08 : 0.04, x0 = 22, W = w - x0 - 4, foot = 16 * L.length + 4, top = 2, rowH = (h - foot - top) / STORIES, gap = Math.min(2, rowH * 0.25), X = (d) => x0 + W * Math.sqrt(Math.min(1, d / max)); x.font = '500 11px "Barlow Semi Condensed", sans-serif'; x.textBaseline = 'middle';
+    for (let i = 0; i < STORIES; i++) { const y = top + (STORIES - 1 - i) * rowH, d = s.drift[i], p = s.peak[i], col = p < L[0][0] ? OK : p < L[1][0] ? AMBER : p < L[2][0] ? '#c0561c' : RED; x.fillStyle = '#e2e7e3'; x.fillRect(x0, y + gap / 2, W, rowH - gap); x.globalAlpha = 0.35; x.fillStyle = col; x.fillRect(x0, y + gap / 2, X(p) - x0, rowH - gap); x.globalAlpha = 1; x.fillRect(x0, y + gap / 2, X(d) - x0, rowH - gap); if (i % Math.max(1, Math.ceil(11 / rowH)) === 0) { x.fillStyle = SOFT; x.textAlign = 'right'; x.fillText(i === 0 ? 'L' : String(i + 1), x0 - 5, y + rowH / 2 + 0.5); } }
     L.forEach(([d, name], i) => { const a = Math.round(X(d)) - 0.5; x.strokeStyle = i === 0 ? '#8b6410' : RED; x.lineWidth = 1; x.beginPath(); x.moveTo(a, top); const y = h - foot + 10 + i * 16; x.lineTo(a, y); x.stroke(); x.fillStyle = INK; const label = `${name} ${+(d * 100).toFixed(1)}%`, tw = x.measureText(label).width, px = a + 5 + tw <= w ? a + 5 : Math.max(0, a - 5 - tw); x.textAlign = 'left'; if (px < a) { x.fillStyle = '#eef1ee'; x.fillRect(px - 2, y - 8, tw + 4, 13); } x.fillStyle = INK; x.fillText(label, px, y - 1); });
   }
   drawTrace(t) {

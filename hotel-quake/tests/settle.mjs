@@ -1,7 +1,7 @@
 // After a collapse the rubble must lie still and rest on something. usage: node settle.mjs era M R soil k dir seed settleSeconds
 import { Simulation, initPhysics } from '../src/physics/sim.js'; import { makeRecord } from '../src/physics/ground.js'; import { slabShapes, KIND } from '../src/physics/shapes.js';
 await initPhysics(); const [era, M, R, soil, k, dir, seed, rest = 12] = process.argv.slice(2);
-const s = new Simulation({ era, interior: false }), t0 = performance.now(); s.motion.playRecord(makeRecord({ magnitude: +M, distance: +R, soil, directionDeg: +dir, intensity: +k, seed: +seed }));
+const s = new Simulation({ building: era, interior: false }), t0 = performance.now(); s.motion.playRecord(makeRecord({ magnitude: +M, distance: +R, soil, directionDeg: +dir, intensity: +k, seed: +seed }));
 let tc = 0; s.run(45, () => { s.events.length = 0; if (s.collapsed && !tc) tc = s.time; if (tc && s.time > tc + 7) { s.motion.stop(); return false; } });
 if (!tc) { console.log('no collapse'); process.exit(1); }
 s.run(+rest, () => { s.events.length = 0; });

@@ -96,7 +96,7 @@ export class Bodies {
     for (const id of this.live) { const o = id * 7; for (let k = 0; k < 7; k++) this.prev[o + k] = this.cur[o + k]; }
     for (let i = 0; i < moved.length; i += 8) { const id = moved[i], o = id * 7, fresh = !this.seen?.has(id); for (let k = 0; k < 7; k++) this.cur[o + k] = moved[i + 1 + k]; if (fresh) { (this.seen ||= new Set()).add(id); for (let k = 0; k < 7; k++) this.prev[o + k] = this.cur[o + k]; } this.live.add(id); }
   }
-  draw(alpha, crushed, time) {
+  draw(alpha, crushed, time, rockX = 0, rockZ = 0) {
     const { m, q, p, s, prev: A, cur: B } = this, dirty = new Set();
     for (const id of this.live) {
       const S0 = this.slot[id]; if (!S0) continue; const o = id * 7; let still = true;
@@ -112,7 +112,7 @@ export class Bodies {
       if (still && this.birth[id] <= time) this.live.delete(id);
     }
     for (const P of dirty) P.mesh.instanceMatrix.needsUpdate = true;
-    this.cars.forEach((c, i) => { const k = crushed[i] / 250; c.mesh.scale.set(1 + k * 0.05, 1 - k * 0.62, 1 + k * 0.08); if (k > 0) c.mesh.position.y -= k * 0.31 * c.size[1]; });
+    this.cars.forEach((c, i) => { const k = crushed[i] / 250; c.mesh.scale.set(1 + k * 0.05, 1 - k * 0.62, 1 + k * 0.08); if (k > 0) c.mesh.position.y -= k * 0.31 * c.size[1]; else { const o = c.id * 7, B = this.cur; c.mesh.position.set(B[o], B[o + 1], B[o + 2]); c.mesh.quaternion.set(B[o + 3], B[o + 4], B[o + 5], B[o + 6]); q.set(-rockZ * 0.55, 0, rockX * 0.4, 1).normalize(); c.mesh.quaternion.premultiply(q); c.mesh.position.x += rockX * 0.3; c.mesh.position.z += rockZ * 0.3; } });
   }
   reset() { for (const k in this.pools) { const P = this.pools[k]; P.n = 0; P.mesh.count = 0; } for (const s of this.slot) if (s?.mesh) this.group.remove(s.mesh); this.slot.fill(null); this.live.clear(); this.seen = new Set(); this.cars = []; this.count = 0; this.birth.fill(1e9); }
 }

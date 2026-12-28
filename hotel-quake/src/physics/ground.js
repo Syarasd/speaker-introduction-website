@@ -247,7 +247,7 @@ export function spectralAcceleration(acc, dt, period, zeta = 0.05) {
 
 export const PRESETS = [
   { id: 'light', label: 'Light tremor', magnitude: 5.0, distance: 30, soil: 'stiff', directionDeg: 25, vertical: true, intensity: 1 },
-  { id: 'moderate', label: 'Moderate quake', magnitude: 6.5, distance: 20, soil: 'stiff', directionDeg: 70, vertical: true, intensity: 1 },
+  { id: 'strong', label: 'Strong quake', magnitude: 7.0, distance: 14, soil: 'stiff', directionDeg: 70, vertical: true, intensity: 1 },
   { id: 'major', label: 'Major quake', magnitude: 7.4, distance: 12, soil: 'soft', directionDeg: 30, vertical: true, intensity: 1 },
   { id: 'worst', label: 'Worst case', magnitude: 8.0, distance: 8, soil: 'soft', directionDeg: 75, vertical: true, intensity: 2 },
 ];

@@ -361,8 +361,10 @@ static inline void contact(int c, d dt) {
   if (pen > q->pmax) q->pmax = pen;
   const d r = dmin(1, pen / q->soft);
   d fn = q->fs * r + (pen > q->soft ? q->k * (pen - q->soft) : 0);
-  fn = rate > 0 ? fn * (1 + 0.15 * dmin(rate, 3)) : fn * dmax(0.1, 1 + 1.6 * rate);
-  fn = dmin(fn, q->cap);
+  fn = rate > 0 ? fn * (1 + 0.15 * dmin(rate, 3)) : fn * dmax(0, 1 + 1.3 * rate);
+  // viscous part, so that a heap comes to rest instead of ringing
+  fn += rate * (r < 1 ? 0.8 * dsqrt(q->fs / q->soft * MASS[n]) : 0.25 * dsqrt(q->k * MASS[n]));
+  fn = clampd(fn, 0, q->cap);
   const d rx = V[n][0] - vx, rz = V[n][2] - vz;
   q->sx += rx * dt; q->sz += rz * dt;
   const d kt = 0.3 * q->k; d tx = -kt * q->sx, tz = -kt * q->sz;
@@ -371,6 +373,10 @@ static inline void contact(int c, d dt) {
   const d ct = 0.05 * dsqrt(kt * MASS[n]); tx -= ct * rx; tz -= ct * rz;
   q->fn = fn;
   energy[5] += (fn * -rate * -1 - tx * rx - tz * rz) * dt;
+  // Joints lying in rubble lose what motion they have left: rolling and rocking are resisted too.
+  const d sp = V[n][0] * V[n][0] + V[n][1] * V[n][1] + V[n][2] * V[n][2], cj = 14 * INER[n], cm = sp < 1 ? 5 * (1 - sp) * MASS[n] : 0;
+  T[n][0] -= cj * W[n][0]; T[n][1] -= cj * W[n][1]; T[n][2] -= cj * W[n][2];
+  tx -= cm * V[n][0]; tz -= cm * V[n][2]; F[n][1] -= cm * V[n][1];
   F[n][0] += tx; F[n][1] += fn; F[n][2] += tz;
   if (!g) for (int k = 0; k < 4; k++) {
     const int o = CN[c][1 + k]; const d w = q->w[k];

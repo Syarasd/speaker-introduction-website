@@ -1,0 +1,2 @@
+import { makeFrame, run, GroundMotion, roof, drifts, summary } from './helpers.mjs';
+for (const d of [0.15, 0.3, 0.6]) { const f = makeFrame('1970'), g = new GroundMotion(); g.startTable(); g.table.padX = d; let a = 0, dm = 0, pk = 0; run(f, g, 8, { cb: (t) => { if (t > 2.5) g.table.padX = 0; a = Math.max(a, Math.abs(g.a[0])); dm = Math.max(dm, ...drifts(f)); pk = Math.max(pk, Math.abs(roof(f, 0))); return dm < 0.15; } }); console.log(`shove ${d} m: peak ${(a / 9.81).toFixed(2)} g, drift ${(dm * 100).toFixed(2)} %, roof ${pk.toFixed(2)} m`, summary(f).failStory); }

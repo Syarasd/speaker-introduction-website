@@ -62,9 +62,9 @@ export class Simulation {
     this.drift = new Float32Array(STORIES); this.peakDrift = new Float32Array(STORIES);
     this.roof = [0, 0, 0]; this.peakRoof = 0;
     this.nodeGone = new Uint8Array(f.nn); this.floorLost = new Uint8Array(STORIES + 1);
-    this.failing = false; this.debrisActive = false; this.topoDirty = false; this.collapsed = false; this.firstFailure = null; this.firstCollapse = null;
+    this.resting = false; this.calm = 0; this.quiet = 0; this.failing = false; this.debrisActive = false; this.topoDirty = false; this.collapsed = false; this.firstFailure = null; this.lostBefore = 0; this.lostAt = 0; this.firstCollapse = null;
     this.contactPanel = new Int32Array(f.nn).fill(-2);
-    this.contactFn = new Float64Array(f.nn);
+    this.contactFn = new Float64Array(f.nn); this.contactPen = new Float64Array(f.nn); this.restLoad = new Float64Array(f.nn * 3); this.restMean = new Float64Array(f.nn * 3);
     // rigid bodies
     this.bodies = []; this.BP = new Float32Array(MAXB * 7); this.crushed = new Uint8Array(MAXB);
     this.colliderMap = new Map(); this.activeN = 0;
@@ -81,6 +81,7 @@ export class Simulation {
     this.placeStreet();
     this.oscLamp = LAMPS.map((_, i) => ({ f: LAMP_DYN.f * (1 + 0.06 * Math.sin(i * 7.1)), zeta: LAMP_DYN.zeta, x: 0, z: 0, vx: 0, vz: 0 }));
     this.oscTree = TREES.map((t, i) => ({ ...treeDyn(t.h), x: 0, z: 0, vx: 0, vz: 0, k: i }));
+    this.oscCar = [{ f: 1.5, zeta: 0.16, x: 0, z: 0, vx: 0, vz: 0 }];                 // cars rocking on their springs
     this.interior = this.withInterior ? new Interior(RAPIER, this) : null;
     this.status = 'Standing, no damage'; this.stats = { wallsCracked: 0, wallsOut: 0, glassCracked: 0, glassFallen: 0, colsShear: 0, colsCrushed: 0, colsGone: 0, hinges: 0, beamsGone: 0, panelsGone: 0 };
   }
@@ -93,6 +94,9 @@ export class Simulation {
   tick() {
     const f = this.frame;
     this.motion.fill(f.AG, SUB, DT);
+    // A heap at rest on quiet ground has nothing left to solve; the solver wakes up with the next shaking.
+    if (this.resting && this.motion.mode === 'rest') { this.time += TICK; this.ticks++; this.stepDebris(); this.oscillate(); if (this.ticks % 12 === 0) this.updateStatus(); return; }
+    this.resting = false;
     f.x.step(SUB, DT);
     this.time += TICK; this.ticks++;
     this.scanMembers();
@@ -107,6 +111,12 @@ export class Simulation {
     this.oscillate();
     this.interior?.step(this);
     if (this.ticks % 12 === 0) this.updateStatus();
+    if (this.motion.mode !== 'rest') this.quiet = 0;
+    if (this.collapsed && this.motion.mode === 'rest') { let v = 0; this.quiet += TICK; const kv = Math.max(0.86, 0.978 - 0.015 * this.quiet); for (let i = PER_FLOOR; i < f.nn; i++) if (!this.nodeGone[i]) {
+      // tangled bars and rubble damp slow movements of what is left; fast falls are untouched
+      const o = i * 3; if (f.V[o] ** 2 + f.V[o + 1] ** 2 + f.V[o + 2] ** 2 < 1) for (let k = 0; k < 3; k++) { const q = this.quiet > 4 && f.CN[i * 6 + 5] ? 0 : kv; f.V[o + k] *= q; f.W[o + k] *= q; }
+      v = Math.max(v, Math.abs(f.V[i * 3]), Math.abs(f.V[i * 3 + 1]), Math.abs(f.V[i * 3 + 2])); }
+      this.calm = v < 0.1 || (this.quiet > 8 && v < 0.8) ? (this.calm || 0) + 1 : 0; if (this.calm > 60) { this.resting = true; this.calm = 0; f.V.fill(0); f.W.fill(0); } }
   }
   run(seconds, cb) { const n = Math.round(seconds / TICK); for (let i = 0; i < n; i++) { this.tick(); if (cb && cb(this) === false) break; } }
 
@@ -415,12 +425,15 @@ export class Simulation {
       const o = n * CS;
       if (f.fixed[n]) { CN[n * 6 + 5] = 0; continue; }
       const x = X[n * 3], y = X[n * 3 + 1], z = X[n * 3 + 2], level = Math.floor(n / PER_FLOOR);
-      let top = this.rubbleAt(x, z), bp = -1;
+      let top = this.rubbleAt(x, z) + (this.contactPanel[n] === -1 ? 0.2 : 0), bp = -1, held = this.contactPanel[n] === -1 ? 0.2 : 0;
       for (let p = 0; p < (level - 1) * 21; p++) {
-        const b = p * 4; if (x < boxes[b] || x > boxes[b + 1] || z < boxes[b + 2] || z > boxes[b + 3]) continue;
-        const q = this.panelN[p]; const s = baryQuad(X, q, x, z, w); if (s === null) continue;
-        if (s > top && s < y + 0.35) { top = s; bp = p; best[0] = w[0]; best[1] = w[1]; best[2] = w[2]; best[3] = w[3]; }
+        const b = p * 4; const mine = p === this.contactPanel[n], g = mine ? 0.4 : 0; if (x < boxes[b] - g || x > boxes[b + 1] + g || z < boxes[b + 2] - g || z > boxes[b + 3] + g) continue;
+        const q = this.panelN[p]; const s = baryQuad(X, q, x, z, w, mine ? 0.06 : 1e-3); if (s === null) continue;
+        // stay on the same support unless another one is clearly higher, so two floors at one level do not swap
+        const lift = mine ? 0.2 : 0;
+        if (s + lift > top && s < y + (mine ? 1.6 : 0.2)) { top = s + lift; bp = p; held = lift; best[0] = w[0]; best[1] = w[1]; best[2] = w[2]; best[3] = w[3]; }
       }
+      top -= held;
       const pen = top + clr - y;
       CN[n * 6] = n;
       if (pen < -0.8) { CN[n * 6 + 5] = 0; this.contactPanel[n] = -2; C[o + 4] = clr; continue; }
@@ -428,9 +441,9 @@ export class Simulation {
       if (fresh || this.contactPanel[n] !== bp) {
         C[o + 7] = C[o + 8] = 0; C[o + 6] = 0; C[o + 5] = 1.2e9; C[o + 10] = 4.5e7; C[o + 11] = soft; C[o + 12] = 4.5e6;
         // Entering sideways under or beside another floor must not start with a jump in force.
-        C[o + 4] = pen > soft + 0.1 && (fresh || C[o + 9] === 0) ? clr - pen + 0.02 : Math.min(clr, C[o + 4] || clr);
+        C[o + 4] = pen > soft + 0.1 && (fresh || C[o + 9] === 0) ? clr - pen + 0.02 : fresh ? clr : Math.max(clr - 1.2, Math.min(clr + 0.2, this.contactPen[n] - top + y));
         this.contactPanel[n] = bp;
-      } else if (C[o + 4] < clr) C[o + 4] = Math.min(clr, C[o + 4] + 0.002);
+      }
       if (bp < 0) { CN[n * 6 + 1] = -1; C[o] = top; } else for (let k = 0; k < 4; k++) { CN[n * 6 + 1 + k] = this.panelN[bp][k]; C[o + k] = best[k]; }
       CN[n * 6 + 5] = 1;
       const fn = C[o + 9];
@@ -439,6 +452,7 @@ export class Simulation {
         if (vy > 0.4 || fn > 4e6) this.emit('impact', x, top + 0.2, z, 0.5 * f.mass[n] * Math.max(1, vy * vy) * 3, { v: vy });
       }
       this.contactFn[n] = fn > 0 ? fn : 0;
+      this.contactPen[n] = top + C[o + 4] - y;
     }
     if (f.nc !== nn) { f.nc = nn; f.setCounts(); }
   }
@@ -494,12 +508,11 @@ export class Simulation {
 
   // ---- rigid bodies ----------------------------------------------------------------------------
   activeCount() { return this.activeN || 0; }
-  addBody({ kind, shape = 0, p, q, size, v, w, mass, small = false, fixed = false, friction = 0.75 }) {
-    if (this.bodies.length >= MAXB) return -1;
-    const R = RAPIER, id = this.bodies.length;
-    const d = (fixed ? R.RigidBodyDesc.fixed() : R.RigidBodyDesc.dynamic()).setTranslation(p[0], p[1], p[2]).setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] })
+  makeRigid(id, { kind, shape, size, mass, friction }, p, q, v, w) {
+    const R = RAPIER;
+    const d = R.RigidBodyDesc.dynamic().setTranslation(p[0], p[1], p[2]).setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] })
       .setLinvel(v[0], v[1], v[2]).setAngvel({ x: w[0], y: w[1], z: w[2] }).setLinearDamping(0.02).setAngularDamping(kind === KIND.CAR ? 0.8 : 0.15);
-    if (kind === KIND.FURN) d.setSleeping(true);
+    if (kind === KIND.FURN && this.time === 0) d.setSleeping(true);
     if (kind === KIND.CAR) d.setCanSleep(true);
     const rb = this.world.createRigidBody(d);
     let c;
@@ -510,7 +523,17 @@ export class Simulation {
       .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(mass * 90);
     const col = this.world.createCollider(c, rb);
     this.colliderMap.set(col.handle, { body: id });
-    this.bodies.push({ id, rb, col, kind, shape, size, mass, state: 1, small, vel: v.slice(), free: Math.min(16, Math.hypot(v[0], v[2]) + 2), born: this.time, hit: 0, attach: null });
+    return { rb, col };
+  }
+  /** A piece that was lying on a floor becomes free again when that floor goes. */
+  release(b, v) {
+    const o = b.id * 7, P = this.BP, r = this.makeRigid(b.id, b, [P[o], P[o + 1], P[o + 2]], [P[o + 3], P[o + 4], P[o + 5], P[o + 6]], v, [0, 0, 0]);
+    b.rb = r.rb; b.col = r.col; b.state = 1; b.attach = null; b.born = this.time; b.vel = v.slice(); if (b.counted) this.activeN++;
+  }
+  addBody({ kind, shape = 0, p, q, size, v, w, mass, small = false, fixed = false, friction = 0.75 }) {
+    if (this.bodies.length >= MAXB) return -1;
+    const id = this.bodies.length, { rb, col } = this.makeRigid(id, { kind, shape, size, mass, friction }, p, q, v, w);
+    this.bodies.push({ id, rb, col, kind, shape, size, mass, friction, state: 1, small, vel: v.slice(), free: Math.min(16, Math.hypot(v[0], v[2]) + 2), born: this.time, hit: 0, attach: null });
     const loose = kind !== KIND.CAR && kind !== KIND.FURN; this.bodies[id].counted = loose; if (loose) this.activeN = (this.activeN || 0) + 1;
     this.writePose(id, p, q);
     if (this.failing && this.boxes && kind !== KIND.CAR && this.trapped(this.bodies[id])) this.embed(this.bodies[id], this.trapPanel);
@@ -550,7 +573,7 @@ export class Simulation {
   }
   stepDebris() {
     const f = this.frame, g = this.motion.a, W = this.world;
-    f.FX.fill(0); f.TX.fill(0);
+    f.FX.fill(0); f.TX.fill(0); this.restLoad.fill(0);
     const shaking = Math.abs(g[0]) + Math.abs(g[1]) + Math.abs(g[2]);
     if (!this.debrisActive) {
       if (this.canopyLoose !== true) this.checkFixtures();
@@ -570,18 +593,22 @@ export class Simulation {
       const mag = ev.totalForceMagnitude();
       if (struct && body.rb) this.pushStructure(struct, body, ev.totalForce(), mag);
       const dv = (mag * TICK) / body.mass;
-      if (dv > 0.9) {
+      // A piece under load shows a large force without moving; only a moving one makes an impact.
+      const speed = Math.hypot(body.vel[0], body.vel[1], body.vel[2]);
+      if (dv > 0.9 && speed > 1.2) {
         const t = body.rb.translation();
-        if (this.time - body.hit > 0.12) { body.hit = this.time; this.emit('hit', t.x, Math.max(0.05, t.y - 0.3), t.z, 0.5 * body.mass * dv * dv, { kind: body.kind }); }
-        if (dv > 3.2) breakList.push(body);
+        if (this.time - body.hit > 0.12) { body.hit = this.time; this.emit('hit', t.x, Math.max(0.05, t.y - 0.3), t.z, 0.5 * body.mass * Math.min(dv, speed) ** 2, { kind: body.kind }); }
+        if (dv > 3.2 && speed > 2.5) breakList.push(body);
         if (body.kind === KIND.CAR) this.crushed[body.id] = Math.min(250, Math.max(this.crushed[body.id], dv * 22));
       }
       if (A?.body !== undefined && B?.body !== undefined) for (const o of [A.body, B.body]) { const c = this.bodies[o]; if (c.kind === KIND.CAR && mag > 9e4) this.crushed[o] = Math.min(250, Math.max(this.crushed[o], mag / 3000)); }
     });
+    // The heap's resting weight reaches the structure smoothly; the engine's own step-to-step chatter does not.
+    if (this.debrisActive) for (let i = 0; i < f.nn * 3; i++) { const v = (this.restMean[i] += 0.14 * (this.restLoad[i] - this.restMean[i])); f.FX[i] += v; }
     for (const b of breakList) this.breakBody(b);
     for (const b of this.bodies) {
       if (b.state === 1) {
-        if (b.rb.isSleeping()) continue;
+        if (b.rb.isSleeping()) { b.vel.fill(0); continue; }
         const t = b.rb.translation(), q = b.rb.rotation(), o = b.id * 7, P = this.BP;
         P[o] = t.x; P[o + 1] = t.y; P[o + 2] = t.z; P[o + 3] = q.x; P[o + 4] = q.y; P[o + 5] = q.z; P[o + 6] = q.w;
         if (this.debrisActive) this.tameRebound(b);
@@ -613,16 +640,14 @@ export class Simulation {
     const v = f.V, i0 = n[0] * 3, rel = Math.hypot(body.vel[0] - v[i0], body.vel[1] - v[i0 + 1], body.vel[2] - v[i0 + 2]);
     mag = Math.max(mag, 1e-9);
     const most = Math.min(mag, body.mass * (4 * G0 + (1.1 * rel) / TICK));
-    const rest = Math.min(most, body.mass * G0 * 4), scale = (rest + (most - rest) * (M / (M + body.mass))) / mag;
-    let fx = F.x * scale, fy = F.y * scale, fz = F.z * scale;
-    if (fx * (c[0] - t.x) + fy * (c[1] - t.y) * 4 + fz * (c[2] - t.z) < 0) { fx = -fx; fy = -fy; fz = -fz; }
-    const cap = 1.5e7, m = Math.hypot(fx, fy, fz); if (m > cap) { const s = cap / m; fx *= s; fy *= s; fz *= s; }
+    const rest = Math.min(most, body.mass * G0 * 4), hit = (most - rest) * (M / (M + body.mass));
+    let sg = 1; if (F.x * (c[0] - t.x) + F.y * (c[1] - t.y) * 4 + F.z * (c[2] - t.z) < 0) sg = -1;
+    const cap = 1.5e7, kr = (sg * Math.min(rest, cap)) / mag, kh = (sg * Math.min(hit, cap)) / mag, S = this.restLoad;
+    const add = (i, w) => { i *= 3; f.FX[i] += F.x * kh * w; f.FX[i + 1] += F.y * kh * w; f.FX[i + 2] += F.z * kh * w; S[i] += F.x * kr * w; S[i + 1] += F.y * kr * w; S[i + 2] += F.z * kr * w; };
     if (tag.panel !== undefined) {
-      const w = [0.25, 0.25, 0.25, 0.25]; baryQuad(f.X, n, t.x, t.z, w);
-      for (let k = 0; k < 4; k++) { const i = n[k] * 3; f.FX[i] += fx * w[k]; f.FX[i + 1] += fy * w[k]; f.FX[i + 2] += fz * w[k]; }
+      const w = [0.25, 0.25, 0.25, 0.25]; baryQuad(f.X, n, t.x, t.z, w); for (let k = 0; k < 4; k++) add(n[k], w[k]);
     } else {
-      const y0 = f.X[n[0] * 3 + 1], y1 = f.X[n[1] * 3 + 1], u = Math.max(0, Math.min(1, (t.y - y0) / (y1 - y0 || 1)));
-      [[n[0], 1 - u], [n[1], u]].forEach(([i, s]) => { f.FX[i * 3] += fx * s; f.FX[i * 3 + 1] += fy * s; f.FX[i * 3 + 2] += fz * s; });
+      const y0 = f.X[n[0] * 3 + 1], y1 = f.X[n[1] * 3 + 1], u = Math.max(0, Math.min(1, (t.y - y0) / (y1 - y0 || 1))); add(n[0], 1 - u); add(n[1], u);
     }
   }
   /** Long or large pieces snap when they land hard. The parts keep the motion of the whole. */
@@ -665,7 +690,7 @@ export class Simulation {
     }
     if (above > 1e8) return false;
     if (bp < 0) below = this.rubbleAt(x, z);
-    if (y - below > 1.3 + half) return false;           // still falling: it has to land on something first
+    if (y - below > (bp < 0 ? 0.6 : 1.3) + half) return false;           // still falling: it has to land on something first
     const closing = Math.max(0, vLow - vUp), gap = above - below - SLAB_T;
     this.trapPanel = bp;
     // compacted storey, or a floor that reaches the piece within the next few ticks
@@ -682,7 +707,7 @@ export class Simulation {
   }
   embed(b, panel) {
     if (panel < 0) { // lies on the ground: stays as a fixed obstacle and adds to the rubble layer
-      const o = b.id * 7; b.state = 3; b.attach = { panel }; b.rb.setBodyType(RAPIER.RigidBodyType.Fixed, false); if (b.counted) this.activeN--;
+      const o = b.id * 7; b.state = 3; b.attach = { panel }; b.vel.fill(0); b.rb.setBodyType(RAPIER.RigidBodyType.Fixed, false); if (b.counted) this.activeN--;
       this.addRubble(this.BP[o], this.BP[o + 2], Math.min(b.mass / 3200, 6)); return;
     }
     const o = b.id * 7, p = [this.BP[o], this.BP[o + 1], this.BP[o + 2]], q = [this.BP[o + 3], this.BP[o + 4], this.BP[o + 5], this.BP[o + 6]];
@@ -693,7 +718,7 @@ export class Simulation {
     }
   }
   followPanel(b) {
-    const p = b.attach.panel; if (this.panelState[p] === 2) { b.attach.panel = -1; this.addRubble(this.BP[b.id * 7], this.BP[b.id * 7 + 2], b.mass / 3200); return; }
+    const p = b.attach.panel; if (this.panelState[p] === 2) { if (this.BP[b.id * 7 + 1] > this.rubbleAt(this.BP[b.id * 7], this.BP[b.id * 7 + 2]) + 0.8) return this.release(b, b.vel); b.attach.panel = -1; this.addRubble(this.BP[b.id * 7], this.BP[b.id * 7 + 2], b.mass / 3200); return; }
     const P = panelPose(this.frame.X, ...this.panelN[p], this.pose), r = qRot(P.q, b.attach.off);
     this.writePose(b.id, [P.p[0] + r[0], P.p[1] + r[1], P.p[2] + r[2]], quatMul(P.q, b.attach.q));
   }
@@ -734,7 +759,7 @@ export class Simulation {
   oscillate() {
     const g = this.motion.a, h = TICK / 4;
     const go = (o) => { const w = 2 * Math.PI * o.f, c = 2 * o.zeta * w; for (let i = 0; i < 4; i++) { o.vx += h * (-g[0] * 1.3 - c * o.vx - w * w * o.x); o.vz += h * (-g[2] * 1.3 - c * o.vz - w * w * o.z); o.x += h * o.vx; o.z += h * o.vz; } };
-    this.oscLamp.forEach(go); this.oscTree.forEach(go);
+    this.oscLamp.forEach(go); this.oscTree.forEach(go); this.oscCar.forEach(go);
   }
 
   // ---- one line about what is going on ---------------------------------------------------------
@@ -745,9 +770,11 @@ export class Simulation {
     for (let st = 0; st < STORIES; st++) { let c = 0, h = 0; for (let k = 0; k < PER_FLOOR; k++) { const e = st * PER_FLOOR + k; if (this.elemCrush[e] > 30) c++; if (this.elemState[e]) h++; } if (c >= 3) crushing.push(st); if (h >= 2) shear.push(st); }
     let vmax = 0; if (this.failing) for (let c = 0; c < PER_FLOOR; c++) { const n = STORIES * PER_FLOOR + c; if (!this.nodeGone[n]) vmax = Math.max(vmax, -f.V[n * 3 + 1]); }
     const calm = !m.active && Math.max(...this.drift) < 0.0012;
+    // Has the damage moved on in the last two seconds, or is the hotel standing with what it has lost?
+    const lost = this.elemCrush.reduce((a, v, e) => a + (e < NCOL && v > 30 ? 1 : 0), 0); if (lost !== this.lostBefore) { this.lostBefore = lost; this.lostAt = this.time; } const holding = this.time - (this.lostAt ?? 0) > 2;
     let t;
     if (this.collapsed) t = vmax > 1.5 ? (crushing.length && crushing[0] === 0 ? 'Collapsing from the lobby up' : `Collapsing ${floors(crushing.slice(0, 1))}`) : this.roof[1] < -25 ? 'Collapsed' : `Partly collapsed ${floors(crushing)}`;
-    else if (crushing.length) t = crushing[0] === 0 ? 'Lobby columns failing' : `Columns failing ${floors(crushing)}`;
+    else if (crushing.length) t = holding ? `Standing, but ${lost} columns have failed ${floors(crushing)}` : crushing[0] === 0 ? 'Lobby columns failing' : `Columns failing ${floors(crushing)}`;
     else if (shear.length) t = `Columns cracking in shear ${floors(shear)}`;
     else if (s.glassFallen > 3) t = `Glass falling, ${s.glassFallen} windows out`;
     else if (s.hinges > 60) t = 'Beams yielding, permanent damage';
@@ -764,12 +791,12 @@ export class Simulation {
 export function quatMul(a, b) { return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; }
 export function qRot(q, v) { const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]); return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx]; }
 /** Height of a slab panel under (x, z) and the weights of its corners; null when outside. */
-function baryQuad(X, q, x, z, w) {
+function baryQuad(X, q, x, z, w, tol = 1e-3) {
   const tri = (a, b, c, ia, ib, ic) => {
     const ax = X[a * 3], az = X[a * 3 + 2], bx = X[b * 3] - ax, bz = X[b * 3 + 2] - az, cx = X[c * 3] - ax, cz = X[c * 3 + 2] - az, det = bx * cz - bz * cx;
     if (Math.abs(det) < 1) return null;
     const px = x - ax, pz = z - az, u = (px * cz - pz * cx) / det, v = (bx * pz - bz * px) / det;
-    if (u < -1e-3 || v < -1e-3 || u + v > 1.001) return null;
+    if (u < -tol || v < -tol || u + v > 1 + tol) return null;
     w.fill(0); w[ia] = 1 - u - v; w[ib] = u; w[ic] = v;
     return X[a * 3 + 1] * (1 - u - v) + X[b * 3 + 1] * u + X[c * 3 + 1] * v;
   };

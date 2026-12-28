@@ -76,7 +76,7 @@ class App {
     if (this.cam === 'orbit' || this.cam === 'cutaway') this.saved.orbit = { p: this.camera.position.clone(), t: this.orbit.target.clone() };
     const first = !this.saved.orbit?.used; this.cam = name; this.hotel?.setCutaway(name === 'cutaway'); this.city.showTrees(name !== 'cutaway'); this.orbit.enabled = name === 'orbit' || name === 'cutaway';
     const C = this.camera; this.look = { yaw: 0, pitch: 0 }; C.up.set(0, 1, 0);
-    if (this.orbit.enabled) { const s = this.saved.orbit; if (first) { C.position.set(-54, 27, -86); this.orbit.target.set(27, 27, 6); } else { C.position.copy(s.p); this.orbit.target.copy(s.t); } if (this.saved.orbit) this.saved.orbit.used = true; else this.saved.orbit = { used: true, p: C.position.clone(), t: this.orbit.target.clone() }; Object.assign(this.saved.orbit, { used: true }); C.fov = 42; this.orbit.update(); }
+    if (this.orbit.enabled) { const s = this.saved.orbit; if (first) { C.position.set(-56, 29, -87); this.orbit.target.set(27, 29, 6); } else { C.position.copy(s.p); this.orbit.target.copy(s.t); } if (this.saved.orbit) this.saved.orbit.used = true; else this.saved.orbit = { used: true, p: C.position.clone(), t: this.orbit.target.clone() }; Object.assign(this.saved.orbit, { used: true }); C.fov = 47; this.orbit.update(); }
     else C.fov = { street: 60, drone: 44, room: 72, lobby: 68 }[name];
     if (name === 'street') this.look = { yaw: 0.16, pitch: 0.36 }; if (name === 'room') this.look = { yaw: -0.18, pitch: -0.13 }; if (name === 'lobby') this.look = { yaw: 0.62, pitch: 0.0 }; if (name === 'drone') { this.look = { yaw: -2.25, pitch: 0.42 }; this.zoom = 124; }
     const inside = name === 'room' || name === 'lobby'; this.rooms.setLights(name === 'room', name === 'lobby'); this.renderer.toneMappingExposure = inside ? 1.25 : 0.92; if (this.hotel) this.hotel.glassMat.opacity = inside ? 0.12 : 0.5; C.near = inside ? 0.05 : 0.3; C.updateProjectionMatrix(); this.sunFocus(); this.ui?.camera(name); this.needShadow = true;
@@ -135,7 +135,7 @@ class App {
     const now = performance.now(), dt = Math.min(0.1, (now - this.clock) / 1000); this.clock = now; this.frameNo++; this.fps += (1 / Math.max(dt, 0.001) - this.fps) * 0.05; if (!this.hotel || !this.snaps.length) return;
     this.ui.poll(dt); const { s, f, t } = this.replay ? this.replayState(dt) : this.liveState(dt), head = s.head;
     this.world.position.set(head[H.d], head[H.d + 1], head[H.d + 2]);
-    this.hotel.update(this.Xi, this.Qi, s); this.bodies.draw(f, s.cars, t); this.city.update(s.lamp, s.tree); this.fx.setTime(t);
+    this.hotel.update(this.Xi, this.Qi, s); this.bodies.draw(f, s.cars, t, head[H.car], head[H.car + 1]); this.city.update(s.lamp, s.tree); this.fx.setTime(t);
     this.fixtures.forEach((m, i) => { const o = i * 8, F = s.fix; m.visible = F[o] > 0.5; m.position.set(F[o + 1], F[o + 2], F[o + 3]); m.quaternion.set(F[o + 4], F[o + 5], F[o + 6], F[o + 7]); });
     const roomSeen = s.head[H.roomAlive] > 0 && this.cam !== 'cutaway' && !s.gone[(ROOM.level) * 32 + ROOM.bay]; this.rooms.update(this.Xi, s.room, roomSeen, dt); this.rooms.pendant.rotation.set(-head[H.pend + 1], 0, head[H.pend]); this.rooms.lobbyMesh.visible = this.cam !== 'cutaway';
     this.placeCamera(dt, head);

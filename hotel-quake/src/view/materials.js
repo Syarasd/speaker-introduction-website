@@ -85,7 +85,7 @@ export function surfaceMaterial({ instanced = false, damage = false, old = false
         float sp = max(crush, max(0.0, shear - 0.72) * 1.6), spall = sp > 0.02 ? smoothstep(1.02 - sp, 1.06 - sp, cm.g * 0.75 + cf.g * 0.25) : 0.0;
         vec3 agg = mix(vec3(0.47, 0.45, 0.42), texture2D(tAgg, ouv * 1.9).rgb, 0.55) * (0.72 + 0.5 * cf.b); diffuseColor.rgb = mix(diffuseColor.rgb, agg, spall); 
         float edge = sp > 0.02 ? smoothstep(0.98 - sp, 1.02 - sp, cm.g * 0.75 + cf.g * 0.25) * (1.0 - spall) : 0.0;
-        diffuseColor.rgb *= 1.0 - 0.74 * line * (1.0 - spall) - 0.45 * edge; surfRough = mix(surfRough, 1.0, max(line, spall));
+        diffuseColor.rgb *= 1.0 - 0.74 * line * (1.0 - spall) - 0.28 * edge; surfRough = mix(surfRough, 1.0, max(line, spall));
         if (uCut > 0.5) { float t = max(max(flex, shear), crush); diffuseColor.rgb = mix(damageColor(clamp(t, 0.0, 1.0)), diffuseColor.rgb, 0.18) * (1.0 - 0.5 * line); surfRough = 0.8; }
       }
       #endif`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = surfRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = surfMetal;')

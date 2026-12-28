@@ -70,7 +70,7 @@ export class UI {
   toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(this.tt); this.tt = setTimeout(() => (t.hidden = true), 3600); }
   ready(d) {
     this.era = d.era; this.trace = []; this.rec = null; this.peaks = null; for (const b of $('era').children) b.classList.toggle('on', b.dataset.v === d.era); if (!this.waveSet) this.table.freq = 1 / d.period.x; this.showTable(); this.paused(true);
-    $('erafact').textContent = `${d.era === 'modern' ? 'Ductile frame with concrete core walls' : 'Weak, brittle columns above an open lobby'}. Sways once every ${d.period.x.toFixed(1)} s along, ${d.period.z.toFixed(1)} s across.`; $('predict').textContent = '';
+    $('erafact').textContent = `${d.era === 'modern' ? 'Ductile frame, concrete core walls' : 'Weak columns, open lobby floor'}. Sways once every ${d.period.x.toFixed(1)} s.`; $('predict').textContent = '';
   }
   record(r) { this.rec = r; this.recs = [...(this.recs || []), r]; $('predict').textContent = `This record peaks at ${r.pga.toFixed(2)} g and moves the ground ${(r.pgd * 100).toFixed(0)} cm. Strong waves arrive after ${r.tS.toFixed(1)} s, shaking lasts about ${Math.round(r.duration - r.tS)} s.`; }
   frame(v, d) {

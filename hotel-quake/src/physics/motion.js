@@ -10,10 +10,10 @@ export class GroundMotion {
     this.a = [0, 0, 0]; this.v = [0, 0, 0]; this.d = [0, 0, 0];
     this.phase = 0; this.ampNow = 0; this.freqNow = 1;
     this.table = { amp: 0, freq: 1, dir: 0, vertical: false, padX: 0, padZ: 0, wave: true };
-    this.base = [0, 0, 0];
+    this.base = [0, 0, 0]; this.pad = [0, 0];
   }
   playRecord(rec) { this.record = rec; this.recordT = 0; this.mode = 'record'; this.base = this.d.slice(); this.v0 = this.v.slice(); }
-  startTable() { this.mode = 'table'; this.phase = 0; this.ampNow = 0; this.home = [0, 0]; }
+  startTable() { this.mode = 'table'; this.phase = 0; this.ampNow = 0; this.pad = [this.d[0], this.d[2]]; }
   stop() { if (this.mode !== 'rest') this.mode = 'settle'; }
   get active() { return this.mode === 'record' || this.mode === 'table'; }
   /** Fills n samples (ax, ay, az in m/s2) at step dt into out. */
@@ -43,9 +43,10 @@ export class GroundMotion {
         const wx = -ax / (w * w), wz = -az / (w * w), wy = -ay / (w * w);
         const cs = (amp * Math.cos(this.phase)) / w;
         const wvx = -cs * Math.cos(th), wvz = -cs * Math.sin(th), wvy = s.vertical ? (-0.5 * amp * Math.cos(this.phase + 1.1)) / w : 0;
-        const wn = 9, lim = 2.5 * 9.81; // hand-driven actuator: 1.4 Hz, critically damped, 2.5 g at most
-        const px = wn * wn * (s.padX + wx - d[0]) + 2 * wn * (wvx - v[0]);
-        const pz = wn * wn * (s.padZ + wz - d[2]) + 2 * wn * (wvz - v[2]);
+        const wn = 5, lim = 1.5 * 9.81; // hand-driven actuator: 0.8 Hz, critically damped, 1.5 g at most
+        const ease = Math.min(1, dt / 0.14); this.pad[0] += (s.padX - this.pad[0]) * ease; this.pad[1] += (s.padZ - this.pad[1]) * ease;
+        const px = wn * wn * (this.pad[0] + wx - d[0]) + 2 * wn * (wvx - v[0]);
+        const pz = wn * wn * (this.pad[1] + wz - d[2]) + 2 * wn * (wvz - v[2]);
         const py = wn * wn * (wy - d[1]) + 2 * wn * (wvy - v[1]);
         const m = Math.hypot(px, pz), c = m > lim ? lim / m : 1;
         ax += px * c; az += pz * c; ay += Math.max(-lim, Math.min(lim, py));

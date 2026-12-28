@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Hotel Paloma earthquake simulator. Includes three.js (MIT, threejs.org), Rapier (Apache-2.0, rapier.rs), the Barlow typeface (SIL OFL 1.1), photo textures from ambientCG and a sky from Poly Haven (both CC0). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -11,6 +12,10 @@
 <div id="loading"><p>Hotel Paloma</p><div class="bar"><i id="loadbar"></i></div><span id="loadtext">Loading textures</span></div>
 
 <aside id="controls" class="panel" aria-label="Controls">
+  <section class="hotel">
+    <fieldset><legend>Hotel built as</legend><div class="seg small" id="era"><button data-v="1970">1970s concrete</button><button data-v="modern">Modern code</button></div></fieldset>
+    <p class="fact" id="erafact"></p>
+  </section>
   <div class="seg" role="tablist" aria-label="Mode"><button role="tab" id="tab-quake" aria-selected="true" aria-controls="pane-quake">Earthquake</button><button role="tab" id="tab-table" aria-selected="false" aria-controls="pane-table">Shake table</button></div>
   <div class="scroll">
   <section id="pane-quake" role="tabpanel" aria-labelledby="tab-quake">
@@ -35,10 +40,6 @@
     <button class="primary" id="tstart">Start table</button>
     <div class="padwrap"><div id="pad" role="application" aria-label="Drag to push the ground by hand" tabindex="0"><i id="knob"></i><b>Drag to shove the ground</b></div><p class="fact" id="padinfo">Up to 0.6 m each way</p></div>
     <p class="fact" id="padstate">A PS5 controller works too: left stick shoves the ground, right stick sets amplitude and frequency.</p>
-  </section>
-  <section class="hotel">
-    <fieldset><legend>Hotel built as</legend><div class="seg small" id="era"><button data-v="1970">1970s concrete</button><button data-v="modern">Modern code</button></div></fieldset>
-    <p class="fact" id="erafact"></p>
   </section>
   </div>
 </aside>

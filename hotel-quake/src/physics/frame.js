@@ -13,8 +13,8 @@ export const newInstance = () => new WebAssembly.Instance((compiled ||= new WebA
 export const MAX_BATCH = 4096;
 
 export class Frame {
-  constructor(model) {
-    this.x = newInstance().exports;
+  constructor(model, crew = null) {
+    if (crew) { crew.x.rewind(); this.x = crew.frame; crew.x.muster(); } else this.x = newInstance().exports;
     const w = this.x, { nn, ne, nt } = model; w.init(nn, ne, nt, nn); if (model.details) w.initDetails(model.details.sections, model.details.members, nn, ne); const mem = w.memory.buffer;
     const f = (k, n) => new Float64Array(mem, w.ptr(k), n), i = (k, n) => new Int32Array(mem, w.ptr(k), n);
     this.ES = w.sizes(0); this.TS = w.sizes(1); this.CS = w.sizes(2);
@@ -28,7 +28,7 @@ export class Frame {
     this.X.set(model.pos); this.mass.set(model.mass); this.inertia.set(model.inertia); this.fixed.set(model.fixed);
     this.E.set(model.ed); this.EN.set(model.ei); this.T.set(model.td); this.TN.set(model.ti);
     for (let n = 0; n < nn; n++) this.Q[n * 4] = 1;
-    this.setCounts();
+    this.setCounts(); if (model.perFloor) w.storeys(model.perFloor);
     w.updateRot();
     for (let e = 0; e < ne; e++) w.refreshStiffness(e);
     this.alpha = model.props.alpha;

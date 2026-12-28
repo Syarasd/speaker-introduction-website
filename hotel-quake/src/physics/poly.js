@@ -27,9 +27,9 @@ export function measure(faces) {
   let v = 0; const c = [0, 0, 0]; for (const f of faces) for (let i = 1; i < f.p.length - 1; i++) { const a = f.p[0], b = f.p[i], e = f.p[i + 1], w = (a[0] * (b[1] * e[2] - b[2] * e[1]) - a[1] * (b[0] * e[2] - b[2] * e[0]) + a[2] * (b[0] * e[1] - b[1] * e[0])) / 6; v += w; for (let k = 0; k < 3; k++) c[k] += (w * (a[k] + b[k] + e[k])) / 4; }
   return { v, c: v > 1e-9 ? c.map((q) => q / v) : [0, 0, 0] };
 }
-export const points = (faces) => { const s = new Map(); for (const f of faces) for (const p of f.p) s.set(p.map((v) => v.toFixed(3)).join(), p); return [...s.values()]; };
+export const points = (faces) => { const s = new Map(); for (const f of faces) for (const p of f.p) s.set(Math.round(p[0] * 1000) * 73856093 + Math.round(p[1] * 1000) * 19349663 + Math.round(p[2] * 1000) * 83492791, p); return [...s.values()]; };
 export const moved = (faces, o) => faces.map((f) => ({ raw: f.raw, n: f.n, d: f.d - (f.n[0] * o[0] + f.n[1] * o[1] + f.n[2] * o[2]), p: f.p.map((p) => [p[0] - o[0], p[1] - o[1], p[2] - o[2]]) }));
-export const extent = (faces) => { const P = points(faces), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const p of P) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); } return { lo, hi, size: hi.map((v, k) => v - lo[k]) }; };
+export const extent = (faces) => { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const f of faces) for (const p of f.p) for (let k = 0; k < 3; k++) { const v = p[k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } return { lo, hi, size: hi.map((v, k) => v - lo[k]) }; };
 /** Cuts one piece into about n: each cut goes through the longest direction, tilted and off-centre, so no two are alike. */
 export function shatter(faces, n, r, tilt = 0.5) {
   let list = [faces]; while (list.length < n) {

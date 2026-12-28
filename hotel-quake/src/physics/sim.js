@@ -1,6 +1,7 @@
 // The whole simulation: frame solver + damage bookkeeping + rigid-body debris, advanced in ticks of 8 ms.
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildModel, B as BD, setBuilding, PRESET_BUILDINGS, STORIES, PER_FLOOR, NCOL, NELEM, NPANEL, PANELS_PER_FLOOR, STORY_H, LEVEL_Y, EF, TF, G0, SLAB_T, BEAM_D, BEAM_B, FACADE, colSize, beamId, beamInfo, panelInfo, panelLevel, panelUnder } from './model.js';
+import { crewFor } from './crew.js';
 import { Frame } from './frame.js';
 import { Detailing, plan } from './detailing.js';
 import { Fragments } from './fragments.js';
@@ -43,9 +44,11 @@ export const initPhysics = () => (ready ||= RAPIER.init());
 /** Period of the mode that carries most of the mass along (x) and across (z), and the first that is mainly sway. */
 export const swayPeriods = (list) => { const best = (k) => list.reduce((a, b) => (b[k] > a[k] ? b : a)).period; return { x: best('mx'), z: best('mz'), first: (list.find((q) => q.mx + q.mz > 0.3) || list[0]).period }; };
 
+export const ACCURATE = { lump: 0.55, iters: 5, mask: 3, looks: 3, still: 0.0118 }, GAME = { lump: 1.2, whole: 1.9, cap: 2200, cuts: 14, many: 14, things: 320, small: 36000, hops: 14, iters: 5, pressed: 0.08, deep: 0.17, mask: 7, looks: 1, still: 0.028, reuse: 0.03, face: 8 };
 export class Simulation {
   /** building: slider values (see building.js), or the name of a preset. */
-  constructor({ building = '1970', interior = true } = {}) {
+  constructor({ building = '1970', interior = true, mode = 'accurate' } = {}) {
+    this.mode = mode;
     this.params = PRESET_BUILDINGS[building] || building; this.withInterior = interior;
     this.motion = new GroundMotion();
     this.build();
@@ -56,7 +59,7 @@ export class Simulation {
     setBuilding(this.params); this.era = BD.base; this.tough = BD.detailing > 0.5;
     const model = buildModel();
     this.model = model; const bars = plan(model); model.details = { sections: bars.list.length, members: NELEM };
-    const f = (this.frame = new Frame(model));
+    const f = (this.frame = new Frame(Object.assign(model, { perFloor: PER_FLOOR }), crewFor(this)));
     // The stiffest part of the building sets the time step, so find that before anything moves.
     this.sub = stepsFor(frequencyLimit(f)); this.dt = TICK / this.sub;
     // How long settling takes tells how fast this building will run on this computer.
@@ -95,8 +98,13 @@ export class Simulation {
     this.oscTree = TREES.map((t, i) => ({ ...treeDyn(t.h), x: 0, z: 0, vx: 0, vz: 0, k: i }));
     this.oscCar = [{ f: 1.5, zeta: 0.16, x: 0, z: 0, vx: 0, vz: 0 }];                 // cars rocking on their springs
     this.interior = this.withInterior ? new Interior(RAPIER, this) : null;
-    this.status = 'Standing, no damage'; this.stats = { wallsCracked: 0, wallsOut: 0, glassCracked: 0, glassFallen: 0, colsShear: 0, colsCrushed: 0, colsGone: 0, hinges: 0, beamsGone: 0, panelsGone: 0 };
+    this.applyMode(); this.status = 'Standing, no damage'; this.stats = { wallsCracked: 0, wallsOut: 0, glassCracked: 0, glassFallen: 0, colsShear: 0, colsCrushed: 0, colsGone: 0, hinges: 0, beamsGone: 0, panelsGone: 0 };
   }
+  /**
+   * Accurate: every lump down to 55 cm is a body of its own. Game: the same building solver, but lumps below 1.6 m move in the
+   * cheaper way, damaged sections are worked out half as often, and what is held up comes to rest sooner. The time step is the same.
+   */
+  applyMode() { const g = this.mode === 'game', q = this.tuning = { ...(g ? GAME : ACCURATE), ...this.tuned }; this.lump = q.lump; this.iters = q.iters; this.frame.x.details(q.mask); this.R.x.tune(q.looks, q.still, q.reuse || 0.0122, q.face || 3); this.R.x.tune2(q.pressed ?? 1, q.deep ?? 0.09); }
   dispose() { this.interior?.dispose(); this.interior = null; }
   reset(building = this.params) { this.params = PRESET_BUILDINGS[building] || building; this.motion.reset(); this.build(); }
 

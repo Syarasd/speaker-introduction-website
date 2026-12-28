@@ -9,13 +9,24 @@
 //
 // Everything is SI (N, m, kg, s). The frame of reference moves with the ground, so the ground
 // acceleration enters as an inertial load -m*ag on every node.
+#ifdef THREADS
+#define EXPORT(n) __attribute__((export_name("f_" #n)))
+#define init f_init
+#define ptr f_ptr
+#define step f_step
+extern void share(int job, int n); extern void *takeMore(unsigned long bytes);
+#else
 #define EXPORT(n) __attribute__((export_name(#n)))
+#endif
 typedef double d;
 #define MAXAG 4096
 extern unsigned char __heap_base;
 static unsigned long heap_at;
 /** Memory for one building: arrays are sized to it, so a small hotel stays small and a tall one fits. */
 static void *take(unsigned long bytes) {
+#ifdef THREADS
+  return takeMore(bytes);
+#endif
   if (!heap_at) heap_at = ((unsigned long)&__heap_base + 63) & ~63ul;
   void *p = (void *)heap_at; heap_at += (bytes + 63) & ~63ul;
   const unsigned long have = __builtin_wasm_memory_size(0) << 16;
@@ -92,6 +103,13 @@ static int stepNo = 0, detailMask = 0;
 static d headStop = -1e9;
 EXPORT(setHeadStop) void setHeadStop(d y) { headStop = y; }
 static d energy[12];
+// The building is worked out storey by storey. Members of one storey touch the joints at its foot and its head, so the even
+// storeys share no joint with one another, nor do the odd ones: they can be worked out at the same time.
+#define STRIPS 72
+static int *EO, *TO, ES0[STRIPS + 1], TS0[STRIPS + 1], strips = 1, phase_; static d EG[STRIPS][8], stepDt;
+#ifndef THREADS
+static void strip(int k); static void share(int job, int n) { (void)job; for (int c = 0; c < n; c++) strip(c * 2 + phase_); }
+#endif
 static d react[3];
 static d mu = 0.65;
 
@@ -100,7 +118,7 @@ EXPORT(init) void init(int nodes, int elems, int trusses, int contacts) {
   FX = take(nodes * sizeof(v3)); TX = take(nodes * sizeof(v3)); Q = take(nodes * sizeof(v4)); R = take(nodes * sizeof(v9));
   MASS = take(nodes * sizeof(d)); INER = take(nodes * sizeof(d)); FIXED = take(nodes * sizeof(int));
   E = take(elems * sizeof(Elem)); EN = take(elems * sizeof(i6)); TR = take(trusses * sizeof(Truss)); TN = take(trusses * sizeof(i4));
-  C = take(contacts * sizeof(Contact)); CN = take(contacts * sizeof(i6));
+  C = take(contacts * sizeof(Contact)); CN = take(contacts * sizeof(i6)); EO = take(elems * sizeof(int)); TO = take(trusses * sizeof(int)); ne = elems; nt = trusses; strips = 1; ES0[0] = TS0[0] = 0; ES0[1] = elems; TS0[1] = trusses; for (int e = 0; e < elems; e++) EO[e] = e; for (int e = 0; e < trusses; e++) TO[e] = e;
 }
 static void initDetail(int sections, int details, int nodes, int elems);
 EXPORT(initDetails) void initDetails(int sections, int details, int nodes, int elems) { initDetail(sections, details, nodes, elems); }
@@ -150,7 +168,7 @@ static inline d backbone(const Elem *m, d pm, d Eh, d My) {
   return dmax(g, m->res * 0.5);
 }
 
-static inline d member(int e, d dt, d idt) {
+static inline d member(int e, d dt, d idt, d *energy) {
   Elem *m = &E[e];
   const int i = EN[e][0], j = EN[e][1], a = EN[e][2] * 3, b = EN[e][3] * 3, column = EN[e][4];
   const d *ti = &R[i][a], *tj = &R[j][a], *bi = &R[i][b], *bj = &R[j][b];
@@ -248,12 +266,12 @@ static inline d member(int e, d dt, d idt) {
         const d az = th[s] - (s ? m->z02 : m->z01) - m->gz - q->off[0], ay = th[s + 2] - m->gy - q->off[1];
         const d bz = th[oz] - (s ? m->z01 : m->z02) - m->p[oz] - m->gz, by = th[oy] - m->p[oy] - m->gy;
         const d gz = 1 / (1 - kz * q->fe[0]), gy = 1 / (1 - ky * q->fe[1]);
-        d Mz, My; const d u0 = q->u; hinge(S, q, s ? -1 : 1, gz * (kz * az + m->kz12 * bz), gy * (ky * ay + m->ky12 * by), gz * kz, gy * ky, m->kA, &N, &Mz, &My, &dEp);
+        d Mz, My; const d u0 = q->u; hinge(S, q, &SEEN[DX[e] * 2 + s], s ? -1 : 1, gz * (kz * az + m->kz12 * bz), gy * (ky * ay + m->ky12 * by), gz * kz, gy * ky, m->kA, &N, &Mz, &My, &dEp);
         m->up += q->u - u0; if (q->u < u0 && N < 0) m->sh += 0.35 * (u0 - q->u);
         m->p[s] = q->phi[0] - q->fe[0] * Mz + q->off[0]; m->p[s + 2] = q->phi[1] - q->fe[1] * My + q->off[1];
         for (int k = s; k < 4; k += 2) { if (m->p[k] > m->pmx[k]) m->pmx[k] = m->p[k]; if (m->p[k] < m->pmn[k]) m->pmn[k] = m->p[k]; }
       }
-      ties(S, D, m);
+      if (((stepNo + DX[e]) & 7) == 0) ties(S, D, m);
     }
     const d q1 = th[0] - m->z01 - m->p[0] - m->gz, q2 = th[1] - m->z02 - m->p[1] - m->gz, q3 = th[2] - m->p[2] - m->gy, q4 = th[3] - m->p[3] - m->gy;
     M[0] = m->kz11 * q1 + m->kz12 * q2; M[1] = m->kz12 * q1 + m->kz22 * q2; M[2] = m->ky11 * q3 + m->ky12 * q4; M[3] = m->ky12 * q3 + m->ky22 * q4;
@@ -386,7 +404,7 @@ static inline d member(int e, d dt, d idt) {
   return 0;
 }
 
-static inline void truss(int e, d idt) {
+static inline void truss(int e, d idt, d *energy) {
   Truss *t = &TR[e];
   const int i = TN[e][0], j = TN[e][1], type = TN[e][2];
   const d dx = X[j][0] - X[i][0], dy = X[j][1] - X[i][1], dz = X[j][2] - X[i][2];
@@ -478,14 +496,25 @@ static void joints(void) {
     const d f = k < 1 ? 1 : dmax(p->res, 1 - (1 - p->res) * (k - 1) / 2.6), ax = k < 2.6 ? 1 : dmax(0.2, 1 - (k - 2.6) / 4); if (f < p->fr) p->fr = f; if (ax < p->ax) p->ax = ax;
   }
 }
+static void strip(int k) { const d idt = 1 / stepDt; for (int q = ES0[k]; q < ES0[k + 1]; q++) { const int e = EO[q]; if (!EN[e][5]) member(e, stepDt, idt, EG[k]); } for (int q = TS0[k]; q < TS0[k + 1]; q++) { const int e = TO[q]; if (!TN[e][3]) truss(e, idt, EG[k]); } }
+#ifdef THREADS
+void frameChunk(int c) { strip(c * 2 + phase_); }
+#endif
+/** Sorts members, walls and slabs by storey. per: joints on one level. */
+EXPORT(storeys) void storeys(int per) {
+  int top = 0; for (int e = 0; e < ne; e++) for (int k = 0; k < 2; k++) if (EN[e][k] / per > top) top = EN[e][k] / per; const int by = (top + STRIPS) / STRIPS; strips = top / by + 1;
+  int n[STRIPS + 1]; for (int k = 0; k <= STRIPS; k++) ES0[k] = TS0[k] = 0;
+#define low(a, b) ((a < b ? a : b) / per / by)
+  for (int e = 0; e < ne; e++) ES0[low(EN[e][0], EN[e][1]) + 1]++; for (int e = 0; e < nt; e++) TS0[low(TN[e][0], TN[e][1]) + 1]++; for (int k = 0; k < STRIPS; k++) { ES0[k + 1] += ES0[k]; TS0[k + 1] += TS0[k]; }
+  for (int k = 0; k < STRIPS; k++) n[k] = ES0[k]; for (int e = 0; e < ne; e++) EO[n[low(EN[e][0], EN[e][1])]++] = e; for (int k = 0; k < STRIPS; k++) n[k] = TS0[k]; for (int e = 0; e < nt; e++) TO[n[low(TN[e][0], TN[e][1])]++] = e;
+}
 static void forces(d dt) {
   const d idt = 1 / dt;
   __builtin_memcpy(F, FX, sizeof(d) * 3 * nn);
   __builtin_memcpy(T, TX, sizeof(d) * 3 * nn);
-  for (int e = 0; e < ne; e++) if (!EN[e][5]) member(e, dt, idt);
+  stepDt = dt; phase_ = 0; share(100, (strips + 1) / 2); phase_ = 1; share(100, strips / 2);
   if (JP) joints();
   stepNo++;
-  for (int e = 0; e < nt; e++) if (!TN[e][3]) truss(e, idt);
   for (int c = 0; c < nc; c++) if (CN[c][5]) contact(c, dt);
 }
 
@@ -529,6 +558,7 @@ EXPORT(step) void step(int n, d dt) {
     react[0] = rx; react[1] = ry; react[2] = rz;
     energy[6] += wIn; energy[7] += wG; energy[8] += wD; energy[9] += wX;
   }
+  for (int k = 0; k < strips; k++) for (int q = 1; q < 5; q++) { energy[q] += EG[k][q]; EG[k][q] = 0; }
 }
 
 EXPORT(kinetic) d kinetic(void) {
@@ -572,7 +602,7 @@ EXPORT(cholsolve) void cholsolve(const d *restrict L, int N, int BW, d *restrict
 
 // ---- memory and settings of the detailed members ----
 static void initDetail(int sections, int details, int nodes, int elems) {
-  SEC = take(sections * sizeof(Section)); DT = take(details * sizeof(Detail)); DX = take(elems * sizeof(int)); JP = take(nodes * sizeof(Joint));
+  SEC = take(sections * sizeof(Section)); DT = take(details * sizeof(Detail)); SEEN = take(details * 2 * sizeof(Seen)); DX = take(elems * sizeof(int)); JP = take(nodes * sizeof(Joint));
   for (int i = 0; i < elems; i++) DX[i] = -1; for (int i = 0; i < nodes; i++) JP[i].fr = 1; nd = 0; maxd = details;
 }
 static void *ptrDetail(int k) { switch (k) { case 21: return SEC; case 22: return DT; case 23: return DX; case 24: return JP; } return 0; }

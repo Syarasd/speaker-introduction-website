@@ -7,6 +7,7 @@ import { KIND, MAT } from './shapes.js';
 import { columnPose, panelPose } from './pose.js';
 import { Rigid, KIN, DYN, KIN0, HIT, SNAP, CRACK, CRUSH, REST, WAKE, INTO } from './rigid.js';
 import { baryQuad, qRot, quatMul } from './sim.js';
+import { crewFor } from './crew.js';
 const TICK = 0.008, PG = 4, SG = 2.5, W4 = [0, 0, 0, 0], NONE = [], SPAN = { below: 0, panel: -1, above: 1e9, over: -1, vUp: 0, vLow: 0 };
 /** Most force one contact passes on before the material there is crushed, N. */
 const crushOf = (mat, size, fc) => { const s = size.slice().sort((a, b) => a - b), A = s[0] * s[1]; return mat <= MAT.CORE ? Math.max(1.5e5, Math.min(8e6, 0.45 * fc * 1e6 * A)) : mat === MAT.THING ? 3e4 : Math.max(5e4, Math.min(1e6, 0.2 * fc * 1e6 * A)); };
@@ -14,7 +15,7 @@ const crushOf = (mat, size, fc) => { const s = size.slice().sort((a, b) => a - b
 export const Support = {
   startSupport() {
     this.spare = []; this.spareAt = 0; this.uids = 0;
-    const reach = 30 + BD.height * 0.35, box = { x0: BD.x0 - reach, z0: -reach, x1: BD.x1 + reach, z1: BD.depth + reach, height: BD.height + 12 }; if (this.R) this.R.reset(box); else this.R = new Rigid(box);
+    const reach = 30 + BD.height * 0.35, box = { x0: BD.x0 - reach, z0: -reach, x1: BD.x1 + reach, z1: BD.depth + reach, height: BD.height + 12 }; if (this.R) { this.R.cell = this.mode === 'game' ? 2 : 1.25; this.R.reset(box); } else this.R = new Rigid(box, this.mode === 'game' ? 2 : 1.25, crewFor(this));
     this.kPanel = KIN0; this.kCol = KIN0 + NPANEL; this.kNode = this.kCol + NCOL; this.hasPanel = new Uint8Array(NPANEL); this.hasCol = new Uint8Array(NCOL); this.anchors = new Set(); this.jointOf = new Map();
     this.pgx = BD.x0 - reach; this.pgz = -reach; this.pgw = Math.ceil((BD.length + 2 * reach) / PG); this.pgd = Math.ceil((BD.depth + 2 * reach) / PG); this.panelCells = Array.from({ length: this.pgw * this.pgd }, () => []); this.usedCells = [];
     this.pieceCells = new Map(); this.pieceTick = -1; this.blockOf = new Int32Array(this.frame.nn).fill(-1); this.blockList = new Map(); this.fnMean = new Map(); this.wear = new Float32Array(NELEM + NPANEL); this.xRef = Float64Array.from(this.frame.X); this.stillFor = 0; this.unheld = 0; this.fast = 0;

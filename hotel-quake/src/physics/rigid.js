@@ -36,10 +36,14 @@ const prismSolid = (w) => { const A = w.axes || [w.axis === 0 ? 1 : 0, 0, 0], n 
 function welded(g, near) { const p = [], to = g.p.map((a) => { let i = p.findIndex((b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < near); if (i < 0) { i = p.length; p.push(a); } return i; }), f = []; for (const L of g.f) { const c = L.map((i) => to[i]).filter((v, i, A) => v !== A[(i + 1) % A.length]); if (new Set(c).size === c.length && c.length > 2 && areaOfFace(p, c) > 6e-4) f.push(c); } return { p, f }; }
 const areaOfFace = (P, L) => { let x = 0, y = 0, z = 0; for (let i = 0; i < L.length; i++) { const a = P[L[i]], b = P[L[(i + 1) % L.length]]; x += (a[1] - b[1]) * (a[2] + b[2]); y += (a[2] - b[2]) * (a[0] + b[0]); z += (a[0] - b[0]) * (a[1] + b[1]); } return Math.hypot(x, y, z); };
 export class Rigid {
-  reset({ x0, z0, x1, z1, height }) { this.x.init(x0, z0, Math.ceil((x1 - x0) / 2), Math.ceil((z1 - z0) / 2), Math.ceil(height / 2) + 2); }
-  constructor(area) {
-    this.x = new WebAssembly.Instance((compiled ||= new WebAssembly.Module(bytes())), {}).exports; const w = this.x; this.reset(area); const m = w.memory.buffer, F = (k, n) => new Float32Array(m, w.ptr(k), n);
-    this.P = F(0, MB * 7); this.V = F(1, MB * 3); this.W = F(2, MB * 3); this.ST = new Uint8Array(m, w.ptr(3), MB); this.SUP = F(4, MB); this.KT = F(5, MB * 7); this.KF = F(6, 14000 * 12); this.KS = new Int32Array(m, w.ptr(7), MB); this.HS = F(8, MB * 3); this.F32 = new Float32Array(m); this.U8 = new Uint8Array(m); this.CO = F(10, MB * 3); this.EV = F(11, 32768 * 8); this.IM = F(13, MB); this.II = F(14, MB * 3); this.MU = F(15, MB); this.CRU = F(16, MB); this.FLAG = new Uint8Array(m, w.ptr(19), MB); this.LOAD = F(25, MB); this.STILL = new Uint8Array(m, w.ptr(24), MB); this.XL = F(28, MB * 9); this.mem = m; this.ss = w.count(5); this.n = 0;
+  reset({ x0, z0, x1, z1, height }) { this.x.cells(this.cell || 1.25); this.x.init(x0, z0, Math.ceil((x1 - x0) / 2), Math.ceil((z1 - z0) / 2), Math.ceil(height / 2) + 2); }
+  constructor(area, cell, c = null) {
+    this.cell = cell;    if (c) { this.x = c.x; this.memory = c.memory; } else { this.x = new WebAssembly.Instance((compiled ||= new WebAssembly.Module(bytes())), {}).exports; this.memory = this.x.memory; }
+    this.x.gritPtr(0); this.reset(area); this.views();
+  }
+  views() {
+    const w = this.x, m = this.memory.buffer; if (this.mem === m) return; const F = (k, n) => new Float32Array(m, w.ptr(k), n);
+    this.P = F(0, MB * 7); this.V = F(1, MB * 3); this.W = F(2, MB * 3); this.ST = new Uint8Array(m, w.ptr(3), MB); this.SUP = F(4, MB); this.KT = F(5, MB * 7); this.KF = F(6, 14000 * 12); this.KS = new Int32Array(m, w.ptr(7), MB); this.HS = F(8, MB * 3); this.F32 = new Float32Array(m); this.U8 = new Uint8Array(m); this.CO = F(10, MB * 3); this.EV = F(11, 32768 * 8); this.IM = F(13, MB); this.II = F(14, MB * 3); this.MU = F(15, MB); this.CRU = F(16, MB); this.FLAG = new Uint8Array(m, w.ptr(19), MB); this.LOAD = F(25, MB); this.STILL = new Uint8Array(m, w.ptr(24), MB); this.XL = F(28, MB * 9); this.mem = m; this.ss = w.count(5); this.n ??= 0;
   }
   /**
    * A body. solid: { p: corners, f: faces as lists of corner numbers }, about its centre of gravity; or { size } for a box.

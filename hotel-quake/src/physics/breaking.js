@@ -9,13 +9,14 @@ import { KIND } from './shapes.js';
 import { clip, measure, extent, points } from './poly.js';
 import { qRot } from './sim.js';
 import { rng } from './rng.js';
+import { MAXSMALL } from './limits.js';
 import { NC } from './rigid.js';
 export const DENSITY = 2400, LUMP = 0.55;          // pieces whose longest side is below LUMP move in the cheaper way
 const inv = (q) => [-q[0], -q[1], -q[2], q[3]], rupture = () => 0.36e6 * Math.sqrt(BD.params.fc), shearOf = () => 0.17e6 * Math.sqrt(BD.params.fc);
 const isMember = (m) => m === MAT.COLUMN || m === MAT.BEAM;
 
 export const Breaking = {
-  startBreaking() { this.lump = LUMP; this.landing = new Map(); this.queue = []; this.waiting = new Set(); this.cracks = 0; },
+  startBreaking() { this.lump = LUMP; this.tuning ||= {}; this.landing = new Map(); this.queue = []; this.waiting = new Set(); this.cracks = 0; },
   /** The planes along which a part can crack: families of { n, d, at }, one along each long direction. at: position along that direction. */
   grainOf(root, mat) {
     if (root.grain) return root.grain; const r = rng(root.id * 7919 + 17), src = root.src, out = [];
@@ -52,7 +53,7 @@ export const Breaking = {
     for (const [b] of cracks) if (b.state === 1 && !this.waiting.has(b) && !this.landing.has(b)) { this.waiting.add(b); this.queue.push([b, 0, null, this.overloaded(b, 0), 0]); }
     for (const [b, F, at] of squeezed) if (b.state === 1 && !this.landing.has(b)) { b.squeezed = (b.squeezed || 0) + 1; if (b.squeezed >= 4 && !this.waiting.has(b)) { b.squeezed = 0; this.waiting.add(b); this.queue.push([b, 0, at, null, F]); } }
     // heavy moments are spread: a set number per step, the rest in the next ones
-    let n = this.perTick || (this.queue.length > 800 ? 140 : 70); while (this.queue.length && n-- > 0) { const [b, dv, at, list, F] = this.queue.shift(); this.waiting.delete(b); if (b.state !== 1) continue; if (F) this.grindAt(b, F, at); else this.fracture(b, dv, at, list); }
+    let n = this.perTick || this.tuning.cuts || (this.queue.length > 800 ? 140 : 70); while (this.queue.length && n-- > 0) { const [b, dv, at, list, F] = this.queue.shift(); this.waiting.delete(b); if (b.state !== 1) continue; if (F) this.grindAt(b, F, at); else this.fracture(b, dv, at, list); }
   },
   /** Planes of a piece where the load exceeds what the concrete holds, the worst first, no closer together than the energy of the blow makes them. */
   overloaded(b, dv, top = null) {
@@ -100,11 +101,13 @@ export const Breaking = {
   },
   /** A plane across a compact lump, through where it was hit, along its own grain. */
   splitLump(b, poly, at) { const r = rng(b.id * 31 + 5), x = extent(poly), a = x.size.indexOf(Math.max(...x.size)), n = [0, 1, 2].map((k) => (k === a ? 1 : (r() - 0.5) * 1.1)), l = Math.hypot(...n), m = n.map((v) => v / l), c = measure(poly).c, p = at ? this.toPart(b, at) : c, s = c.map((v, k) => v + Math.max(-0.22, Math.min(0.22, (p[k] - v) * 0.4)) * (k === a ? 1 : 0)); return { p: { n: m, d: m[0] * s[0] + m[1] * s[1] + m[2] * s[2], at: s[a], loose: true, k: 0.8 + 0.4 * r(), way: r() }, q: -1 }; },
+  /** Game mode: a crack takes a piece apart only where both parts stay large, or where a corner no bigger than a bucket comes off. Elsewhere it stays an open crack. */
+  worthIt(A, B) { let w = this.tuning.whole; if (!w) return true; const c = this.activeN / this.tuning.cap; w *= 1 + 1.3 * Math.min(1.5, c * c); const a = measure(A).v, b = measure(B).v, S = a < b ? A : B, v = Math.min(a, b); return v < 0.05 || Math.max(...extent(S).size) >= w; },
   /** Cuts a piece along planes. e: energy of the blow, J/kg. */
   cutPiece(b, poly, planes, e, crushed, place) {
-    let list = [{ f: poly, k: [] }]; planes.forEach(({ p, q, strip }, i) => { const next = []; for (const s of list) { if (strip) { const x = extent(s.f).size.slice().sort((u, v) => v - u); if (x[1] > 0.62 || x[0] < 0.7 || s.k.length < 2) { next.push(s); continue; } } else if (q > 0 && s.k.length && (p.way * 7 + s.k.length * 0.37 + s.k[0] * 0.61) % 1 < 0.45) { next.push(s); continue; } /* a crack stops at another one */ const A = clip(s.f, p.n, p.d), B = clip(s.f, p.n.map((v) => -v), -p.d); if (A.length > 3 && B.length > 3 && A !== s.f && B !== s.f && measure(A).v > 4e-4 && measure(B).v > 4e-4) next.push({ f: A, k: [...s.k, i] }, { f: B, k: [...s.k, i] }); else next.push(s); } list = next; });
+    let list = [{ f: poly, k: [] }]; planes.forEach(({ p, q, strip }, i) => { const next = []; for (const s of list) { if (strip) { const x = extent(s.f).size.slice().sort((u, v) => v - u); if (x[1] > 0.62 || x[0] < 0.7 || s.k.length < 2) { next.push(s); continue; } } else if (q > 0 && s.k.length && (p.way * 7 + s.k.length * 0.37 + s.k[0] * 0.61) % 1 < 0.45) { next.push(s); continue; } /* a crack stops at another one */ const A = clip(s.f, p.n, p.d), B = clip(s.f, p.n.map((v) => -v), -p.d); if (A.length > 3 && B.length > 3 && A !== s.f && B !== s.f && measure(A).v > 4e-4 && measure(B).v > 4e-4 && this.worthIt(A, B)) next.push({ f: A, k: [...s.k, i] }, { f: B, k: [...s.k, i] }); else next.push(s); } list = next; });
     // a hard blow also splits the lumps across
-    { const size = e > 45 ? 1.9 * this.lumpSize(e, b.mat, b.root) : 1e9, plate = !isMember(b.mat) && planes.length > 0; for (let i = 0; i < list.length && list.length < 40; i++) { const f = list[i].f, x = extent(f), a = x.size.indexOf(Math.max(...x.size)), odd = plate && x.size[a] > 0.85 && x.size[a] < 1.5 && (Math.abs(x.lo[0] * 7.3 + x.lo[1] * 3.1 + x.lo[2] * 5.7) + b.root.id * 0.37) % 1 < 0.42; if ((x.size[a] < size && !odd) || measure(f).v < 0.02) continue; const r = rng(b.root.id * 977 + Math.round(1000 * Math.abs(x.lo[0] + 3 * x.lo[1] + 7 * x.lo[2]))), n = [0, 1, 2].map((k) => (k === a ? 1 : (r() - 0.5) * 1.1)), l = Math.hypot(...n), m = n.map((v) => v / l), c = measure(f).c, s = c.map((v, k) => v + (k === a ? (r() - 0.5) * (odd ? 0.55 : 0.3) * x.size[a] : 0)), d = m[0] * s[0] + m[1] * s[1] + m[2] * s[2], A = clip(f, m, d), B = clip(f, m.map((v) => -v), -d); if (A.length > 3 && B.length > 3 && measure(A).v > 1e-3 && measure(B).v > 1e-3) { planes.push({ p: { n: m, d, at: s[a], loose: true, k: 0.8 + 0.4 * r(), way: r() }, q: -1 }); const k = planes.length - 1; list.splice(i, 1, { f: A, k: [...list[i].k, k] }, { f: B, k: [...list[i].k, k] }); i--; } } }
+    { const size = e > 45 ? 1.9 * this.lumpSize(e, b.mat, b.root) : 1e9, plate = !isMember(b.mat) && planes.length > 0; for (let i = 0; i < list.length && list.length < 40; i++) { const f = list[i].f, x = extent(f), a = x.size.indexOf(Math.max(...x.size)), odd = plate && x.size[a] > 0.85 && x.size[a] < 1.5 && (Math.abs(x.lo[0] * 7.3 + x.lo[1] * 3.1 + x.lo[2] * 5.7) + b.root.id * 0.37) % 1 < 0.42; if ((x.size[a] < size && !odd) || measure(f).v < 0.02) continue; const r = rng(b.root.id * 977 + Math.round(1000 * Math.abs(x.lo[0] + 3 * x.lo[1] + 7 * x.lo[2]))), n = [0, 1, 2].map((k) => (k === a ? 1 : (r() - 0.5) * 1.1)), l = Math.hypot(...n), m = n.map((v) => v / l), c = measure(f).c, s = c.map((v, k) => v + (k === a ? (r() - 0.5) * (odd ? 0.55 : 0.3) * x.size[a] : 0)), d = m[0] * s[0] + m[1] * s[1] + m[2] * s[2], A = clip(f, m, d), B = clip(f, m.map((v) => -v), -d); if (A.length > 3 && B.length > 3 && measure(A).v > 1e-3 && measure(B).v > 1e-3 && this.worthIt(A, B)) { planes.push({ p: { n: m, d, at: s[a], loose: true, k: 0.8 + 0.4 * r(), way: r() }, q: -1 }); const k = planes.length - 1; list.splice(i, 1, { f: A, k: [...list[i].k, k] }, { f: B, k: [...list[i].k, k] }); i--; } } }
     for (let i = 0; i < planes.length; i++) if (planes[i].k !== undefined && !list.some((s) => s.k.includes(i))) this.R.firmer(b.id, planes[i].q, planes[i].k, 1e6);
     if (list.length < 2 && poly === b.poly) return; const V0 = b.volume, c = this.bodyPos(b), i3 = b.id * 3, w = [...this.R.W.subarray(i3, i3 + 3)], v = [...b.vel], motion = (p) => { const r = [p[0] - c[0], p[1] - c[1], p[2] - c[2]]; return [0, 1, 2].map((k) => v[k] + w[(k + 1) % 3] * r[(k + 2) % 3] - w[(k + 2) % 3] * r[(k + 1) % 3]); };
     // along each crack a strip of concrete turns to grit: thicker the harder the blow, and in poorly tied concrete
@@ -159,5 +162,5 @@ export const Breaking = {
     s[k] -= cut; b.size = s; b.hull = null; const c = [0, 0, 0]; c[k] = (side * cut) / 2; const u = qRot(Q, c); for (let i = 0; i < 3; i++) P[o + i] += u[i]; this.R.reshape(b.id, s, b.mass); this.emit('squash', 0, 0, 0, 0, { id: b.uid, size: s.slice() });
   },
   /** A lump too small for the engine goes on in the cheaper way. */
-  pebble(p, m, motion) { const s = Math.cbrt(m / DENSITY / 0.52); if (s < 0.1 || this.sN >= this.sP.length / 3) { this.toFines(p, m, motion(p), 0.2, 0.6); return; } const c = this.cellAt(p[0], p[2]); if (c < 0) { this.heapMass += m; return; } this.fly([p[0], Math.max(0.05, p[1]), p[2]], motion(p), s); this.smallMass += m; },
+  pebble(p, m, motion) { const s = Math.cbrt(m / DENSITY / 0.52); if (s < 0.1 || this.sN >= (this.tuning.small ? this.tuning.small + 8000 : MAXSMALL)) { this.toFines(p, m, motion(p), 0.2, 0.6); return; } const c = this.cellAt(p[0], p[2]); if (c < 0) { this.heapMass += m; return; } this.fly([p[0], Math.max(0.05, p[1]), p[2]], motion(p), s); this.smallMass += m; },
 };

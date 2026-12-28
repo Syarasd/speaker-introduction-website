@@ -19,8 +19,8 @@ export const SCREED = 100, LOOSE_SOLID = 1500;
 export const Rubble = {
   startRubble() {
     const reach = 34 + BD.height * 0.25; this.gx0 = Math.floor(BD.x0 - reach); this.gz0 = Math.floor(-reach); this.gw = Math.ceil((BD.length + 2 * reach) / CELL); this.gd = Math.ceil((BD.depth + 2 * reach) / CELL); const n = this.gw * this.gd;
-    this.heap = new Float32Array(n); this.top = new Float32Array(n); this.stones = new Float32Array(n); this.heapSent = new Float32Array(n); this.hot = new Set();         // fine material (m3 of solid per cell), height of what lies there, and of small pieces
-    const m = MAXSMALL; this.sN = 0; this.sP = new Float32Array(m * 3); this.sV = new Float32Array(m * 3); this.sS = new Float32Array(m); this.sHop = new Uint8Array(m); this.sFly = new Uint8Array(m); this.smallOn = new Map(); this.flying = []; this.hops = []; this.smallMass = 0; this.heapMass = 0;
+    const G = this.R.x, mem = this.R.mem; if (n > 420000) throw new Error('site too large'); G.gritPtr(0); const view = (T, k, l) => new T(this.R.memory.buffer, G.gritPtr(k), l).fill(0); void mem; this.R.views(); this.heap = view(Float32Array, 6, n); this.top = view(Float32Array, 7, n); this.stones = view(Float32Array, 8, n); this.heapSent = new Float32Array(n); this.hot = new Set();         // fine material (m3 of solid per cell), height of what lies there, and of small pieces
+    const m = MAXSMALL; this.sN = 0; this.sP = view(Float32Array, 0, m * 3); this.sV = view(Float32Array, 1, m * 3); this.sS = view(Float32Array, 2, m); this.sHop = view(Uint8Array, 3, m); this.sFly = view(Uint8Array, 4, m); this.FL = view(Int32Array, 5, m); this.hopOut = view(Float32Array, 9, m * 9); this.layOut = view(Int32Array, 10, m * 2); this.flyN = 0; this.smallOn = new Map(); this.smallFloor = new Map(); this.hops = []; this.smallMass = 0; this.heapMass = 0;
     this.trap = new Float32Array(NPANEL + 1); this.trapMass = 0; this.held = new Float32Array(NPANEL + 1); this.shed = new Float32Array(NELEM); this.shedLoss = new Float32Array(NELEM); this.left = Float64Array.from(this.model.panelMass); this.spilled = new Uint8Array(NPANEL); this.things = 0;
     // each facade module's share of the weight that hangs on the edge beams
     let edge = 0, wide = 0; for (let e = NCOL; e < NELEM; e++) if (beamInfo(e).edge) edge += FACADE * beamInfo(e).len; for (const q of MODULES) wide += q.width; this.moduleMass = MODULES.map((q) => (edge * q.width) / wide); this.facadeAll = edge;
@@ -49,48 +49,37 @@ export const Rubble = {
     const inside = !this.outside && over < 1e8 && (below >= 0 || over - p[1] < 2.2 || this.collapsed);
     if (inside) { this.trap[below < 0 ? NPANEL : below] += mass / DENSITY; this.trapMass += mass; if (below < 0) this.addRubble(p[0], p[2], mass / DENSITY); return; }
     // open to the outside: pieces with a natural mix of sizes, many small for each large one
-    const V = mass / DENSITY, r = this.random, many = Math.min(this.sN < 30000 ? 60 : 34, Math.ceil(V / 0.006)); let used = 0;
-    for (let i = 0; i < many && this.sN < MAXSMALL && used < 0.8 * V; i++) { const s = SMIN * Math.pow(1 - r() * (1 - Math.pow(SMIN / SMAX, FRACTAL)), -1 / FRACTAL), vol = s * s * s * 0.52; if (used + vol > 0.8 * V) continue; used += vol; const a = r() * 6.283, u = kick * (0.3 + 1.1 * r()), e = 0.35 * Math.min(1, thick * 3); this.fly([p[0] + (r() - 0.5) * 2 * e, Math.max(0.05, p[1] + (r() - 0.5) * 2 * e), p[2] + (r() - 0.5) * 2 * e], [v[0] * 0.8 + Math.cos(a) * u, v[1] * 0.8 + (r() - 0.2) * u, v[2] * 0.8 + Math.sin(a) * u], s); }
+    const V = mass / DENSITY, r = this.random, many = Math.min(this.tuning.many || (this.sN < 30000 ? 60 : 34), Math.ceil(V / 0.006)); let used = 0;
+    for (let i = 0; i < many && this.sN < (this.tuning.small || MAXSMALL) && used < 0.8 * V; i++) { const s = SMIN * Math.pow(1 - r() * (1 - Math.pow(SMIN / SMAX, FRACTAL)), -1 / FRACTAL), vol = s * s * s * 0.52; if (used + vol > 0.8 * V) continue; used += vol; const a = r() * 6.283, u = kick * (0.3 + 1.1 * r()), e = 0.35 * Math.min(1, thick * 3); this.fly([p[0] + (r() - 0.5) * 2 * e, Math.max(0.05, p[1] + (r() - 0.5) * 2 * e), p[2] + (r() - 0.5) * 2 * e], [v[0] * 0.8 + Math.cos(a) * u, v[1] * 0.8 + (r() - 0.2) * u, v[2] * 0.8 + Math.sin(a) * u], s); }
     this.smallMass += used * DENSITY; if (this.outside) for (let i = 0; i < 4; i++) { const t = 0.15 + 0.3 * i; this.pour(p[0] + v[0] * t, p[2] + v[2] * t, (V - used) / 4, 2.4 + 0.5 * i); } else this.pour(p[0] + v[0] * 0.25, p[2] + v[2] * 0.25, V - used, 1.2 + 1.6 * r());
   },
   /** Adds finer material around a place. */
   pour(x, z, V, spread) {
     if (!(V > 0)) return; this.heapMass += V * DENSITY; const n = Math.min(24, Math.max(4, Math.ceil(V / 0.02))), r = this.random; for (let i = 0; i < n; i++) { const a = r() * 6.283, d = spread * Math.sqrt(-0.7 * Math.log(1 - 0.98 * r())), c = this.cellAt(x + Math.cos(a) * d, z + Math.sin(a) * d); if (c < 0) { this.lostEdge = (this.lostEdge || 0) + V / n; continue; } this.heap[c] += V / n; this.hot.add(c); } this.addRubble(x, z, V);
   },
-  fly(p, v, s) { const i = this.sN++; this.sP.set(p, i * 3); this.sV.set(v, i * 3); this.sS[i] = s; this.sHop[i] = 0; this.sFly[i] = 1; this.flying.push(i); this.hop(i, 0); },
+  fly(p, v, s) { const i = this.sN++; this.sP.set(p, i * 3); this.sV.set(v, i * 3); this.sS[i] = s; this.sHop[i] = 0; this.sFly[i] = 1; this.FL[this.flyN++] = i; this.hop(i, 0); },
   hop(i, rest) { const o = i * 3, P = this.sP, V = this.sV; this.hops.push(i, rest, P[o], P[o + 1], P[o + 2], V[o], V[o + 1], V[o + 2], this.sS[i]); },
+  tellHops() { if (this.hops.length) { this.emit('grit', 0, 0, 0, 0, { d: Float32Array.from(this.hops) }); this.hops.length = 0; } },
   stepSmall() {
-    if (this.flying.length) {
-      const P = this.sP, V = this.sV, stay = [], r = this.random;
-      for (const i of this.flying) {
-        const o = i * 3; V[o + 1] -= G0 * TICK; P[o] += V[o] * TICK; P[o + 1] += V[o + 1] * TICK; P[o + 2] += V[o + 2] * TICK; const c = this.cellAt(P[o], P[o + 2]), s = this.sS[i]; let g = 0; if (c >= 0) { g = this.heightAt(c); if (g > P[o + 1] + 0.7 + s) g = P[o + 1] > this.layer(c) + 0.4 ? -1 : this.layer(c); }   // born under a floor that still stands: only the ground counts
-        const base = g + s * 0.36; if (g < 0 || P[o + 1] > base) { if (P[o + 1] < -1) { P[o + 1] = s * 0.3; V[o] = V[o + 1] = V[o + 2] = 0; this.sFly[i] = 0; this.hop(i, 1); continue; } stay.push(i); continue; }
-        // the map is coarse: ask what is really under it before it lands on something big
-        let on = -1; if (c >= 0 && g > this.layer(c) + this.stones[c] + 0.15) { const bed = this.layer(c) + this.stones[c], solid = this.ray(P[o], P[o + 1] + s, P[o + 2], P[o + 1] + s + 1, null), real = Math.max(solid, bed); if (solid > bed + 0.02) on = this.carrierKey(); if (P[o + 1] - real > s * 0.36 + 0.12) { stay.push(i); continue; } P[o + 1] = real + s * 0.36; }
-        const rest = c >= 0 ? Math.max(P[o + 1], this.layer(c) + this.stones[c] + s * 0.36) : s * 0.36; P[o + 1] = rest; let gx = 0, gz = 0; if (c >= 0) { const w = this.gw; gx = (this.heightAt(c + 1) - this.heightAt(c - 1)) / (2 * CELL); gz = (this.heightAt(c + w) - this.heightAt(c - w)) / (2 * CELL); gx = Math.max(-2, Math.min(2, gx)); gz = Math.max(-2, Math.min(2, gz)); } const steep = Math.hypot(gx, gz), hard = -V[o + 1];
-        // lands: bounces a little, rolls on down a slope steeper than loose rubble can hold, or stays
-        if (this.sHop[i] < 9 && (hard > 2.2 || steep > TALUS)) { this.sHop[i]++; const k = 0.5, up = Math.min(1.8, hard * (0.12 + 0.12 * r())), d = steep > TALUS ? (0.9 + 0.8 * r()) / steep : 0; P[o + 1] = rest + 0.01; V[o] = V[o] * k - gx * d + (r() - 0.5) * 0.7; V[o + 2] = V[o + 2] * k - gz * d + (r() - 0.5) * 0.7; V[o + 1] = up + (d ? 0.5 : 0); this.hop(i, 0); stay.push(i); continue; }
-        // no stone stays on top of a spike: it goes on down to the lowest place next to it
-        // and on a slab or a beam it finds little to hold on to: it goes over the edge or down between the pieces
-        if (c >= 0 && this.sHop[i] < 80) { const w = this.gw; let low = c, y = this.heightAt(c) - (on === -1 ? TALUS : 0.3) * CELL; for (const q of [c - 1, c + 1, c - w, c + w, c - w - 1, c - w + 1, c + w - 1, c + w + 1]) if (this.heightAt(q) < y) { y = this.heightAt(q); low = q; } if (low !== c) { this.sHop[i]++; const tx = this.gx0 + (low % w + 0.15 + 0.7 * r()) * CELL, tz = this.gz0 + (Math.floor(low / w) + 0.15 + 0.7 * r()) * CELL, T = 0.28; P[o + 1] = rest + 0.01; V[o] = (tx - P[o]) / T; V[o + 2] = (tz - P[o + 2]) / T; V[o + 1] = 0.7; this.hop(i, 0); stay.push(i); continue; } }
-        V[o] = V[o + 1] = V[o + 2] = 0; if (c >= 0) this.stones[c] += (s * s * s * 0.52) / (CELL * CELL * SOLID); this.sFly[i] = 0; if (on !== -1) this.lieOn(on, i); this.hop(i, 1);
-      }
-      this.flying = stay;
+    if (this.flyN) {
+      this.tellHops(); const G = this.R.x; this.flyN = G.grit(this.flyN, TICK, this.gx0, this.gz0, this.gw, this.gd, CELL, CELL * CELL * SOLID, SOLID, TALUS, G0, this.tuning.hops || 80); const n = G.gritCount(0) * 9, k = G.gritCount(1) * 2, H = this.hopOut, L = this.layOut;
+      if (n) this.emit('grit', 0, 0, 0, 0, { d: H.slice(0, n) }); for (let i = 0; i < k; i += 2) { const on = this.keyOf(L[i]); if (on !== -1) this.lieOn(on, L[i + 1]); }
     }
-    for (const [k, L] of this.smallOn) { if (k >= 0) continue; const p = -2 - k; let off = this.panelState[p] === 2; if (!off) { const m = this.panelMark(p); for (let i = 0; i < m.length; i++) if (Math.abs(m[i] - L.y[i]) > 0.02) { off = true; break; } } if (off) this.fallFrom(k); }
+    for (const [k, L] of this.smallFloor) { const p = -2 - k; let off = this.panelState[p] === 2; if (!off) { const m = this.panelMark(p); for (let i = 0; i < m.length; i++) if (Math.abs(m[i] - L.y[i]) > 0.02) { off = true; break; } } if (off) this.fallFrom(k); }
     if (this.failing && this.ticks % 24 === 0) { this.mapTop(); this.recheck(); }
     if (this.ticks % 3 === 0) this.shakeLoose(); if (this.hot.size && this.ticks % 3 === 0) for (let k = 0; k < 3 && this.hot.size; k++) this.slide();
     if (this.ticks % 24 === 12 && this.heapMass > 0) { const id = [], h = []; for (let c = 0; c < this.heap.length; c++) if (Math.abs(this.heap[c] - this.heapSent[c]) > 0.002) { this.heapSent[c] = this.heap[c]; id.push(c); h.push(this.heap[c]); } if (id.length) this.emit('heap', 0, 0, 0, 0, { cells: Uint32Array.from(id), h: Float32Array.from(h) }); }
-    if (this.hops.length) { this.emit('grit', 0, 0, 0, 0, { d: Float32Array.from(this.hops) }); this.hops.length = 0; }
+    this.tellHops();
   },
   /** Small pieces whose support has gone fall again. Those on a floor or a big piece are told at once (see fallFrom); this looks after the rest, a sixth of them per call. */
   recheck() { const P = this.sP, k = (this.turn = ((this.turn || 0) + 1) % 6); for (let i = k; i < this.sN; i += 6) { const o = i * 3, c = this.cellAt(P[o], P[o + 2]); if (c < 0 || this.sFly[i]) continue; const s = this.sS[i], floor = this.layer(c) + this.stones[c]; if (P[o + 1] - s * 0.36 < floor + 0.05) continue; const g = Math.max(floor, this.ray(P[o], P[o + 1] + s * 0.2, P[o + 2], P[o + 1] + s + 1, null)); if (P[o + 1] - s * 0.36 > g + 0.05) this.fall(i, c); } },
-  fall(i, c = this.cellAt(this.sP[i * 3], this.sP[i * 3 + 2])) { if (this.sFly[i]) return; const s = this.sS[i]; if (c >= 0) this.stones[c] = Math.max(0, this.stones[c] - (s * s * s * 0.52) / (CELL * CELL * SOLID)); this.sHop[i] = 4; this.sFly[i] = 1; this.flying.push(i); this.hop(i, 0); },
+  fall(i, c = this.cellAt(this.sP[i * 3], this.sP[i * 3 + 2])) { if (this.sFly[i]) return; const s = this.sS[i]; if (c >= 0) this.stones[c] = Math.max(0, this.stones[c] - (s * s * s * 0.52) / (CELL * CELL * SOLID)); this.sHop[i] = 4; this.sFly[i] = 1; this.FL[this.flyN++] = i; this.hop(i, 0); },
   /** What the last ray met: a big piece (its number), a floor (-2 - number), or the ground (-1). */
-  carrierKey() { const k = this.R.hit; return k < 0 ? -1 : k < KIN0 ? k : k < KIN0 + NPANEL ? -2 - (k - KIN0) : -1; },
-  lieOn(k, i) { let L = this.smallOn.get(k); if (!L) this.smallOn.set(k, (L = { ids: [], y: k <= -2 ? this.panelMark(-2 - k) : null })); L.ids.push(i); },
+  carrierKey() { return this.keyOf(this.R.hit); },
+  keyOf(k) { return k < 0 ? -1 : k < KIN0 ? k : k < KIN0 + NPANEL ? -2 - (k - KIN0) : -1; },
+  lieOn(k, i) { const M = k < 0 ? this.smallFloor : this.smallOn; let L = M.get(k); if (!L) M.set(k, (L = { ids: [], y: k <= -2 ? this.panelMark(-2 - k) : null })); L.ids.push(i); },
   /** The piece or floor k has moved or gone: everything small on it falls. */
-  fallFrom(k) { const L = this.smallOn.get(k); if (!L) return; this.smallOn.delete(k); for (const i of L.ids) this.fall(i); },
+  fallFrom(k) { const M = k < 0 ? this.smallFloor : this.smallOn, L = M.get(k); if (!L) return; M.delete(k); for (const i of L.ids) this.fall(i); },
   /** Loose material keeps no slope steeper than 35 degrees (less while the ground shakes). */
   steepest() { const a = this.motion.a; return Math.max(0.55, 1 - Math.hypot(a[0], a[2]) / G0); },
   /** The harder it shakes, the flatter a slope has to be to stay: look at the whole heap again each time that falls. */
@@ -110,7 +99,7 @@ export const Rubble = {
   },
 
   // ---- rooms and facade: what is inside comes out ------------------------------------------------------
-  thing(name, p, q, v, mass, size) { const t = THING[name]; if (!t) return 0; const s = size || t.size, m = mass || t.mass; if (this.things > 1500) return 0; this.things++; const id = this.addPiece(this.addRoot({ type: 'plain', thing: name }, p, q), MAT.THING, box([-s[0] / 2, -s[1] / 2, -s[2] / 2], [s[0] / 2, s[1] / 2, s[2] / 2]), m, () => v, [(this.random() - 0.5) * 2, (this.random() - 0.5) * 2, (this.random() - 0.5) * 2], { friction: t.mu || 0.5 }); if (id >= 0) { this.bodies[id].thing = name; return m; } return m; },
+  thing(name, p, q, v, mass, size) { const t = THING[name]; if (!t) return 0; const s = size || t.size, m = mass || t.mass; if (this.things > (this.tuning.things || 1500)) return 0; this.things++; const id = this.addPiece(this.addRoot({ type: 'plain', thing: name }, p, q), MAT.THING, box([-s[0] / 2, -s[1] / 2, -s[2] / 2], [s[0] / 2, s[1] / 2, s[2] / 2]), m, () => v, [(this.random() - 0.5) * 2, (this.random() - 0.5) * 2, (this.random() - 0.5) * 2], { friction: t.mu || 0.5 }); if (id >= 0) { this.bodies[id].thing = name; return m; } return m; },
   /** Contents of the rooms on panel p become loose objects, moving with the floor. */
   spill(p, v) {
     if (this.spilled[p]) return 0; this.spilled[p] = 1; this.emit('spill', 0, 0, 0, 0, { id: p }); const info = panelInfo(p); if (info.kind !== 'room' || panelLevel(p) >= BD.stories) return 0; const f = this.frame, n = this.panelN[p], X = f.X, r = this.random, C = [0, 1, 2].map((k) => (X[n[0] * 3 + k] + X[n[1] * 3 + k] + X[n[2] * 3 + k] + X[n[3] * 3 + k]) / 4), front = info.iz === 0 ? -1 : 1, list = ['mattress', 'mattress', 'headboard', 'wardrobe', 'door', 'ac', 'curtain', 'pipe', 'panel', 'panel', 'nightstand', 'door', 'mattress', 'pipe', 'pipe', 'sheet', 'sheet']; let out = 0;

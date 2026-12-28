@@ -114,18 +114,64 @@ static inline void solve3(const d T[6], d a0, d a1, d a2, const d r[3], d x[3]) 
   x[0] = (A * r[0] + B * r[1] + C * r[2]) * id; x[1] = (B * r[0] + E1 * r[1] + F1 * r[2]) * id; x[2] = (C * r[0] + F1 * r[1] + G1 * r[2]) * id;
 }
 
+/** What a section gave when it was last solved: the same strain gives the same again, so it need not be worked out twice. */
+typedef struct { d f[3], T[6], ok; } Seen;
+static Seen *SEEN;
+#include <wasm_simd128.h>
+typedef v128_t w2;
+#define w2s wasm_f64x2_splat
+#define add2 wasm_f64x2_add
+#define sub2 wasm_f64x2_sub
+#define mul2 wasm_f64x2_mul
+#define div2 wasm_f64x2_div
+#define pick(m, a, b) wasm_v128_bitselect(a, b, m)
+#define min2 wasm_f64x2_pmin
+#define max2 wasm_f64x2_pmax
+/** The same as section(), two concrete cells at a time; the new state of cells and bars goes to nc_ and nb_. */
+static void trial(const Section *S, const End *q, d side, const d x[3], d f[3], d T[6], Cell *nc_, Bar *nb_) {
+  const d iL = 1 / S->Lp; const int nc = (int)S->nc, nb = (int)S->nb;
+  const d h = q->health, fcI = S->fc * (1 + (S->K - 1) * h), e0I = S->ec0 + (S->ecc - S->ec0) * h, euI = S->ecu + (S->eccu - S->ecu) * h, fcC = S->fc, e0C = S->ec0, euC = S->esp;
+  const w2 zero = w2s(0), one = w2s(1), half = w2s(0.5), x0 = w2s(x[0] * iL), x1 = w2s(side * x[1] * iL), x2 = w2s(-side * x[2] * iL), sd = w2s(side), Ec = w2s(S->Ec), iLv = w2s(iL);
+  w2 F0 = zero, F1 = zero, F2 = zero, T0 = zero, T1 = zero, T2 = zero, T3 = zero, T4 = zero, T5 = zero;
+  for (int i = 0; i < nc; i += 2) {          // an odd last cell has a neighbour without area
+    const w2 y = wasm_v128_load(&S->y[i]), z = wasm_v128_load(&S->z[i]), A = wasm_v128_load(&S->A[i]), cov = wasm_f64x2_gt(wasm_v128_load(&S->cover[i]), half), c0 = wasm_v128_load(&q->c[i]), c1 = wasm_v128_load(&q->c[i + 1]);
+    const w2 cmax = wasm_i64x2_shuffle(c0, c1, 0, 2), dm0 = wasm_i64x2_shuffle(c0, c1, 1, 3), out = wasm_f64x2_ge(dm0, one);
+    const w2 c = wasm_f64x2_neg(add2(x0, add2(mul2(x1, y), mul2(x2, z)))), peak = max2(cmax, c);
+    const w2 fcc = pick(cov, w2s(fcC), w2s(fcI)), e0 = pick(cov, w2s(e0C), w2s(e0I)), eu = pick(cov, w2s(euC), w2s(euI)), r = div2(peak, e0), rise = wasm_f64x2_le(peak, e0);
+    const w2 env = mul2(fcc, pick(rise, mul2(r, sub2(w2s(2), r)), max2(pick(cov, zero, w2s(0.2)), sub2(one, div2(mul2(w2s(0.8), sub2(peak, e0)), sub2(eu, e0))))));
+    w2 dm = max2(dm0, min2(one, max2(zero, div2(sub2(peak, e0), sub2(mul2(w2s(1.6), eu), e0)))));
+    const w2 broke = wasm_v128_or(out, wasm_f64x2_gt(peak, mul2(pick(cov, one, w2s(2.6)), eu))); dm = pick(broke, one, dm);
+    const w2 lead = wasm_f64x2_ge(c, cmax), run = mul2(max2(div2(env, Ec), w2s(1e-7)), w2s(1.6)), sl = div2(env, run), back = sub2(c, sub2(peak, run));
+    w2 sg = pick(lead, env, mul2(sl, max2(back, zero))), Et = pick(lead, pick(rise, mul2(mul2(fcc, div2(w2s(2), e0)), sub2(one, r)), zero), pick(wasm_f64x2_gt(back, zero), sl, zero));
+    const w2 none = wasm_v128_or(broke, wasm_v128_and(lead, wasm_f64x2_le(c, zero))); sg = wasm_v128_andnot(sg, none); Et = wasm_v128_andnot(Et, none);
+    const w2 nm = pick(out, cmax, peak); wasm_v128_store(&nc_[i], wasm_i64x2_shuffle(nm, dm, 0, 2)); wasm_v128_store(&nc_[i + 1], wasm_i64x2_shuffle(nm, dm, 1, 3));
+    const w2 a = wasm_f64x2_neg(mul2(sg, A)), t = mul2(mul2(Et, A), iLv), g1 = mul2(sd, y), g2 = wasm_f64x2_neg(mul2(sd, z)), t1 = mul2(t, g1), t2 = mul2(t, g2);
+    F0 = add2(F0, a); F1 = add2(F1, mul2(a, g1)); F2 = add2(F2, mul2(a, g2)); T0 = add2(T0, t); T1 = add2(T1, t1); T2 = add2(T2, t2); T3 = add2(T3, mul2(t1, g1)); T4 = add2(T4, mul2(t1, g2)); T5 = add2(T5, mul2(t2, g2));
+  }
+#define both(v) (wasm_f64x2_extract_lane(v, 0) + wasm_f64x2_extract_lane(v, 1))
+  f[0] = both(F0); f[1] = both(F1); f[2] = both(F2); T[0] = both(T0); T[1] = both(T1); T[2] = both(T2); T[3] = both(T3); T[4] = both(T4); T[5] = both(T5);
+  for (int i = 0; i < nb; i++) {
+    const d g1 = side * S->by[i], g2 = -side * S->bz[i], e = (x[0] + g1 * x[1] + g2 * x[2]) * iL; d Et; nb_[i] = q->b[i];
+    const d a = steel(S, &nb_[i], e, S->bd[i], h, nc_[(int)S->near[i]].dm >= 1, S->pull > 0 && S->by[i] < 0, &Et) * S->bA[i], t = Et * S->bA[i] * iL;
+    f[0] += a; f[1] += a * g1; f[2] += a * g2; T[0] += t; T[1] += t * g1; T[2] += t * g2; T[3] += t * g1 * g1; T[4] += t * g1 * g2; T[5] += t * g2 * g2;
+  }
+}
+
 /** One solver step of a detailed hinge. want: moment the member would carry with no hinge rotation; Kz, Ky: member stiffness there. */
-static void hinge(const Section *S, End *q, d side, d wantz, d wanty, d Kz, d Ky, d kA, d *N, d *Mz, d *My, d *work) {
-  d x[3] = { q->u, q->phi[0], q->phi[1] }, f[3], T[6]; const d u0 = q->u, p0 = q->phi[0], p1 = q->phi[1], N0 = *N;
+static void hinge(const Section *S, End *q, Seen *w, d side, d wantz, d wanty, d Kz, d Ky, d kA, d *N, d *Mz, d *My, d *work) {
+  d x[3] = { q->u, q->phi[0], q->phi[1] }; const d u0 = q->u, p0 = q->phi[0], p1 = q->phi[1], N0 = *N;
+  Cell nc_[NCF + 1]; Bar nb_[NBF]; if (!w->ok) { trial(S, q, side, x, w->f, w->T, nc_, nb_); w->ok = 1; }
   for (int it = 0; it < 2; it++) {
-    section(S, q, side, x, f, T, 0);
-    const d r[3] = { N0 - kA * (x[0] - u0) - f[0], wantz - Kz * x[1] - f[1], wanty - Ky * x[2] - f[2] };
-    d dx[3]; solve3(T, kA, Kz, Ky, r, dx);
+    const d r[3] = { N0 - kA * (x[0] - u0) - w->f[0], wantz - Kz * x[1] - w->f[1], wanty - Ky * x[2] - w->f[2] };
+    // close enough: the forces left over are far below anything that matters (0.1 % of what it carries)
+    if (it && dabs(r[0]) < 2000 + 1e-3 * dabs(N0) && dabs(r[1]) + dabs(r[2]) < 200 + 1e-3 * (dabs(wantz) + dabs(wanty))) break;
+    d dx[3]; solve3(w->T, kA, Kz, Ky, r, dx);
     // softening cells can throw the estimate far; the hinge moves a little at a time
     const d big = dmax(dmax(dabs(dx[1]), dabs(dx[2])) / 0.004, dabs(dx[0]) / 0.0015); const d c = big > 1 ? 1 / big : 1;
     for (int k = 0; k < 3; k++) x[k] += c * dx[k];
+    trial(S, q, side, x, w->f, w->T, nc_, nb_);
   }
-  section(S, q, side, x, f, T, 1);
+  __builtin_memcpy(q->c, nc_, sizeof(Cell) * (int)S->nc); __builtin_memcpy(q->b, nb_, sizeof(Bar) * (int)S->nb);
   q->u = x[0]; q->phi[0] = x[1]; q->phi[1] = x[2]; q->N = N0 - kA * (x[0] - u0);
   *Mz = wantz - Kz * x[1]; *My = wanty - Ky * x[2]; *N = q->N;
   *work += *Mz * (x[1] - p0) + *My * (x[2] - p1) + q->N * (x[0] - u0);
@@ -136,7 +182,7 @@ static void hinge(const Section *S, End *q, d side, d wantz, d wanty, d Kz, d Ky
 EXPORT(activate) int activate(int e, int type) {
   if (DX[e] >= 0) return DX[e]; if (nd >= maxd) return -1;
   Elem *m = &E[e]; const Section *S = &SEC[type]; Detail *D = &DT[nd]; DX[e] = nd;
-  __builtin_memset(D, 0, sizeof(Detail)); D->type = type; D->elem = e; D->seed = noise01(e * 0.7391 + 0.17);
+  __builtin_memset(D, 0, sizeof(Detail)); SEEN[nd * 2].ok = SEEN[nd * 2 + 1].ok = 0; D->type = type; D->elem = e; D->seed = noise01(e * 0.7391 + 0.17);
   const d L = m->len, n = L / S->s; D->nt = n < NTIE ? (d)(int)n : NTIE;
   for (int s = 0; s < 2; s++) {
     End *q = &D->e[s]; const d side = s ? -1 : 1; q->health = 1;

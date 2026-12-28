@@ -25,7 +25,7 @@ export const CFG = {
     bucketJerk: 5.5,            // 1/s, how quickly the lever command eases in and out
     digForce: 1760,             // kN at the teeth from stick (official ISO 6015 value)
     breakoutForce: 1980,        // kN at the teeth from bucket (official ISO 6015 value)
-    boomForce: 1500,            // kN at the teeth when the boom pushes down or lifts (estimate)
+    boomForce: 2100,            // kN at the teeth when the boom pushes down or lifts (estimate)
     swingForce: 620,            // kN sideways at the bucket from the swing motors (estimate)
   },
 
@@ -42,13 +42,14 @@ export const CFG = {
     // Layers from the original surface downwards. `to` = depth of the lower edge in m (varies +-35 % from place to place).
     // cut = specific cutting resistance in kPa. stand = steepest face right after digging, long = what it slumps to, hold = typical time it stands, s.
     layers: [
-      { name: 'loose dry gravel', to: 1.3, cut: 60, stand: 43, long: 37, hold: 3 },
-      { name: 'damp gravel', to: 5, cut: 110, stand: 60, long: 43, hold: 25 },
-      { name: 'compacted gravel with clay', to: 17, cut: 210, stand: 75, long: 54, hold: 120 },
-      { name: 'hard rocky ground', to: Infinity, cut: 360, stand: 81, long: 68, hold: 900 },
+      { name: 'loose dry gravel', to: 1.3, cut: 38, stand: 43, long: 37, hold: 3 },
+      { name: 'damp gravel', to: 5, cut: 72, stand: 60, long: 43, hold: 25 },
+      { name: 'compacted gravel with clay', to: 17, cut: 140, stand: 75, long: 54, hold: 120 },
+      { name: 'hard rocky ground', to: Infinity, cut: 290, stand: 81, long: 68, hold: 900 },
     ],
-    looseCut: 38,               // kPa, cutting resistance of already loosened gravel
-    pushFactor: 2.6,            // the back and sides of the bucket meet this many times the resistance of the teeth
+    looseCut: 18,               // kPa, cutting resistance of already loosened gravel
+    pushFactor: 2.0,            // the back and sides of the bucket meet this many times the resistance of the teeth
+    rub: 0.022,                 // m the bucket's underside may press into the ground as mere rubbing, without extra resistance
     depthHarder: 0.02,          // extra resistance per metre of cut depth below the local surface (fraction of `cut`)
   },
 
@@ -58,7 +59,8 @@ export const CFG = {
     density: 1.81,              // t/m3 of loose gravel, so a heaped bucket is 86 t (official payload)
     repose: 37,                 // deg, slope the load can hold inside the bucket
     slip: 3,                    // deg steeper than `repose` before a resting load starts to move
-    wallRise: 0.55,             // m the load may stand above the mouth line while it is still being pushed through the ground
+    wallRise: 0.55,             // m the load may stand above the mouth line on a steeply tilted bucket
+    pileAhead: 1.5,             // m of gravel the bucket can carry along in front of its mouth while it is in the ground
     dumpTime: 0.55,             // s, time scale of the stream once the mouth faces down
     gravityBlend: 0.07,         // s, smoothing of the measured bucket acceleration
   },
@@ -67,11 +69,47 @@ export const CFG = {
   stones: {
     pool: { low: 1400, medium: 3200, high: 6500 },                // largest number of stones, moving and resting
     parcel: 0.007,              // m3 of ground one ordinary stone carries
-    radius: [0.035, 0.42],      // m, smallest and largest visible radius
+    radius: [0.035, 0.34],      // m, smallest and largest visible radius
+    sizeOne: 0.62,              // visible size of a single stone compared with the volume it carries (the rest is fines between the stones)
+    sizeClump: 0.88,            // the same for a clump of seven small stones that falls together
     bounce: 0.20,               // share of the impact speed kept on landing
     friction: 0.62,             // sliding friction on gravel
     roll: 0.52,                 // rolling resistance on a slope (tan of the angle where stones keep rolling)
     sleepSpeed: 0.28,           // m/s below which a stone settles into the ground
     throwShare: 0.30,           // share of gravel hit by the back or side of the bucket that is scattered as stones
+  },
+
+  // ---------------------------------------------------------------- machine on its tracks (rigid body, metric tonnes and metres)
+  machine: {
+    // mass t, centre of mass [forward, up] in m: undercarriage frame, then swinging upper structure
+    under: { mass: 245, at: [0, 1.35] },
+    house: { mass: 372, at: [-3.1, 5.4] },
+    boom: 84, stick: 36, bucket: 63,      // t, placed at the middle of each part
+    gyration: [3.6, 5.0, 5.2],            // m, radii of gyration for roll, yaw, pitch
+    sink: 0.05,                 // m the tracks sink under the full, evenly spread weight
+    grip: 0.78,                 // friction of the track grousers along the track
+    gripSide: 0.66,             // friction sideways; above this slope (about 33 deg) the machine slides
+    driveForce: 4400,           // kN, both tracks together (about 55 % grade on good ground)
+    speed: 2.6 / 3.6,           // m/s, official top travel speed
+    fast: 4,                    // multiplier of the optional fast travel (L3)
+    trackGauge: 6.7,            // m between track centres (official)
+    substeps: 4,                // rigid-body steps per physics step
+  },
+
+  // ---------------------------------------------------------------- look of the ground (sRGB colours, shared by terrain, stones and bucket load)
+  look: {
+    // dry loose gravel, damp gravel, gravel with clay, then three rock tones that alternate with height
+    layers: ['#968c80', '#7b7065', '#8d6f55', '#8f877d', '#786a5d', '#a08a71'],
+    sun: 8.6,                   // sun strength at midday
+    sky: 1.0,                   // sky light strength
+    haze: 0.0021,               // 1/m, density of the light haze
+    minSky: 0.10,               // share of sky light that always remains, even at the bottom of a very deep pit
+  },
+
+  // ---------------------------------------------------------------- quality presets. gridCell m x gridCells = finest mesh around the working point
+  quality: {
+    low: { gridCell: 0.25, gridCells: 96, pebbles: 48, pebbleGap: 0.42, shadow: 2048, pixelRatio: 1, samples: 2, stones: 'low' },
+    medium: { gridCell: 0.125, gridCells: 128, pebbles: 84, pebbleGap: 0.36, shadow: 2048, pixelRatio: 1.25, samples: 4, stones: 'medium' },
+    high: { gridCell: 0.125, gridCells: 192, pebbles: 128, pebbleGap: 0.32, shadow: 4096, pixelRatio: 2, samples: 4, stones: 'high' },
   },
 };

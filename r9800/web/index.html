@@ -45,6 +45,7 @@ a{color:inherit}p{margin:10px 0 0;font-size:14px;color:var(--soft)}
 #hud p{grid-column:1/-1;margin:2px 0 0;color:#c4c6c2;font-size:13px}#h-psn{color:var(--key);font-weight:600;margin-left:10px}
 .kemudi #panduan:not([hidden]){display:block;position:absolute;left:16px;top:16px;max-height:calc(100% - 200px);overflow:auto;padding:14px 18px;border-radius:4px;width:min(430px,calc(100% - 32px))}
 #panduan h2{margin:0 0 6px}#panduan th,#panduan td{border-color:#ffffff1f;padding:5px 0;color:#f3f1ec;text-align:left}#panduan th{width:128px;font-weight:600;font-size:14px}#panduan td:last-child{text-align:right;white-space:nowrap;color:#c4c6c2}#panduan kbd{font:500 13px Archivo;border:1px solid #ffffff40;border-radius:3px;padding:1px 7px}
+#uji:not([hidden]){position:absolute;right:16px;top:76px;width:min(390px,calc(100% - 32px));max-height:calc(100% - 92px);overflow:auto;padding:12px 16px 14px;border-radius:4px;background:#15181ae0;color:#f3f1ec}#uji h2{margin:0 0 4px}#uji th,#uji td{border-color:#ffffff1f;padding:4px 0;font-size:13.5px}#uji td{white-space:nowrap}#uji p{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0;color:inherit}#uji button{min-height:38px;border-color:#ffffff40;font-size:14px;color:#f3f1ec}#uji button:hover{border-color:#fff}#uji label{display:flex;gap:8px;min-height:38px;flex-basis:100%}#uji input{width:86px;font:inherit;padding:5px 8px;border:1px solid #ffffff40;border-radius:3px;background:#0006;color:inherit}
 @media(max-width:820px){.kemudi #atas{inset:10px 10px auto auto}#hud b{font-size:15px}.kemudi #hud{grid-template-columns:repeat(4,auto);gap:4px 12px;padding:9px 12px}#hud .isi{width:84px}#hud div{font-size:12px}#h-pindah-k{display:none!important}body{grid-template:minmax(0,1fr) minmax(0,44%)/minmax(0,1fr)}aside{border:0;border-top:1px solid var(--line);padding:16px 16px 28px;gap:18px}h1{font-size:28px}h1 small{font-size:15px;margin-top:4px}#tags span{font-size:13px;padding:2px 6px}}
 </style>
 </head>
@@ -54,8 +55,9 @@ a{color:inherit}p{margin:10px 0 0;font-size:14px;color:var(--soft)}
   <div id="tags" aria-hidden="true"></div>
   <div id="atas"><button type="button" id="gkam">Ganti kamera</button><button type="button" id="bantuan">Daftar tombol</button><button type="button" id="bisu" aria-pressed="true">Suara</button><button type="button" id="penuh">Layar penuh</button><button type="button" id="keluar">Selesai</button></div>
   <div id="panduan" hidden><h2>Tombol stik PS5</h2><table><tbody id="daftar"></tbody></table></div>
-  <div id="hud"><div class="isi">Muatan bucket<b><span id="h-ton">0</span><small>ton</small></b><i><b id="h-isi"></b></i></div><div id="h-pindah-k">Sudah dituang<b><span id="h-pindah">0</span><small>ton</small></b></div><div>Tinggi gigi<b><span id="h-gigi">0</span><small>m</small></b></div><div>Laju<b><span id="h-laju">0</span><small>km/jam</small></b></div><div>Putaran mesin<b><span id="h-rpm">900</span><small>rpm</small></b></div>
+  <div id="hud"><div class="isi">Muatan bucket<b><span id="h-ton">0</span><small>ton</small></b><i><b id="h-isi"></b></i></div><div id="h-pindah-k">Sudah dituang<b><span id="h-pindah">0</span><small>ton</small></b></div><div><span id="h-gigi-n">Tinggi gigi</span><b><span id="h-gigi">0</span><small>m</small></b></div><div>Laju<b><span id="h-laju">0</span><small>km/jam</small></b></div><div>Putaran mesin<b><span id="h-rpm">900</span><small>rpm</small></b></div>
     <p><span id="h-stik"></span>. Kamera: <span id="h-kam"></span><span id="h-psn" role="status"></span></p></div>
+  <div id="uji" hidden><h2>Panel uji</h2><table><tbody id="u-isi"></tbody></table><p><label>Lubang uji <input type="number" id="u-dalam" min="0" max="5000" step="50" value="500"> m</label><button type="button" id="u-lubang">Buat dan turun ke dasar</button><button type="button" id="u-angkut">Angkut muatan dengan truk</button><button type="button" id="u-tutup">Tutup</button></p></div>
   <div id="wait" role="status"><span id="msg">Memuat model</span><i><b id="bar"></b></i></div>
 </div>
 <aside aria-label="Kendali model">
@@ -66,6 +68,7 @@ a{color:inherit}p{margin:10px 0 0;font-size:14px;color:var(--soft)}
   <section><h2>Sudut pandang</h2><div class="row" id="views"></div></section>
   <section><h2>Dari dekat</h2><div class="row" id="near"></div><p>Klik dua kali bagian mana pun untuk mendekatinya.</p></section>
   <section><h2>Tampilan</h2><div class="row" id="shows"></div><div id="sun"></div></section>
+  <section><h2>Kualitas saat mengemudi</h2><div class="row" id="mutu"></div></section>
   <section><h2>Ukuran model dan angka resmi</h2>
     <table><thead><tr><th scope="col">Dimensi</th><th scope="col">Resmi</th><th scope="col">Model</th></tr></thead><tbody id="dims"></tbody></table>
     <div class="row" id="get" style="margin-top:14px" hidden><button type="button" id="unduh">Unduh model GLB</button></div>

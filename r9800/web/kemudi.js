@@ -3,8 +3,8 @@ import * as T from 'three';
 import { CFG } from './config.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), rad = d => d * Math.PI / 180, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), $ = i => document.getElementById(i);
-// batas pose dan kecepatan. Ayun 3,6 rpm dan jalan 2,6 km/jam = angka brosur; silinder diperkirakan dari waktu siklus kelas 800 ton.
-const BATAS = CFG.limits, HID = CFG.hydraulics, LAJU = HID.speed, PERCEPAT = HID.accel, JALAN = 2.6 / 3.6, LEBAR = 6.7, KAP = 47.5, MASSA = 86;
+// Semua batas, kecepatan, dan gaya ada di config.js; fisikanya di dunia.js. Berkas ini hanya masukan, suara, debu, kamera, dan papan angka.
+const HID = CFG.hydraulics, LAJU = HID.speed, KM = CFG.machine;
 
 // ---------------------------------------------------------------- stik
 const TOMBOL = { silang: 0, bulat: 1, kotak: 2, segitiga: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, atas: 12, bawah: 13, kiri: 14, kanan: 15, ps: 16, pad: 17 };
@@ -21,7 +21,7 @@ export function bacaStik() {
   }
   return o;
 }
-const mati = (v, z = .10) => { const m = Math.abs(v); return m < z ? 0 : Math.sign(v) * Math.pow((m - z) / (1 - z), 1.6); };   // zona mati + respons halus di tengah
+const mati = (v = 0, z = .10) => { const m = Math.abs(v); return m < z ? 0 : Math.sign(v) * Math.pow((m - z) / (1 - z), 1.6); };   // zona mati + respons halus di tengah
 
 // ---------------------------------------------------------------- suara: mesin diesel ganda, pompa hidrolik, ayunan, track, galian, klakson
 class Suara {
@@ -34,13 +34,15 @@ class Suara {
     this.m = [[.5, .30, 'sawtooth'], [1, .22, 'sawtooth'], [1.013, .20, 'sawtooth'], [2, .10, 'square'], [4.02, .05, 'sawtooth']].map(([r, g, t]) => { const q = osc(t, 45 * r, lp); q.g.value = g; q.r = r; return q; });
     this.napas = der('lowpass', 160, .7, .5); this.turbo = osc('sine', 1900, o); this.turbo.g.value = 0; this.pompa = osc('triangle', 520, o); this.pompa.g.value = 0; this.pompa2 = osc('sine', 1040, o); this.pompa2.g.value = 0;
     this.ayun = osc('triangle', 300, o); this.ayun.g.value = 0; this.track = der('bandpass', 900, 3); this.derit = der('bandpass', 2300, 14); this.gali = der('lowpass', 240, .8); this.kerikil = der('highpass', 1800, .6);
-    const h = A.createGain(); h.gain.value = 0; h.connect(o); this.klakson = h.gain; [311, 392, 466].forEach(f => { osc('sawtooth', f, h).g.value = .12; }); this.bip = osc('square', 1250, o); this.bip.g.value = 0; this.t = 0;
+    const h = A.createGain(); h.gain.value = 0; h.connect(o); this.klakson = h.gain;
+    // letupan batu beradu: denyut acak pendek, disaring dua nada (kerikil dan bongkah)
+    const L = Math.floor(A.sampleRate * 2.7), kb = A.createBuffer(1, L, A.sampleRate), e = kb.getChannelData(0); for (let k = 0; k < 520; k++) { const at = Math.random() * L | 0, p = 30 + Math.random() ** 3 * 900 | 0, g = .15 + .85 * Math.random() ** 4; for (let i = 0; i < p * 4 && at + i < L; i++) e[at + i] += g * Math.exp(-i / p) * (Math.random() * 2 - 1); } const klik = (f, q) => { const s = A.createBufferSource(); s.buffer = kb; s.loop = true; const F = A.createBiquadFilter(); F.type = 'bandpass'; F.frequency.value = f; F.Q.value = q; const G = A.createGain(); G.gain.value = 0; s.connect(F).connect(G).connect(o); s.start(0, Math.random() * 2); return G.gain; }; this.butir = klik(2600, .7); this.bongkah = klik(420, .8); this.gesek = der('bandpass', 760, 1.2); [311, 392, 466].forEach(f => { osc('sawtooth', f, h).g.value = .12; }); this.bip = osc('square', 1250, o); this.bip.g.value = 0; this.t = 0;
   }
   atur(s, dt) {
     const A = this.a.currentTime, set = (p, v, c = .06) => p.setTargetAtTime(v, A, c), f = s.rpm / 60 * 1.0 * 1.6; this.t += dt;
     set(this.out.gain, s.on ? (s.dalam ? .26 : .5) : 0, .15); set(this.lp.frequency, (s.dalam ? 210 : 460) + s.beban * 380); this.m.forEach(q => set(q.f, f * q.r)); set(this.napas.g, .35 + s.beban * .5);
     set(this.turbo.f, 1500 + s.beban * 1500, .5); set(this.turbo.g, .004 + s.beban * .012, .3); const p = s.alir; set(this.pompa.f, 380 + 260 * p, .12); set(this.pompa.g, p * .045); set(this.pompa2.f, 760 + 520 * p, .12); set(this.pompa2.g, p * .016);
-    set(this.ayun.f, 120 + 420 * s.ayun, .1); set(this.ayun.g, s.ayun * .035); set(this.track.g, s.jalan * (.25 + .35 * Math.max(0, Math.sin(this.t * 9)))); set(this.derit.g, s.jalan * .35 * Math.max(0, Math.sin(this.t * 3.1) * Math.sin(this.t * 7.7))); set(this.gali.g, s.gali * 1.6, .04); set(this.kerikil.g, s.gali * .10 + s.tumpah * .16, .05);
+    set(this.ayun.f, 120 + 420 * s.ayun, .1); set(this.ayun.g, s.ayun * .035); set(this.track.g, s.jalan * (.25 + .35 * Math.max(0, Math.sin(this.t * 9)))); set(this.derit.g, s.jalan * .35 * Math.max(0, Math.sin(this.t * 3.1) * Math.sin(this.t * 7.7))); set(this.gali.g, s.gali * 1.6, .04); set(this.kerikil.g, s.gali * .05 + s.tumpah * .12, .05); set(this.butir, s.gali * .9 + s.tumpah * 1.3 + s.jatuh * 1.1, .05); set(this.bongkah, s.gali * 1.1 + s.jatuh * 1.5, .05); set(this.gesek.g, s.gesek * .55, .06);
     set(this.klakson, s.klakson ? .9 : 0, .012); set(this.bip.g, s.jalan > .02 && Math.sin(this.t * 6.28) > 0 ? .012 : 0, .005);
   }
 }
@@ -62,7 +64,7 @@ class Debu {
 export class Track {
   constructor(N, info, padL, padR) { this.t = info.titik; this.P = info.panjang; this.n = this.t.length / 2 - 1; this.k = 41; this.fase = [0, 0]; this.im = [padL, padR]; this.N = N; this.m = new T.Matrix4(); this.R = 1.407 - .168; }
   titik(s) { const u = ((s % this.P + this.P) % this.P) / this.P * this.n, i = Math.min(u | 0, this.n - 1), f = u - i, t = this.t; return [t[i * 2] + (t[i * 2 + 2] - t[i * 2]) * f, t[i * 2 + 1] + (t[i * 2 + 3] - t[i * 2 + 1]) * f]; }
-  maju(sisi, d) {                      // bagian bawah track diam di tanah: pin bergeser mundur terhadap rangka saat mesin maju
+  maju(sisi, d) { if (!d) return;       // bagian bawah track diam di tanah: pin bergeser mundur terhadap rangka saat mesin maju
     this.fase[sisi] -= d; const { m } = this, z = sisi ? 3.35 : -3.35, h = this.P / this.k;
     for (let i = 0; i < this.k; i++) { const s = i * h + this.fase[sisi], a = this.titik(s), b = this.titik(s + h), l = Math.hypot(b[0] - a[0], b[1] - a[1]), c = (b[0] - a[0]) / l, e = (b[1] - a[1]) / l;
       m.set(c, e, 0, (a[0] + b[0]) / 2, e, -c, 0, (a[1] + b[1]) / 2, 0, 0, -1, z, 0, 0, 0, 1); const [im, k] = this.peta[sisi][i]; im.setMatrixAt(k, m); }
@@ -70,34 +72,32 @@ export class Track {
   }
 }
 
-const PROFIL = [[-.70, 4.47], [-1.30, 3.86], [-2.24, 3.12], [-2.89, 2.48], [-3.37, 1.67], [-3.42, .80], [-3.25, -.02], [-2.62, -.71], [-1.61, -.94]], TITIK = [];
-PROFIL.forEach((p, i) => { const q = PROFIL[i + 1]; if (!q) return; const n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / .22); for (let k = 0; k < n; k++) TITIK.push([p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n]); });
 const KUNCI = { KeyA: ['swing', 1], KeyD: ['swing', -1], KeyW: ['stick', 1], KeyS: ['stick', -1], ArrowUp: ['boom', -1], ArrowDown: ['boom', 1], ArrowLeft: ['bucket', -1], ArrowRight: ['bucket', 1], KeyQ: ['kiri', 1], KeyZ: ['kiri', -1], KeyE: ['kanan', 1], KeyC: ['kanan', -1], KeyJ: ['lx', -1], KeyL: ['lx', 1], KeyI: ['ly', -1], KeyK: ['ly', 1] };
 const KAMERA = [['kejar', 'Belakang'], ['kabin', 'Kabin'], ['bucket', 'Bucket'], ['samping', 'Samping']];
 
 export class Kemudi {
   constructor(c) {
-    Object.assign(this, { c, on: false, v: { swing: 0, boom: 0, stick: 0, bucket: 0, kiri: 0, kanan: 0 }, yaw: 0, x: V(), n: V(0, 1, 0), kam: 0, az: 0, el: 0, jauh: 1, tekan: {}, tuts: new Set(), rpm: 700, beban: 0, gali: 0, tahan: 0, goyang: 0, turbo: false, rasa: 0, cp: V(), ct: V(), jejak: [0, 0], antre: [], tumpah: 0, ton: 0, trip: 0, tG: 0 });
-    this.debu = new Debu(c.scene, c.kecil ? 120 : 320); this.tip0 = V(); this.bentuk();
-    addEventListener('keydown', e => { if (!this.on || e.target.matches?.('input,textarea') || e.ctrlKey || e.metaKey) return; if (e.code in KUNCI || ['Space', 'Tab'].includes(e.code)) e.preventDefault(); if (!e.repeat) { this.tuts.add(e.code); this.aksi({ KeyV: 'segitiga', KeyH: 'bulatT', KeyF: 'silang', KeyG: 'kotak', KeyN: 'pad', KeyR: 'create', ShiftLeft: 'l3', Slash: 'options', F1: 'options', Escape: 'keluar' }[e.code]); } });
+    Object.assign(this, { c, on: false, yaw: 0, x: V(), n: V(0, 1, 0), kam: 0, az: 0, el: 0, jauh: 1, tekan: {}, tuts: new Set(), rpm: 700, beban: 0, gali: 0, tahan: 0, goyang: 0, turbo: false, cp: V(), ct: V(), tumpah: 0, tp: 0, tG: 0 });
+    this.debu = new Debu(c.scene, c.kecil ? 120 : 320); this.bentuk();
+    addEventListener('keydown', e => { if (!this.on || e.target.matches?.('input,textarea') || e.ctrlKey || e.metaKey) return; if (e.code in KUNCI || ['Space', 'Tab', 'F3'].includes(e.code)) e.preventDefault(); if (!e.repeat) { this.tuts.add(e.code); this.aksi({ KeyV: 'segitiga', KeyH: 'bulatT', KeyF: 'silang', KeyG: 'kotak', KeyN: 'pad', KeyR: 'create', ShiftLeft: 'l3', Slash: 'options', F1: 'options', Escape: 'keluar', F3: 'uji', Backquote: 'uji' }[e.code]); } });
     addEventListener('keyup', e => this.tuts.delete(e.code)); addEventListener('blur', () => this.tuts.clear());
   }
   bentuk() {
-    $('daftar').innerHTML = [['L kiri ←→', 'Ayun kiri / kanan', 'A D'], ['L atas ↑↓', 'Stick keluar / masuk', 'W S'], ['R atas ↑↓', 'Boom turun / naik', '↑ ↓'], ['R kiri ←→', 'Bucket gulung / buka', '← →'], ['L2 dan R2', 'Track kiri dan kanan maju', 'Q E'], ['+ L1 / R1', 'Tahan: track itu mundur', 'Z C'], ['Tombol arah', 'Putar kamera', 'J L I K'], ['△', 'Ganti kamera', 'V'], ['○', 'Klakson', 'H'], ['✕', 'Lampu kerja', 'F'], ['□', 'Tangga akses naik / turun', 'G'], ['L3', 'Jalan cepat (4x)', 'Shift'], ['R3', 'Luruskan kamera', ''], ['Touchpad', 'Siang / malam', 'N'], ['Create', 'Kembali ke awal, medan pulih', 'R'], ['Options', 'Tampilkan daftar ini', '/']]
+    $('daftar').innerHTML = [['L kiri ←→', 'Ayun kiri / kanan', 'A D'], ['L atas ↑↓', 'Stick keluar / masuk', 'W S'], ['R atas ↑↓', 'Boom turun / naik', '↑ ↓'], ['R kiri ←→', 'Bucket gulung / buka', '← →'], ['L2 dan R2', 'Track kiri dan kanan maju', 'Q E'], ['+ L1 / R1', 'Tahan: track itu mundur', 'Z C'], ['Tombol arah', 'Putar kamera', 'J L I K'], ['△', 'Ganti kamera', 'V'], ['○', 'Klakson', 'H'], ['✕', 'Lampu kerja', 'F'], ['□', 'Tangga akses naik / turun', 'G'], ['L3', 'Jalan cepat (4x)', 'Shift'], ['R3', 'Luruskan kamera', ''], ['Touchpad', 'Siang / malam', 'N'], ['Create', 'Kembali ke awal, medan pulih', 'R'], ['Options', 'Tampilkan daftar ini', '/'], ['', 'Panel uji: FPS, batu, neraca material', 'F3']]
       .map(([a, b, k]) => `<tr><th scope="row">${a.replace('L kiri', 'Stik kiri').replace('L atas', 'Stik kiri').replace('R atas', 'Stik kanan').replace('R kiri', 'Stik kanan')}</th><td>${b}</td><td>${k ? `<kbd>${k}</kbd>` : ''}</td></tr>`).join('');
   }
   mulai() {
     const c = this.c; if (this.on) return; this.on = true; document.body.classList.add('kemudi'); c.siapkan(); this.kam = 0; this.az = this.el = 0; this.cp.set(0, 0, 0); this.lepasTekan = true;
     try { this.suara ||= new Suara(); this.suara.a.resume(); } catch { this.suara = null; }
-    $('panduan').hidden = false; this.sembunyi = 9; this.tip0.set(0, 0, 0); this.tG = 0; c.canvas.focus?.(); this.papan();
+    $('panduan').hidden = false; this.sembunyi = 9; this.tG = 0; c.canvas.focus?.(); this.papan();
   }
-  berhenti() { if (!this.on) return; this.on = false; document.body.classList.remove('kemudi'); for (const k in this.v) this.v[k] = 0; this.suara?.atur({ on: false, rpm: 700, beban: 0, alir: 0, ayun: 0, jalan: 0, gali: 0, tumpah: 0 }, 0); this.c.selesai(); }
+  berhenti() { if (!this.on) return; this.on = false; document.body.classList.remove('kemudi'); this.suara?.atur({ on: false, rpm: 700, beban: 0, alir: 0, ayun: 0, jalan: 0, gali: 0, tumpah: 0, jatuh: 0, gesek: 0 }, 0); this.c.selesai(); }
   aksi(k) {
     if (!k || !this.on) return; const c = this.c;
     if (k === 'segitiga') { this.kam = (this.kam + 1) % KAMERA.length; this.az = this.el = 0; this.cp.set(0, 0, 0); c.lensa(KAMERA[this.kam][0] === 'kabin'); } if (k === 'silang') c.lampu(); if (k === 'pad') c.malam(); if (k === 'kotak') this.tangga = this.c.pose.ladder > 50 ? 0 : 100;
-    if (k === 'l3') this.turbo = !this.turbo; if (k === 'r3') { this.az = this.el = 0; this.jauh = 1; } if (k === 'options') { $('panduan').hidden = !$('panduan').hidden; this.sembunyi = 0; } if (k === 'create') this.ulang(); if (k === 'keluar') this.berhenti();
+    if (k === 'l3') this.turbo = !this.turbo; if (k === 'r3') { this.az = this.el = 0; this.jauh = 1; } if (k === 'options') { $('panduan').hidden = !$('panduan').hidden; this.sembunyi = 0; } if (k === 'create') this.ulang(); if (k === 'keluar') this.berhenti(); if (k === 'uji') c.panelUji();
   }
-  ulang() { this.x.set(0, 0, 0); this.yaw = 0; this.n.set(0, 1, 0); for (const k in this.v) this.v[k] = 0; Object.assign(this.c.pose, { swing: 0, boom: 23, stick: 21, bucket: -7, ladder: 0 }); this.c.medan.pulihkan(); this.c.isi(0); this.antre.length = 0; this.cp.set(0, 0, 0); this.trip = 0; this.ton = 0; this.tempatkan(); this.c.applyPose(); }
+  ulang() { const D = this.c.dunia; Object.assign(D.pose, { swing: 0, boom: 23, stick: 21, bucket: -7, ladder: 0 }); this.tangga = undefined; D.ulang(true); this.c.simpanLama(true); this.cp.set(0, 0, 0); this.tempatkan(); this.c.pulih(); }
   getar(k, l) { if (performance.now() < (this.gt || 0)) return; this.gt = performance.now() + 90; const p = this.stik?.pad; try { p?.vibrationActuator?.playEffect?.('dual-rumble', { duration: 130, strongMagnitude: clamp(k, 0, 1), weakMagnitude: clamp(l, 0, 1) })?.catch?.(() => {}); } catch { /* tak didukung */ } }
   masukan() {
     const m = { swing: 0, boom: 0, stick: 0, bucket: 0, kiri: 0, kanan: 0, lx: 0, ly: 0 }, s = this.stik = this.uji || bacaStik(); this.klakson = this.tuts.has('KeyH');
@@ -105,81 +105,30 @@ export class Kemudi {
       for (const k of ['segitiga', 'silang', 'kotak', 'l3', 'r3', 'options', 'create', 'pad']) { const t = b[k] > .5; if (t && !this.tekan[k] && !this.lepasTekan) this.aksi(k); this.tekan[k] = t; } this.lepasTekan = false; }
     for (const k of this.tuts) if (KUNCI[k]) { const [a, d] = KUNCI[k]; m[a] = clamp(m[a] + d, -1, 1); } return m;
   }
-  // tinggi, kemiringan, dan jejak badan mesin di atas medan
-  dasar(x, z, yaw) { const c = Math.cos(yaw), s = Math.sin(yaw), M = this.c.medan; let a = 0, b = 0, d = 0, xx = 0, zz = 0, n = 0; const P = []; for (const q of [-3.35, 3.35]) for (const w of [-.55, .55]) for (let i = -4; i <= 4; i++) { const u = i * 1.05, t = q + w, h = M.tinggi(x + c * u + s * t, z - s * u + c * t); a += h; b += h * u; d += h * t; xx += u * u; zz += t * t; n++; P.push([u, t, h]); } a /= n; b /= xx; d /= zz; let up = 0, r = 0; for (const [u, t, h] of P) { const e = h - (a + b * u + d * t); up = Math.max(up, e); r += Math.abs(e); } return { a: a + Math.min(up, .5) * .25, b, d, up, r: r / n }; }
-  tempatkan(dt = 0) { const g = this.dasar(this.x.x, this.x.z, this.yaw), k = dt ? 1 - Math.exp(-dt * 5) : 1; this.x.y += (g.a - this.x.y) * k; const n = V(-g.b, 1, -g.d).normalize(); this.n.lerp(n, k).normalize(); const r = this.c.root; r.position.copy(this.x); r.quaternion.setFromUnitVectors(V(0, 1, 0), this.n); r.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(V(0, 1, 0), this.yaw)); r.updateMatrixWorld(true); this.c.medan.geser(this.x.x, this.x.z); return g; }
-  cetak(sisi) {                        // cetakan pad: tanah memadat, rusuk melintang tersisa
-    const M = this.c.medan, r = this.c.root.matrixWorld, p = V(), z0 = sisi ? 3.35 : -3.35, rit = this.c.track.P / 41, f = ((this.c.track.fase[sisi] % rit) + rit) % rit; let q0 = null;
-    for (let u = -4.3; u <= 4.3; u += .115) for (let w = -.78; w <= .78; w += .115) { p.set(u, 0, z0 + w).applyMatrix4(r); const q = M.sel(p.x, p.z); if (q < 0) continue; const k = ((u - f) % rit + rit) % rit / rit, rusuk = k < .16 ? .055 : 0, h = p.y - .012 + rusuk; M.H[q] = h; M.L[q] = Math.min(M.L[q], 0) * .5 - .5 + (rusuk ? .35 : 0); M.tandai(q, 1); q0 = q; }
-    for (const b of M.batu) if (b.s && b.tekan < 1) { const dx = b.x - this.x.x, dz = b.z - this.x.z; if (dx * dx + dz * dz > 40) continue; const c = Math.cos(this.yaw), s = Math.sin(this.yaw), u = c * dx - s * dz, t = s * dx + c * dz; if (Math.abs(u) < 5 && Math.abs(Math.abs(t) - 3.35) < .95) { b.tekan = 1.1; } } return q0;
-  }
-  // bucket: tuas dilunakkan, kecepatan piston tetap (sudutnya mengikuti linkage), lebih lambat saat mengangkat beban, bantalan di kedua ujung
-  lajuBucket(tuas, isi, alir, dt) {
-    this.tuasB = (this.tuasB || 0) + (tuas - (this.tuasB || 0)) * (1 - Math.exp(-HID.bucketJerk * dt)); if (!tuas && Math.abs(this.tuasB) < .01) this.tuasB = 0;
-    const p = this.c.pose, [a, b] = BATAS.bucket, s = this.tuasB > 0 ? b - p.bucket : p.bucket - a, u = clamp(s / HID.bucketSoftStop, 0, 1), henti = s <= 1e-3 ? 0 : HID.bucketCreep + (1 - HID.bucketCreep) * u * u * (3 - 2 * u);
-    return this.tuasB * Math.min(LAJU.bucket, HID.bucketCylinderSpeed / Math.max(this.c.rantai.laju(p), 1e-4)) * alir * henti * (this.tuasB < 0 ? 1 - HID.bucketLoadSlow * isi : 1);
-  }
+  // letak badan yang digambar, sudah dihaluskan di antara dua langkah fisika
+  tempatkan() { const r = this.c.root; this.x.copy(r.position); const f = V(1, 0, 0).applyQuaternion(r.quaternion); this.yaw = Math.atan2(-f.z, f.x); this.n.set(0, 1, 0).applyQuaternion(r.quaternion); }
   langkah(dt) {
-    const c = this.c, { pose, medan: M, N } = c; if (!this.on) { if (this.debu.langkah(dt)) c.redraw(); if (this.antre.length || M.sisa > 0) this.tanahJatuh(dt); return; }
-    const m = this.masukan(), v = this.v, isi = c.muatan(); if (this.sembunyi > 0 && (this.sembunyi -= dt) <= 0) $('panduan').hidden = true;
-    // ---- hidrolik: aliran pompa terbagi, percepatan terbatas, bantalan di ujung langkah, tertahan tanah
-    const minta = ['boom', 'stick', 'bucket'].reduce((a, k) => a + Math.abs(m[k]), 0), bagiAlir = Math.min(1, 1.9 / Math.max(minta, 1e-3)), berat = isi * .28, tahan = 1 / (1 + this.tahan * 1.5); let gerak = false;
-    const lama = { ...pose };
-    for (const k of ['swing', 'boom', 'stick', 'bucket']) {
-      let t = m[k] * LAJU[k] * (k === 'swing' ? 1 - .3 * isi : bagiAlir * tahan); if (k === 'boom') t *= t > 0 ? 1 - berat : 1.15;
-      if (k === 'bucket') t = this.lajuBucket(m.bucket, isi, bagiAlir * tahan, dt);
-      else if (BATAS[k]) { const [a, b] = BATAS[k], s = t > 0 ? b - pose[k] : pose[k] - a; t *= clamp(s / 3.5, 0, 1); }
-      const rem = Math.sign(t - v[k]) !== Math.sign(v[k]), A = PERCEPAT[k] * (rem ? 1.5 : 1) * dt; const s0 = v[k]; v[k] += clamp(t - v[k], -A, A); if (Math.abs(v[k]) < 1e-3 && !t) v[k] = 0;
-      if (k !== 'swing' && Math.abs(s0) > LAJU[k] * .5 && !t && m[k] === 0) this.goyang = Math.max(this.goyang, .25);
-      if (v[k]) { pose[k] += v[k] * dt; if (BATAS[k]) { const p = clamp(pose[k], ...BATAS[k]); if (p !== pose[k]) { v[k] = 0; pose[k] = p; } } else pose[k] = (pose[k] + 540) % 360 - 180; gerak = true; }
-    }
-    if (this.tangga !== undefined) { const d = this.tangga - pose.ladder; pose.ladder += clamp(d, -dt * 22, dt * 22); gerak = true; if (Math.abs(d) < .5) this.tangga = undefined; }
-    // ---- jalan
-    const maks = JALAN * (this.turbo ? 4 : 1); for (const k of ['kiri', 'kanan']) { const t = m[k] * maks * (pose.ladder > 3 ? 0 : 1); v[k] += clamp(t - v[k], -dt * maks * 1.4, dt * maks * 1.4); if (Math.abs(v[k]) < 1e-4) v[k] = 0; } if (pose.ladder > 3 && (m.kiri || m.kanan)) this.pesan('Naikkan tangga dulu (□)');
-    let jalan = Math.abs(v.kiri) + Math.abs(v.kanan);
-    if (jalan) {
-      const f = (v.kiri + v.kanan) / 2 * dt, w = (v.kanan - v.kiri) / LEBAR * dt, y1 = this.yaw + w, x1 = this.x.x + Math.cos(this.yaw) * f, z1 = this.x.z - Math.sin(this.yaw) * f, g = this.dasar(x1, z1, y1), g0 = this.dasar(this.x.x, this.x.z, this.yaw), miring = q => Math.hypot(q.b, q.d) + q.up * .30;
-      if ((miring(g) > .30 && miring(g) > miring(g0)) || Math.max(Math.abs(x1), Math.abs(z1)) > 50.5) { v.kiri = v.kanan = 0; jalan = 0; this.getar(.6, .2); this.pesan(Math.max(Math.abs(x1), Math.abs(z1)) > 50.5 ? 'Batas area kerja' : 'Terlalu curam untuk track'); }
-      else { this.yaw = y1; this.x.x = x1; this.x.z = z1; c.track.maju(0, v.kiri * dt); c.track.maju(1, v.kanan * dt); this.jejak[0] += Math.abs(v.kiri) * dt; this.jejak[1] += Math.abs(v.kanan) * dt; if (this.jejak[0] + this.jejak[1] > .22) { this.jejak = [0, 0]; this.cetak(0); this.cetak(1); } if (Math.random() < jalan * dt * 9) { const s = Math.random() < .5 ? -1 : 1, p = V((Math.random() < .5 ? -1 : 1) * 4.6, .3, s * 3.35).applyMatrix4(c.root.matrixWorld); this.debu.semprot(p, V((Math.random() - .5) * .8, .5, (Math.random() - .5) * .8), 1.3, .16, 4); } }
-    }
-    this.tempatkan(dt);
-    if (gerak || jalan) c.applyPose();
-    if (gerak && this.tabrak()) { Object.assign(pose, lama); for (const k of ['swing', 'boom', 'stick', 'bucket']) v[k] = 0; c.applyPose(); this.getar(.9, .5); this.goyang = 1; this.pesan('Bucket hampir mengenai mesin'); }
-    this.menggali(dt); this.menuang(dt); this.tanahJatuh(dt); this.asap(dt);
-    if (this.debu.langkah(dt)) c.redraw();
+    const c = this.c, D = c.dunia, { pose } = c; if (!this.on) { this.debuTanah(dt, D); if (this.debu.langkah(dt)) c.redraw(); return; }
+    const m = this.masukan(), v = D.v, isi = Math.min(1, D.muatan()); if (this.sembunyi > 0 && (this.sembunyi -= dt) <= 0) $('panduan').hidden = true; D.turbo = this.turbo;
+    if (this.tangga !== undefined) { const d = this.tangga - pose.ladder; pose.ladder += clamp(d, -dt * 22, dt * 22); if (Math.abs(d) < .5) this.tangga = undefined; } if (pose.ladder > 3 && (m.kiri || m.kanan)) this.pesan('Naikkan tangga dulu (□)');
+    c.fisika(dt, m); this.gali = D.gali; this.tumpah = D.tumpah; this.goyang = D.goyang; this.tempatkan();
+    if (D.pesan === 'badan') { this.getar(.9, .5); this.pesan('Bucket hampir mengenai mesin'); } D.pesan = null; if (D.mesin.miring > 24 && this.tp <= 0) this.pesan(D.mesin.miring > 60 ? 'Mesin terguling. Tekan Create atau R untuk kembali ke awal' : 'Awas, mesin sangat miring');
+    this.debuTanah(dt, D); this.asap(dt); if (this.debu.langkah(dt)) c.redraw();
     // ---- mesin, tuas, suara, getaran
-    const alir = clamp((Math.abs(v.boom) / LAJU.boom + Math.abs(v.stick) / LAJU.stick + Math.abs(v.bucket) / LAJU.bucket) / 1.9, 0, 1), ay = Math.abs(v.swing) / LAJU.swing, jl = jalan / 2 / maks, beban = clamp(alir * .55 + ay * .25 + jl * .5 + this.tahan * .5 + (m.boom > 0 ? isi * .2 : 0), 0, 1), aktif = minta + Math.abs(m.swing) + Math.abs(m.kiri) + Math.abs(m.kanan) > .02;
-    this.diam = aktif ? 0 : (this.diam || 0) + dt; this.beban += (beban - this.beban) * Math.min(1, dt * 3); this.rpm += ((this.diam > 4 ? 900 : 1800 - 190 * this.beban) - this.rpm) * Math.min(1, dt * 1.6); this.alir = alir;
-    c.tuas(m); this.goyang = Math.max(0, this.goyang - dt * 1.8);
-    if (this.gali > .02) this.getar(this.gali, this.gali * .7); else if (jl > .05) this.getar(.10 + .16 * jl, .12 * jl); else if (this.tumpah > .05) this.getar(.1, .35); else if (this.goyang > .2) this.getar(this.goyang * .4, .1);
-    this.suara?.atur({ on: !this.bisu, rpm: this.rpm, beban: this.beban, alir, ayun: ay, jalan: jl, gali: this.gali, tumpah: this.tumpah, klakson: this.klakson, dalam: KAMERA[this.kam][0] === 'kabin' }, dt);
+    const minta = Math.abs(m.boom) + Math.abs(m.stick) + Math.abs(m.bucket), alir = D.alir || 0, ay = Math.abs(v.swing) / LAJU.swing, maks = KM.speed * (this.turbo ? KM.fast : 1), jl = (Math.abs(v.kiri) + Math.abs(v.kanan)) / 2 / maks, tahan = Math.min(1, D.macet || 0), beban = clamp(alir * .55 + ay * .25 + jl * (.4 + .5 * Math.min(1, D.mesin.miring / 15)) + tahan * .6 + (m.boom > 0 ? isi * .2 : 0), 0, 1), aktif = minta + Math.abs(m.swing) + Math.abs(m.kiri) + Math.abs(m.kanan) > .02;
+    this.diam = aktif ? 0 : (this.diam || 0) + dt; this.beban += (beban - this.beban) * Math.min(1, dt * 3); this.rpm += ((this.diam > 4 ? 900 : 1800 - 190 * this.beban - 60 * tahan) - this.rpm) * Math.min(1, dt * 1.6); this.alir = alir; c.tuas(m);
+    const kena = clamp(D.batu.kena / 14, 0, 1); this.jatuh = (this.jatuh || 0) + (kena - (this.jatuh || 0)) * Math.min(1, dt * (kena > (this.jatuh || 0) ? 14 : 4)); const gesek = clamp(D.bak.vol.dorong * 60 / 5, 0, 1);
+    if (tahan > .85) this.getar(.35, .15); else if (this.gali > .02) this.getar(this.gali, this.gali * .7); else if (jl > .05) this.getar(.10 + .16 * jl, .12 * jl); else if (this.tumpah > .05) this.getar(.1, .35); else if (this.goyang > .2) this.getar(this.goyang * .4, .1);
+    this.suara?.atur({ on: !this.bisu, rpm: this.rpm, beban: this.beban, alir, ayun: ay, jalan: jl, gali: this.gali, tumpah: this.tumpah, jatuh: this.jatuh, gesek, klakson: this.klakson, dalam: KAMERA[this.kam][0] === 'kabin' }, dt);
     this.kamera(dt, m); this.hud(dt); c.redraw();
   }
-  tabrak() { const r = V(), i = new T.Matrix4().copy(this.c.root.matrixWorld).invert().multiply(this.c.N.bucket.matrixWorld), u = new T.Matrix4().copy(this.c.N.upper.matrixWorld).invert().multiply(this.c.N.bucket.matrixWorld); for (const k of [0, 1, 3, 5, 7]) for (const z of [-2.3, 0, 2.3]) { r.set(PROFIL[k][0], PROFIL[k][1], z).applyMatrix4(i); if (r.y < 3.35 && r.y > -.2 && Math.abs(r.x) < 5.6 && Math.abs(r.z) < 4.4) return true; r.set(PROFIL[k][0], PROFIL[k][1], z).applyMatrix4(u); if (r.y > 3.6 && r.y < 9.9 && r.x < 3.3) return true; } return false; }
-  menggali(dt, tanpaIsi) {
-    const { medan: M, N } = this.c, w = N.bucket.matrixWorld, tip = V(-.7, 4.47, 0).applyMatrix4(w), vt = V().subVectors(tip, this.tip0), ada = this.tip0.lengthSq() > 0; this.tip0.copy(tip); let vol = 0, masuk = 0; const p = V();
-    if (ada && vt.length() < 3) {
-      const arah = V(.606, .795, 0).transformDirection(w), mulut = V(.905, .425, 0).transformDirection(w), majuT = vt.dot(arah) + vt.dot(mulut) * .7;
-      for (let i = 0; i < TITIK.length; i++) for (let z = -2.34; z <= 2.35; z += .234) { p.set(TITIK[i][0], TITIK[i][1], z).applyMatrix4(w); const q = M.potong(p.x, p.y, p.z); vol += q; if (i < 9) masuk += q; }
-      if (vol > 0) {
-        const isi = this.c.muatan(), ruang = (1 - isi) * KAP / 1.25, ambil = tanpaIsi ? vol : majuT > 0 ? Math.min(vol, ruang) : 0; if (ambil > 0 && !tanpaIsi) this.c.isi(isi + ambil * 1.25 / KAP);
-        const sisa = (vol - ambil) * .9; if (sisa > .001) { const n = 4; for (let k = 0; k < n; k++) { p.set(-.2, 4.9 + Math.random() * .5, (Math.random() - .5) * 5).applyMatrix4(w); M.timbun(p.x, p.z, sisa / n, .9); } }
-        if (Math.random() < vol * 2.5) { p.set(-.5, 4.6, (Math.random() - .5) * 4.4).applyMatrix4(w); p.y = Math.max(p.y, M.tinggi(p.x, p.z)) + .2; this.debu.semprot(p, V((Math.random() - .5) * 1.4, .9, (Math.random() - .5) * 1.4), 1.6, .20, 3.4); }
-        if (Math.random() < vol * .8) { p.set(-.2, 4.9, (Math.random() - .5) * 5.2).applyMatrix4(w); M.batuBaru(p.x + (Math.random() - .5), p.z + (Math.random() - .5), .08 + .35 * Math.random() ** 2); }
-      }
-    }
-    const laju = vol / Math.max(dt, .004); this.tahan += (Math.min(laju / 9, 3) - this.tahan) * Math.min(1, dt * 7); this.gali += (clamp(laju / 7, 0, 1) - this.gali) * Math.min(1, dt * 10); if (this.gali > .3) this.goyang = Math.max(this.goyang, this.gali * .45);
+  // debu halus menurut kuatnya benturan dan keringnya tanah: galian, batu jatuh, track. Tanah lembap dari dalam nyaris tak berdebu
+  debuTanah(dt, D) {
+    const r = Math.random, B = D.bumi, kering = q => .16 + .84 * (1 - B.F[q] / 255) * (B.L[q] < 90 ? 1 : .45), p = V(); let n;
+    const gerus = clamp((D.bak.vol.gali + D.bak.vol.dorong) * 60 / 9, 0, 1); if (gerus > .05 && r() < gerus * dt * 9) { const g = D.gigi, q = B.sel(g[0], g[2]), k = kering(q); p.set(g[0] + (r() - .5) * 4, Math.max(g[1], B.H[q]) + .25, g[2] + (r() - .5) * 4); this.debu.semprot(p, V((r() - .5) * 1.2, .5 + .5 * gerus, (r() - .5) * 1.2), 1.3, .17 * k * gerus + .02, 3.2); }
+    const J = D.batu.dampak; if (D.batu.kena && J[3] > 0) { n = clamp(D.batu.kena / 16, 0, 1) * clamp(J[3] / 9, .1, 1); if (r() < n * dt * 26) { const k = kering(B.sel(J[0], J[2])); p.set(J[0], J[1] + .4, J[2]); this.debu.semprot(p, V((r() - .5) * 2.6 * n, .5 + .7 * n, (r() - .5) * 2.6 * n), 1.7 + n, (.05 + .16 * n) * (.45 + .55 * k), 4.4); } J[3] = 0; }
+    const jl = Math.abs(D.laju || 0) + 2 * Math.abs(D.mesin.w[1]); if (this.on && jl > .08 && r() < Math.min(jl, 3) * dt * 4) { const s = r() < .5 ? -1 : 1; p.set((r() < .5 ? -1 : 1) * 4.6, .3, s * 3.35).applyMatrix4(this.c.root.matrixWorld); this.debu.semprot(p, V((r() - .5) * .8, .4, (r() - .5) * .8), 1.3, .13 * kering(B.sel(p.x, p.z)) * Math.min(1, .4 + jl), 4); }
   }
-  jatuhkan(d) {                        // sebagian muatan (0..1) jatuh dari mulut bucket: batu, debu, lalu gundukan di medan
-    const c = this.c, w = c.N.bucket.matrixWorld, p = V(); if (d <= 0) return;
-    for (let k = 0; k < 2; k++) { p.set(-1.5 + Math.random() * .9, 3.6 + Math.random() * .8, (Math.random() - .5) * 4.2).applyMatrix4(w); const h = c.medan.tinggi(p.x, p.z), jatuh = Math.sqrt(Math.max(p.y - h, .05) / 4.9); this.antre.push({ t: jatuh, x: p.x, z: p.z, v: d * KAP * .55 }); if (k && this.on) c.batuJatuh(p, h); if (Math.random() < .5) this.debu.semprot(V(p.x, h + .6, p.z), V((Math.random() - .5) * 3.2, .8, (Math.random() - .5) * 3.2), 2.4, .24, 4.6); }
-  }
-  menuang(dt) {                        // muatan keluar menurut kemiringan mulut bucket
-    const c = this.c, isi = c.muatan(), w = c.N.bucket.matrixWorld, y = V(.905, .425, 0).transformDirection(w).y, batas = clamp((y - .32) / .26, 0, 1); let t = 0;
-    if (isi > batas + .004) { const d = Math.min(isi - batas, dt * .75); c.isi(isi - d); t = d / dt; this.jatuhkan(d); this.ton += d * MASSA; }
-    this.tumpah += (t - this.tumpah) * Math.min(1, dt * 8);
-  }
-  tanahJatuh(dt) { const M = this.c.medan; for (let i = this.antre.length - 1; i >= 0; i--) { const a = this.antre[i]; if ((a.t -= dt) <= 0) { M.timbun(a.x, a.z, a.v, .95); if (Math.random() < .12) M.batuBaru(a.x + (Math.random() - .5) * 1.6, a.z + (Math.random() - .5) * 1.6, .10 + .5 * Math.random() ** 2.4); this.antre.splice(i, 1); } } M.longsor(2); if (M.perbarui()) { this.c.bayang(); this.c.redraw(); } }
   asap(dt) { const u = this.c.N.upper.matrixWorld, k = this.beban; this.ta = (this.ta || 0) + dt * (2 + 9 * k); while (this.ta > 1) { this.ta--; for (const x of [-5.25, -7.68]) this.debu.semprot(V(x, 9.62, -.30).applyMatrix4(u), V(-1.1, 1.9 + k, 0).transformDirection(u).multiplyScalar(2.6 + 2 * k), .42, .035 + .10 * k * k, 1.6, .85); } }
   kamera(dt, m) {
     const { cam, orbit, N, root } = this.c, jenis = KAMERA[this.kam][0]; this.az += m.lx * dt * 75; this.el = clamp(this.el + m.ly * dt * 45, -50, 60); const ay = this.yaw + rad(this.c.pose.swing), P = V(), G = V(), g = this.goyang * .02 + this.gali * .015, k = this.cp.lengthSq() ? 1 - Math.exp(-dt * (jenis === 'kabin' ? 14 : 4.5)) : 1, r = () => (Math.random() - .5) * g;
@@ -189,14 +138,14 @@ export class Kemudi {
       if (jenis === 'kejar') { P.copy(this.x).add(arah(-17 * this.jauh, 19 + this.el * .32, 15.5)); G.copy(this.x).add(V(Math.cos(ay) * 9.5, 3.4, -Math.sin(ay) * 9.5)); }
       else if (jenis === 'samping') { P.copy(this.x).add(arah(9, 6.8 + this.el * .3, -31 * this.jauh)); G.copy(this.x).add(V(Math.cos(ay) * 6.5, 4.4, -Math.sin(ay) * 6.5)); }
       else { G.set(-1.2, 1.8, 0).applyMatrix4(N.bucket.matrixWorld); P.copy(G).add(arah(5.5, 4.2 + this.el * .15, -11.5)); }
-      P.y = Math.max(P.y, this.c.medan.tinggi(P.x, P.z) + 1.6); this.cp.lerp(P, k); this.ct.lerp(G, k); }
+      const M = this.c.medan, d = V().subVectors(P, G), L = d.length(); let t = 1; for (let i = 3; i <= 16; i++) { const u = i / 16; if (M.tinggi(G.x + d.x * u, G.z + d.z * u) + .9 > G.y + d.y * u) { t = Math.max((i - 1) / 16, Math.min(1, 9 / L)); break; } } P.copy(G).addScaledVector(d, t); P.y = Math.max(P.y, M.tinggi(P.x, P.z) + 1.6); this.cp.lerp(P, k); this.ct.lerp(G, k); }
     cam.position.set(this.cp.x + r(), this.cp.y + r(), this.cp.z + r()); orbit.target.copy(this.ct); cam.up.set(0, 1, 0); if (jenis === 'kabin') cam.up.set(0, 1, 0).applyQuaternion(root.quaternion); cam.lookAt(this.ct);
   }
   pesan(t) { this.psn = t; this.tp = 2.2; }
   papan() { const s = this.stik, t = s && !s.galat ? (/dualsense|054c|ps5/i.test(s.id) ? 'Stik PS5 tersambung' : 'Stik tersambung') : 'Papan ketik. Stik PS5: tekan satu tombol'; if ($('h-stik').textContent !== t) $('h-stik').textContent = t; }
   hud(dt) {
-    this.tp = Math.max(0, (this.tp || 0) - dt); this.tG -= dt; if (this.tG > 0) return; this.tG = .1; const f = (v, d = 0) => v.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d }), c = this.c, tip = this.tip0, h = tip.y - c.medan.tinggi(tip.x, tip.z);
-    $('h-ton').textContent = f(c.muatan() * MASSA); $('h-isi').style.width = c.muatan() * 100 + '%'; $('h-rpm').textContent = f(Math.round(this.rpm / 10) * 10); $('h-laju').textContent = f((Math.abs(this.v.kiri) + Math.abs(this.v.kanan)) * 1.8, 1); $('h-gigi').textContent = f(tip.y - this.x.y, 1); $('h-pindah').textContent = f(this.ton);
-    $('h-kam').textContent = KAMERA[this.kam][1]; $('h-psn').textContent = this.tp > 0 ? this.psn : this.turbo ? 'Jalan cepat 4x' : ''; this.papan(); this.dekat = h;
+    this.tp = Math.max(0, (this.tp || 0) - dt); this.tG -= dt; if (this.tG > 0) return; this.tG = .1; const f = (v, d = 0) => v.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d }), D = this.c.dunia, x = Math.min(1, D.muatan());
+    $('h-ton').textContent = f(D.bak.ton()); $('h-isi').style.width = x * 100 + '%'; $('h-rpm').textContent = f(Math.round(this.rpm / 10) * 10); $('h-laju').textContent = f(Math.abs(D.laju || 0) * 3.6, 1); $('h-gigi').textContent = f(Math.abs(D.dasarGali), 1); const nm = D.dasarGali > .05 ? 'Kedalaman gigi' : 'Tinggi gigi'; if ($('h-gigi-n').textContent !== nm) $('h-gigi-n').textContent = nm; $('h-pindah').textContent = f(D.dipindah);
+    $('h-kam').textContent = KAMERA[this.kam][1]; $('h-psn').textContent = this.tp > 0 ? this.psn : D.macet > .92 && this.gali < .1 ? 'Hidrolik tertahan tanah: gulung bucket atau angkat boom' : this.turbo ? 'Jalan cepat 4x' : ''; this.papan();
   }
 }

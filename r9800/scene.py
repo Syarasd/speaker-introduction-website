@@ -1,6 +1,6 @@
-"""Latar tambang terbuka untuk penampil: lantai yang bisa digali (peta tinggi), dinding berjenjang, bongkah batu, muatan.
+"""Tambang kerikil 1 km untuk penampil: lantai, dinding berjenjang, jalan angkut, tumpukan kerikil, dan bentuk batu.
 
-python3 -m r9800.scene. Bahan permukaannya pindaian foto dari scan.py."""
+python3 -m r9800.scene. Peta 1 m ini hanya keadaan awal; penampil menambah rincian 12,5 cm dan menyimpan galian tanpa batas kedalaman."""
 import os
 import sys
 
@@ -14,95 +14,116 @@ C3 = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
 rng = np.random.default_rng(76)
 
 
-# ------------------------------------------------------------------ lantai pit yang bisa digali
-HN, HS = 1024, 128.0                       # texel dan sisi (m): 12,5 cm per texel
-LO, HI = -9.0, 13.0                        # rentang tinggi tersimpan
-BANK = np.array([26.0, -15.0])             # tumpukan batu ledakan di kanan depan mesin
+# ------------------------------------------------------------------ peta tambang 1 km
+MN = 1024                                  # sel 1 m; pusat peta = titik awal mesin
+LO, HI = -20.0, 130.0                      # rentang tinggi tersimpan (16 bit, 2,3 mm). Galian tidak dibatasi peta ini
+HEAPS = [  # tumpukan kerikil gembur: x, z, tinggi, panjang, arah (rad)
+    (27, 15, 6.6, 13, -.55), (66, -52, 11, 6, .3), (88, -30, 8.5, 0, 0), (-64, 66, 12.5, 14, 1.1), (-98, 30, 9, 0, 0), (38, 92, 10, 10, -.4), (46, 62, 12, 8, .9), (-40, -96, 9.5, 12, .2), (-14, 118, 7, 0, 0)]
+ROAD = [(-46, -23, 0), (-6, -21, 0), (34, -16, 0), (62, 2, .2), (84, 24, .8), (112, 76, 2.5), (108, 122, 6.5), (62, 160, 12.5), (-10, 176, 20), (-86, 164, 28), (-150, 118, 36.5), (-188, 40, 45), (-200, -40, 53), (-232, -120, 58), (-300, -210, 60), (-420, -300, 61), (-560, -380, 61)]
+ROAD2 = [(34, -16, 0), (30, -60, .1), (4, -112, .6), (-52, -132, 1.0)]
 
 
-def floor_height(x, y):
-    """Tinggi lantai (m) dan kelonggaran tanah 0..1; x maju, y kiri."""
-    x, y = np.asarray(x, np.float32), np.asarray(y, np.float32)
-    P = np.stack([x, y, 0 * x], -1).reshape(-1, 3)
-    f = lambda k, o, s, g=.5: fbm(P, k, o, s, g).reshape(x.shape) - .5
-    R = np.hypot(x, y)
-    pad = sstep(11, 22, R)                                     # dudukan mesin rata
-    z = pad * (f(.045, 3, 210) * 1.5 + f(.21, 3, 220) * .34) + f(1.3, 4, 230, .6) * (.05 + .10 * pad)
-    # jalur roda truk tambang: dua alur lebar dengan bibir
-    for (px, py, dx, dy), s in (((-6, 19, .97, .24), 1), ((34, 6, .35, .94), 2)):
-        d = np.abs((x - px) * -dy + (y - py) * dx + 5 * f(.02, 2, 240 + s))
-        for c in (2.6, 5.4):
-            z -= .16 * np.exp(-((d - c) / .55) ** 2) * pad
-            z += .07 * np.exp(-((d - c - 1.0) / .35) ** 2) * pad
-    # tumpukan batu ledakan
-    q = np.stack([x, y], -1) - BANK
-    c, s_ = np.cos(.55), np.sin(.55)
-    u, v = q[..., 0] * c + q[..., 1] * s_, -q[..., 0] * s_ + q[..., 1] * c
-    e = 1 - np.sqrt((u / 14.0) ** 2 + (v / 8.0) ** 2 + 1e-6) + .34 * f(.12, 3, 250) + .10 * f(.7, 3, 251)
-    b = np.clip(e, 0, 1)
-    bank = 6.4 * b ** .85 * (1 + .30 * f(.35, 4, 252)) + .55 * f(1.6, 4, 253, .6) * sstep(0, .2, b)
-    loose = sstep(.0, .10, b)
-    # tanggul pengaman di tepi
-    berm = 1.7 * np.exp(-((np.maximum(np.abs(x), np.abs(y)) - 57 - 2.5 * f(.05, 2, 260)) / 2.4) ** 2) * (1 + 1.1 * f(.5, 3, 261))
-    loose = np.maximum(loose, sstep(.25, .9, berm))
-    return z + bank + berm, loose
+def _polyline(X, Z, pts):
+    """Jarak datar ke garis patah dan tinggi garis di titik terdekat."""
+    p = np.array(pts, np.float32)
+    # haluskan dengan Catmull-Rom
+    q = np.concatenate([2 * p[:1] - p[1:2], p, 2 * p[-1:] - p[-2:-1]])
+    c = []
+    for i in range(1, len(q) - 2):
+        t = np.linspace(0, 1, 10, endpoint=False)[:, None]
+        A, B, C, D = q[i - 1], q[i], q[i + 1], q[i + 2]
+        c.append(.5 * (2 * B + (C - A) * t + (2 * A - 5 * B + 4 * C - D) * t ** 2 + (3 * B - A - 3 * C + D) * t ** 3))
+    c = np.concatenate(c + [p[-1:]])
+    best, h, side = np.full(X.shape, 1e9, np.float32), np.zeros(X.shape, np.float32), np.zeros(X.shape, np.float32)
+    for a, b in zip(c[:-1], c[1:]):
+        d = b[:2] - a[:2]
+        L = max(float(d @ d), 1e-6)
+        x0, x1, z0, z1 = min(a[0], b[0]) - 70, max(a[0], b[0]) + 70, min(a[1], b[1]) - 70, max(a[1], b[1]) + 70
+        i0, i1, j0, j1 = (int(np.clip(v + MN / 2, 0, MN)) for v in (x0, x1, z0, z1))
+        if i1 <= i0 or j1 <= j0:
+            continue
+        s = np.s_[j0:j1, i0:i1]
+        t = np.clip(((X[s] - a[0]) * d[0] + (Z[s] - a[1]) * d[1]) / L, 0, 1)
+        e = np.hypot(X[s] - a[0] - d[0] * t, Z[s] - a[1] - d[1] * t)
+        f = e < best[s]
+        best[s] = np.where(f, e, best[s])
+        h[s] = np.where(f, a[2] + (b[2] - a[2]) * t, h[s])
+        side[s] = np.where(f, np.sign((X[s] - a[0]) * d[1] - (Z[s] - a[1]) * d[0]), side[s])
+    return best, h, side
 
 
-def pack_height(outdir):
-    t = (np.arange(HN) + .5) / HN * HS - HS / 2
-    X, Z = np.meshgrid(t, t)                                   # kolom = x glTF, baris = z glTF (= -y mesin)
-    h, l = floor_height(X, -Z)
-    q = np.rint(np.clip((h - LO) / (HI - LO), 0, 1) * 65535).astype(np.uint16)
-    img = np.concatenate([(q >> 8).astype(np.uint8), (q & 255).astype(np.uint8), np.rint(l * 255).astype(np.uint8)])
-    open(os.path.join(outdir, "medan.png"), "wb").write(png_bytes(np.repeat(img[..., None], 3, 2)))
-
-
-# ------------------------------------------------------------------ dinding pit
-def terrain():
-    """Medan luar: dari tepi lantai sampai dinding berjenjang."""
-    nt = 360
-    r = np.r_[np.linspace(56, 100, 23), np.geomspace(102, 420, 130)]
-    a = np.linspace(0, 2 * np.pi, nt + 1)
-    R, A = np.meshgrid(r, a, indexing="ij")
-    x, y = R * np.cos(A), R * np.sin(A)
-    P = np.stack([x, y, np.zeros_like(x)], -1).reshape(-1, 3).astype(np.float32)
-    F_ = lambda k, o, s, g=.5: fbm(P, k, o, s, g).reshape(R.shape) - .5
-    w = F_(.010, 3, 200) * 70 + 24 * np.cos(A - 2.5) + 12 * np.sin(3 * A)
-    start = np.maximum(116 + w, 94)
-    d = R - start + 7 * F_(.06, 4, 205) + 2.6 * F_(.3, 3, 206)
-    bench, face = 30.0, 15.0
+def quarry():
+    """Tinggi (m), tebal kerikil gembur (m), kekerasan awal (m setara kedalaman), kekasaran 0..1. Baris = z glTF, kolom = x."""
+    t = np.arange(MN, dtype=np.float32) - MN / 2
+    X, Z = np.meshgrid(t, t)
+    P = np.stack([X, Z, 0 * X], -1).reshape(-1, 3)
+    f = lambda k, o, s, g=.5: (fbm(P, k, o, s, g).reshape(X.shape) - .5).astype(np.float32)
+    R, A = np.hypot(X, Z), np.arctan2(Z, X)
+    pad = sstep(13, 26, R)
+    n1, n2, n3 = f(.012, 4, 401), f(.045, 4, 402), f(.16, 4, 403)
+    floor = pad * (n1 * 5.0 + n2 * 2.2 + n3 * .55)
+    # dinding berjenjang: muka 13 m, teras 15-22 m; garis tebing berkelok, alur erosi, kaki longsoran
+    rim = 150 + 62 * f(.0045, 3, 410) * 2 + 20 * np.cos(A - 2.2) + 12 * np.sin(3 * A + .7)
+    d = R - rim + 10 * f(.03, 4, 411) + 6.0 * f(.09, 5, 412, .6) + 2.6 * f(.29, 3, 420, .6)
+    face, bench = 13.0, 30.0
     k = d / bench
     lev = np.floor(k)
     fr = k - lev
-    talus = .16 * sstep(-.16, .10, fr) * (fr < .10) + 0                              # kaki longsoran
-    zz = np.where(d > 0, (lev + sstep(.02, .24, fr)) * face, 0)
-    zz = np.minimum(zz, face * (4.4 + 1.3 * np.sin(A + 1)))
-    h0, _ = floor_height(np.clip(x, -63, 63), np.clip(y, -63, 63))
-    sq = np.maximum(np.abs(x), np.abs(y))
-    flat = h0 * sstep(80, 64, sq) + (F_(.045, 3, 210) * 1.5) * sstep(64, 80, sq)
-    n1, n2 = F_(.05, 4, 211), F_(.33, 4, 221)
-    st = sstep(0, 14, d)
-    z = zz * (1 + .10 * n1 * st) + flat * (1 - st) + st * (n1 * 3.0 + n2 * 1.8) - .45 * sstep(63.6, 62.5, sq)       # terselip di bawah lantai yang bisa digali
-    X = np.stack([x, y, z], -1)
-    du, dv = np.gradient(X, axis=0), np.gradient(X, axis=1)
-    dv[:, 0] = dv[:, -1] = X[:, 1] - X[:, -2]
-    N = np.cross(du, dv)
-    N[N[..., 2] < 0] *= -1
-    N = unit(N + [0, 0, 1e-9])
-    # lapisan batuan: pucat, jingga, abu, cokelat seperti foto tambang; alfa warna = kelonggaran
-    b = noise(np.stack([x * .006, y * .006, z * .30 + n1 * 1.6], -1).reshape(-1, 3).astype(np.float32), 1.0, 231).reshape(R.shape)
-    pal = np.array([(.92, .86, .78), (.74, .60, .47), (.60, .56, .52), (.98, .93, .86), (.80, .66, .52)])
-    t = np.clip(b, 0, .9999) * (len(pal) - 1)
-    i = t.astype(int)
-    f = sstep(.25, .75, t - i)[..., None]
-    lay = pal[i] * (1 - f) + pal[i + 1] * f
-    steep = sstep(.95, .70, N[..., 2])[..., None]
-    col = np.array([.86, .84, .80]) * (1 - steep) + lay * steep
-    F = []
-    I, J = np.meshgrid(np.arange(len(r) - 1), np.arange(nt), indexing="ij")
-    q = lambda i, j: (i * (nt + 1) + j).ravel()
-    F = np.concatenate([np.stack([q(I, J), q(I + 1, J), q(I + 1, J + 1)], 1), np.stack([q(I, J), q(I + 1, J + 1), q(I, J + 1)], 1)])
-    return X.reshape(-1, 3), N.reshape(-1, 3), np.stack([x, y], -1).reshape(-1, 2), col.reshape(-1, 3), F
+    st = sstep(.0, .26 + .05 * f(.05, 2, 414), fr) * .93 + .07 * sstep(-.1, .55, fr)
+    zz = np.where(d > 0, (lev + st) * face, 0)
+    top = 58 + 10 * f(.006, 3, 415)
+    zz = np.minimum(zz, top)
+    wall = sstep(.02, .06, fr) * sstep(.34, .24, fr) * (d > 0) * (zz < top - .5)
+    zz = zz + sstep(0, 10, d) * (n2 * 2.4 + n3 * 1.1)
+    talus = np.where((d > -7) & (zz < top - 1), np.maximum(0, 3.6 * (1 - np.abs(np.where(fr > .5, fr - 1, fr) * bench + 1.5) / 6.5)) * (.45 + 1.6 * np.maximum(f(.06, 3, 416) + .25, 0)), 0)
+    talus *= (np.where(fr > .5, fr - 1, fr) * bench < 5)
+    h = floor * (1 - sstep(0, 12, d)) + zz
+    # dataran atas bergelombang dan timbunan sisa galian di kejauhan
+    rise = np.minimum((lev + st) * face * (d > 0), 90) - top                 # seberapa jauh garis tebing sudah terlewati
+    out = sstep(0, 26, rise)
+    h += out * (n1 * 16 + n2 * 4 + 14 * np.maximum(f(.0035, 3, 417), 0))
+    for cx, cz, r, ht in ((330, 250, 110, 26), (-330, 210, 90, 20), (250, -330, 120, 30), (-120, -400, 85, 18)):
+        e = np.hypot(X - cx, (Z - cz) * 1.25) + 90 * n1 + 26 * n2
+        h += np.clip((r - e) * .72, 0, ht) + (e < r - ht) * n3 * 1.2
+    hard = np.where(d > 0, 20.0, 0) * sstep(0, 3, d)
+    rough = .35 + .45 * wall + .2 * sstep(170, 260, R)
+    loose = talus.astype(np.float32)
+    # jalan angkut: dipadatkan, tanggul pengaman di sisi luar, bekas roda dicetak penampil
+    for pts, w in ((ROAD, 13.0), (ROAD2, 9.0)):
+        e, hr, side = _polyline(X, Z, pts)
+        q = sstep(w + 1.5, w - 1.5, e)
+        near0 = 1 - sstep(24, 12, R)
+        cut = sstep(w + 26, w, e)
+        base = hr + (h - hr) * (1 - cut)
+        lim = np.maximum(e - w, 0) * 1.05
+        h = np.where(e < w + 60, np.clip(h, hr - lim * .9, hr + lim * 1.6), h) * 1
+        h = h * (1 - q) + (hr + n3 * .16) * q
+        berm = 1.9 * np.exp(-((e - w - 2.2) / 1.7) ** 2) * (hr > 1.2) * (1 + 1.2 * n3) + .55 * np.exp(-((e - w - 1.4) / 1.1) ** 2) * (hr <= 1.2) * near0 * np.maximum(0, 1 + 2 * n2)
+        loose = loose * (1 - q) + np.maximum(berm, 0)
+        hard = np.where(q > .5, np.maximum(hard, 2.0), hard)
+        rough = rough * (1 - q) + .10 * q
+    # tumpukan kerikil: kerucut dan punggungan dengan lereng sudut diam, puncak membulat
+    for i, (cx, cz, ht, L, a) in enumerate(HEAPS):
+        c, s_ = np.cos(a), np.sin(a)
+        u, v = (X - cx) * c + (Z - cz) * s_, -(X - cx) * s_ + (Z - cz) * c
+        e = np.hypot(np.maximum(np.abs(u) - L, 0), v) * (1 + .16 * f(.05, 2, 430 + i) * 2)
+        q = ht - e * .735 + n3 * 1.0 + .6 * f(.3, 2, 450 + i)
+        q = np.where(q > ht - 1.2, ht - 1.2 + 1.2 * np.tanh((q - ht + 1.2) / 1.2), q)
+        loose = np.maximum(loose, np.clip(q, 0, None))
+    loose *= sstep(9, 15, R)
+    rough = np.where(loose > .2, .75, rough)
+    h = h * pad + 0 * h
+    return h.astype(np.float32), loose.astype(np.float32), hard.astype(np.float32), rough.astype(np.float32)
+
+
+def pack_quarry(outdir):
+    h, l, k, r = quarry()
+    q = np.rint(np.clip((h - LO) / (HI - LO), 0, 1) * 65535).astype(np.uint16)
+    u8 = lambda a: np.rint(np.clip(a, 0, 1) * 255).astype(np.uint8)
+    # empat bidang ditumpuk: tinggi atas, tinggi bawah, gembur (0-16 m, akar supaya tipis tetap halus), keras (4 bit) + kasar (4 bit)
+    img = np.concatenate([(q >> 8).astype(np.uint8), (q & 255).astype(np.uint8), u8(np.sqrt(l / 16)), (np.rint(np.clip(k / 2, 0, 15)).astype(np.uint8) << 4) | np.rint(np.clip(r, 0, 1) * 15).astype(np.uint8)])
+    open(os.path.join(outdir, "tambang.png"), "wb").write(png_bytes(np.repeat(img[..., None], 3, 2)))
+    return h, l
 
 
 def rock(seed, sub=2):
@@ -132,29 +153,28 @@ def rock(seed, sub=2):
     return T, np.repeat(N[:, None], 3, 1), uv * .45
 
 
-def rock_library():
-    """Delapan bongkah bersudut (~1 m); disebar dan didudukkan penampil di atas medan."""
-    out = []
-    for k in range(8):
-        T, N, uv = rock(k, 2)
-        # permukaan pecah: geser titik menurut noise supaya rusuk tak lurus sempurna
-        Q = T.reshape(-1, 3)
+def stone(k, sub):
+    """Satu batu pecah bersudut, radius rata-rata 1; sub = kehalusan (0: 20 segitiga, 1: 80, 2: 320)."""
+    T, N, uv = rock(k, sub)
+    Q = T.reshape(-1, 3)
+    if sub:
         d = (fbm(Q.astype(np.float32), 2.4, 4, 300 + k, .6) - .5)[:, None]
         Q = Q * (1 + .34 * d)
-        T = Q.reshape(-1, 3, 3)
-        fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
-        ok = np.linalg.norm(fn, axis=1) > 1e-9
-        T, fn = T[ok], fn[ok]
-        key = np.rint(T.reshape(-1, 3) * 1e4).astype(np.int64)
-        _, inv = np.unique(key, axis=0, return_inverse=True)
-        inv = inv.ravel()
-        fu = np.repeat(unit(fn), 3, 0)
-        vn = np.zeros((inv.max() + 1, 3))
-        np.add.at(vn, inv, np.repeat(fn, 3, 0))
-        n = unit(vn)[inv]
-        n = np.where(((n * fu).sum(1) > .955)[:, None], n, unit(n * .15 + fu))                    # rusuk tajam tetap tajam
-        out.append((T.reshape(-1, 3), n))
-    return out
+    Q = Q / np.linalg.norm(Q, axis=1).mean()
+    T = Q.reshape(-1, 3, 3)
+    fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    ok = np.linalg.norm(fn, axis=1) > 1e-9
+    T, fn = T[ok], fn[ok]
+    fu = np.repeat(unit(fn), 3, 0)
+    if sub < 1:
+        return T.reshape(-1, 3), fu
+    _, inv = np.unique(np.rint(T.reshape(-1, 3) * 1e4).astype(np.int64), axis=0, return_inverse=True)
+    inv = inv.ravel()
+    vn = np.zeros((inv.max() + 1, 3))
+    np.add.at(vn, inv, np.repeat(fn, 3, 0))
+    n = unit(vn)[inv]
+    n = np.where(((n * fu).sum(1) > .94)[:, None], n, unit(n * .15 + fu))                    # rusuk tajam tetap tajam
+    return T.reshape(-1, 3), n
 
 
 def person(p=(9.2, 6.9), yaw=200):
@@ -208,11 +228,11 @@ def contact(n=(260, 200)):
 def main(outdir=None):
     outdir = outdir or os.path.join(os.path.dirname(__file__), "web", "model")
     os.makedirs(outdir, exist_ok=True)
-    pack_height(outdir)
+    pack_quarry(outdir)
     open(os.path.join(outdir, "kontak.png"), "wb").write(png_bytes(contact()))
     g = GLB("r9800.scene (Python + NumPy)")
     plain = lambda n, c, r=.95: g.add("materials", dict(name=n, pbrMetallicRoughness=dict(baseColorFactor=[*c, 1], metallicFactor=0, roughnessFactor=r)))
-    wall, mrock, mload = plain("dinding", (1, 1, 1)), plain("batu", (.5, .46, .41)), plain("tanah", (.42, .36, .29))
+    mrock = plain("batu", (.5, .46, .41))
     kids = []
 
     def mesh(name, P, N, mat, C=None, I=None, swap=C3):
@@ -226,25 +246,28 @@ def main(outdir=None):
 
     def add(name, prims):
         kids.append(g.add("nodes", dict(name=name, mesh=g.add("meshes", dict(name=name, primitives=prims)))))
-    X, N, _, col, F = terrain()
-    add("medan", [mesh("medan", X, N, wall, col, F)])
-    for k, (P, n) in enumerate(rock_library()):
-        _, i0, inv = np.unique(np.rint(np.c_[P, n] * 1e4).astype(np.int64), axis=0, return_index=True, return_inverse=True)
-        add(f"batu_{k}", [mesh("batu", P[i0], n[i0], mrock, I=inv.ravel())])
-    # muatan bucket: koordinat relatif terhadap pin bucket supaya bisa digantungkan ke simpul `bucket`
-    from .bucket import load
-    from .spec import PV
-    prims = []
-    for (P, NN, U, CC, I), mt in zip(load(), (mload, mrock)):
-        prims.append(mesh("muatan", P - [PV["bucket"][0], 0, PV["bucket"][1]], NN, mt, CC, I))
-    add("muatan", prims)
+    # tiga kehalusan: bongkah, batu terbang/lepas, dan kerikil serak; lalu gugus = segenggam kerikil yang jatuh bersama
+    for k in range(4):
+        rg, L = np.random.default_rng(70 + k), []
+        for j in range(7):
+            P, nn = stone(20 + (k + j) % 6, 0)
+            c = unit(rg.normal(size=(1, 3)))[0] * rg.uniform(.35, 1.45) * [1, .7, 1]
+            L.append((P * rg.uniform(.28, .72) + c, nn))
+        P, nn = np.concatenate([a for a, _ in L]), np.concatenate([b for _, b in L])
+        _, i0, inv = np.unique(np.rint(np.c_[P, nn] * 1e4).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+        add(f"gugus_{k}", [mesh("batu", P[i0], nn[i0], mrock, I=inv.ravel())])
+    for name, sub, n in (("bongkah", 2, 4), ("batu", 1, 4), ("kerikil", 0, 4)):
+        for k in range(n):
+            P, nn = stone(k + (20 if sub == 0 else 0), sub)
+            _, i0, inv = np.unique(np.rint(np.c_[P, nn] * 1e4).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+            add(f"{name}_{k}", [mesh("batu", P[i0], nn[i0], mrock, I=inv.ravel())])
     P, NN, CC = person()
     lin = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
     add("pekerja", [mesh("pekerja", P, NN, plain("pekerja", (1, 1, 1), .8), lin(CC))])
     g.j["scenes"][0]["nodes"] = kids
     p = os.path.join(outdir, "scene.glb")
     g.save(p)
-    print(f"{p}: {os.path.getsize(p) / 1e6:.1f} MB, medan.png {os.path.getsize(os.path.join(outdir, 'medan.png')) / 1e6:.2f} MB")
+    print(f"{p}: {os.path.getsize(p) / 1e6:.1f} MB, tambang.png {os.path.getsize(os.path.join(outdir, 'tambang.png')) / 1e6:.2f} MB")
 
 
 if __name__ == "__main__":

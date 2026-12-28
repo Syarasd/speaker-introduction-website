@@ -3,11 +3,10 @@ import * as T from 'three';
 
 const LAP = ['paint', 'rust', 'steel', 'dirt', 'rubber', 'leather', 'plastic', 'fabric', 'tread', 'speckle'], TAN = ['dirt', 'trail', 'gravel', 'wall', 'rock'];
 const U = { uDC: { value: null }, uDN: { value: null }, uRata: { value: [] } }, G = {};
-export const bagi = { uTinggi: { value: null }, uKontak: { value: null }, uMesin: { value: new T.Matrix4() }, uGeser: { value: new T.Vector2() } };
 
 export async function muatBahan(kecil, maju) {
   const info = await (await fetch('./model/detail/info.json')).json(), n = kecil ? 512 : 1024;
-  U.uRata.value = LAP.map(k => new T.Vector3(...info['m_' + k].rata));
+  RT.push(...TAN.map(k => new T.Vector3(...info['g_' + k].rata))); U.uRata.value = LAP.map(k => new T.Vector3(...info['m_' + k].rata));
   const gambar = async f => createImageBitmap(await (await fetch(`./model/detail/${f}.jpg`)).blob(), { colorSpaceConversion: 'none' });
   const susun = async (t, srgb) => {
     const data = new Uint8Array(n * n * 4 * LAP.length), c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true });
@@ -65,51 +64,87 @@ export function lapis(m, topeng) {
   m.customProgramCacheKey = () => 'lapis';
 }
 
-// ---------------------------------------------------------------- tanah: jenis = lantai | dinding | batu | muatan
-const PARS = `uniform sampler2D gC0, gN0, gC1, gN1, gC2, gN2, gC3, gN3, gC4, gN4; uniform mat3 normalMatrix; varying vec3 vWP; varying vec3 vWN; vec3 tG, tC; float tR;
+// ---------------------------------------------------------------- tanah: jenis = medan | batu | serak | muatan. Satu palet lapisan untuk semuanya.
+export const bagi = {
+  tA: { value: null }, tB: { value: null }, tA1: { value: null }, tB1: { value: null }, tA2: { value: null }, tB2: { value: null }, uJ1: { value: new T.Vector4(0, 0, 1, 0) }, uWin: { value: new T.Vector2() }, uPusat: { value: new T.Vector2() }, uDekat: { value: new T.Vector3(0, 0, 128) },
+  uKontak: { value: null }, uMesin: { value: new T.Matrix4() }, uLangit: { value: null }, uLg: { value: new T.Vector4(0, 0, 256, 1) }, uLap: { value: [] }, uMata: { value: new T.Vector3() }, uSerak: { value: new T.Vector4() }, uSisa: { value: 0 },
+};
+// tinggi dan sifat tanah: jendela dekat 12,5 cm (berputar), peta 1 m, peta 8 m; dipadu mulus menurut jarak
+const AMBIL = `
+  uniform highp sampler2D tA, tB, tA1, tB1, tA2, tB2; uniform vec4 uJ1; uniform vec2 uWin;
+  vec2 dA(vec2 p) { vec2 u = p * 8., f = floor(u), w = u - f; ivec2 i = ivec2(f) & 1023, j = (i + 1) & 1023; return mix(mix(texelFetch(tA, i, 0).rg, texelFetch(tA, ivec2(j.x, i.y), 0).rg, w.x), mix(texelFetch(tA, ivec2(i.x, j.y), 0).rg, texelFetch(tA, j, 0).rg, w.x), w.y); }
+  vec2 jA(highp sampler2D t, vec2 c, float s, vec2 p) { vec2 u = clamp((p - c) / s + 256., 0., 510.99), f = floor(u), w = u - f; ivec2 i = ivec2(f), j = i + 1; return mix(mix(texelFetch(t, i, 0).rg, texelFetch(t, ivec2(j.x, i.y), 0).rg, w.x), mix(texelFetch(t, ivec2(i.x, j.y), 0).rg, texelFetch(t, j, 0).rg, w.x), w.y); }
+  float kb(vec2 p) { vec2 d = abs(p - uWin); return smoothstep(50., 58., max(d.x, d.y)); }
+  float kj(vec2 p) { vec2 d = abs(p - uJ1.xy); return smoothstep(215., 245., max(d.x, d.y)); }
+  vec2 tanahA(vec2 p) { float b = kb(p); vec2 a = vec2(0.); if (b < 1.) a = dA(p); if (b > 0.) { float k = kj(p); vec2 j = vec2(0.); if (k < 1.) j = jA(tA1, uJ1.xy, uJ1.z, p); if (k > 0.) j = mix(j, jA(tA2, vec2(0.), 8., p), k); a = mix(a, j, b); } return a; }
+  vec4 tanahB(vec2 p, float b) { b = max(b, kb(p)); vec4 a = vec4(0.); if (b < 1.) a = textureLod(tB, (p * 8. + .5) / 1024., 0.); if (b > 0.) { float k = kj(p); vec4 j = vec4(0.); if (k < 1.) j = textureLod(tB1, ((p - uJ1.xy) / uJ1.z + 256.5) / 512., 0.); if (k > 0.) j = mix(j, textureLod(tB2, (p / 8. + 256.5) / 512., 0.), k); a = mix(a, j, b); } return a; }`;
+const WARNA = `
+  uniform sampler2D gC0, gN0, gC1, gN1, gC2, gN2, gC3, gN3, gC4, gN4; uniform vec3 uRt[5]; uniform vec3 uLap[6]; vec3 tG, tC; float tR;
   void satu(sampler2D C, sampler2D N, vec2 u, float w, vec3 A, vec3 B, inout vec3 c, inout vec3 g, inout float h) { vec3 n = texture2D(N, u).rgb; vec2 q = (n.rg - .5) * 3.; c += w * texture2D(C, u).rgb; g += w * (q.x * A + q.y * B); h += w * n.b; }
-  void rata(sampler2D C, sampler2D N, vec2 p, float S, float t, out vec3 c, out vec3 g, out float h) { float k = cos(t), s = sin(t); vec2 u = vec2(k * p.x + s * p.y, -s * p.x + k * p.y) / S; c = vec3(0.); g = vec3(0.); h = 0.; satu(C, N, u, 1., vec3(k, 0., s), vec3(s, 0., -k), c, g, h); }
-  void tiga(sampler2D C, sampler2D N, vec3 p, vec3 n, float S, out vec3 c, out vec3 g, out float h) { vec3 w = pow(abs(n), vec3(5.)); w /= w.x + w.y + w.z; c = vec3(0.); g = vec3(0.); h = 0.; p /= S;
-    satu(C, N, vec2(p.z, -p.y), w.x, vec3(0., 0., 1.), vec3(0., 1., 0.), c, g, h); satu(C, N, p.xz, w.y, vec3(1., 0., 0.), vec3(0., 0., -1.), c, g, h); satu(C, N, vec2(p.x, -p.y), w.z, vec3(1., 0., 0.), vec3(0., 1., 0.), c, g, h); }
-  float bobot(float ha, float hb, float t) { return smoothstep(-.18, .18, hb * .8 - ha * .8 + (t - .5) * 2.2); }   // campuran menurut tinggi butir
-  vec3 pudar(vec3 c, float k) { return mix(vec3(dot(c, vec3(.3, .59, .11))) * vec3(1.05, 1., .93), c, k); }
-  void lantai(vec2 p, float lepas) {
-    vec3 a, b, ga, gb; float ha, hb; float n1 = texture2D(gN0, p / 47.).b, n2 = texture2D(gN0, p.yx / 19. + .3).b, n3 = texture2D(gN1, p / 83. + .6).b;
-    rata(gC0, gN0, p, 3.1, 0., a, ga, ha); rata(gC0, gN0, p, 5.3, .9, b, gb, hb); float w = smoothstep(.35, .65, n1); a = mix(a, b, w); ga = mix(ga, gb, w); ha = mix(ha, hb, w);
-    rata(gC1, gN1, p, 2.9, .4, b, gb, hb); b = pudar(b, .55) * .92; float L = max(lepas, 0.); w = bobot(ha, hb, .16 + .34 * smoothstep(.25, .95, n2) + .85 * L); a = mix(a, b, w); ga = mix(ga, gb * 1.15, w); ha = mix(ha, hb, w);
-    rata(gC2, gN2, p, 2.3, .15, b, gb, hb); w = bobot(ha, hb, .06 + .34 * smoothstep(.35, .95, n3) * (1. - L)); a = mix(a, b * vec3(1.5, 1.33, 1.12), w); ga = mix(ga, gb, w);
-    a *= .90 + .20 * n2; a *= mix(1., .74 + .2 * n1, L); a = mix(a, a * 1.16 + .012, max(-lepas, 0.)); ga *= 1. - .55 * max(-lepas, 0.);
-    tC = pudar(a, .72) * vec3(1.10, 1.05, 1.0); tG = ga; tR = .94 - .10 * max(-lepas, 0.); }`;
+  void rata(sampler2D C, sampler2D N, vec2 p, float S, float t, vec3 m, out vec3 c, out vec3 g, out float h) { float k = cos(t), s = sin(t); vec2 u = vec2(k * p.x + s * p.y, -s * p.x + k * p.y) / S; c = vec3(0.); g = vec3(0.); h = 0.; satu(C, N, u, 1., vec3(k, 0., s), vec3(s, 0., -k), c, g, h); c /= m; }
+  void tiga(sampler2D C, sampler2D N, vec3 p, vec3 n, float S, vec3 m, out vec3 c, out vec3 g, out float h) { vec3 w = pow(abs(n), vec3(5.)); w = max(w / (w.x + w.y + w.z) - .04, 0.); w /= w.x + w.y + w.z; c = vec3(0.); g = vec3(0.); h = 0.; p /= S;
+    satu(C, N, vec2(p.z, -p.y), w.x, vec3(0., 0., 1.), vec3(0., 1., 0.), c, g, h); satu(C, N, p.xz, w.y, vec3(1., 0., 0.), vec3(0., 0., -1.), c, g, h); satu(C, N, vec2(p.x, -p.y), w.z, vec3(1., 0., 0.), vec3(0., 1., 0.), c, g, h); c /= m; }
+  float bobot(float ha, float hb, float t) { return smoothstep(-.18, .18, hb * .8 - ha * .8 + (t - .5) * 2.2); }
+  vec3 abu(vec3 c, float k) { return mix(vec3(dot(c, vec3(.3, .59, .11))), c, k); }
+  // warna dasar per lapisan; batuan dalam berlapis menurut ketinggian dengan tiga derau tak sebanding sehingga tak pernah berulang
+  vec3 lapisan(float l, vec3 p) {
+    vec3 c = mix(uLap[0], uLap[1], smoothstep(0., 1., l)); c = mix(c, uLap[2], smoothstep(1., 2., l)); float k = smoothstep(2., 3., l);
+    if (k > 0.) { float w = p.y + 1.7 * (textureLod(gN0, p.xz / 61., 3.).b - .5) + p.x * .045; float a = textureLod(gN0, vec2(w * .0173 + p.z * .0007, w * .0061 + .3), 2.).b, b = textureLod(gN1, vec2(w * .0531 + .7, p.x * .0009 + w * .0117), 2.).b, d = textureLod(gN2, vec2(w * .171, w * .0239 + p.z * .002), 1.).b; vec3 r = mix(uLap[3], uLap[4], smoothstep(.35, .7, a)); r = mix(r, uLap[5], smoothstep(.55, .82, b) * .8); r *= .84 + .32 * d; c = mix(c, r, k); }
+    return c; }
+  vec3 basah(vec3 c, float s) { return mix(c, abu(c, 1.18) * .50, s); }`;
 
 export function tanah(m, jenis, opt = {}) {
-  const I = jenis === 'batu';
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, G, bagi);
-    let v = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;' + (jenis === 'lantai' ? 'uniform sampler2D uTinggi; uniform vec2 uGeser; float hg(vec2 p) { return texture2D(uTinggi, p / 128. + .5).r; }' : '') + (I ? 'varying mat3 vIM;' : ''));
-    if (jenis === 'lantai') v = v.replace('#include <beginnormal_vertex>', 'vec2 gp = position.xz + uGeser; float e = .25; vec3 objectNormal = normalize(vec3(hg(gp - vec2(e, 0.)) - hg(gp + vec2(e, 0.)), 2. * e, hg(gp - vec2(0., e)) - hg(gp + vec2(0., e))));').replace('#include <begin_vertex>', 'vec3 transformed = vec3(gp.x, hg(gp), gp.y); vWP = transformed; vWN = objectNormal;');
-    else v = v.replace('#include <begin_vertex>', `#include <begin_vertex>\n vWP = position; vWN = normal;${I ? ' vIM = mat3(instanceMatrix); vWP += float(gl_InstanceID) * .73;' : ''}`);
-    s.vertexShader = v;
+    Object.assign(s.uniforms, G, bagi, { uRt: { value: RT } }, opt); let v = s.vertexShader, f = s.fragmentShader, tambahV = 'varying vec3 vWP; varying vec3 vWN; varying vec4 vT;', isiV = '';
+    if (jenis === 'medan') {
+      tambahV += AMBIL + 'uniform vec2 uPusat; attribute vec2 tepi; uniform float uSisa;';
+      v = v.replace('#include <beginnormal_vertex>', 'vec2 gp = position.xz + uPusat; float gh = tanahA(gp).r; if (tepi.x + tepi.y > 0.) gh = .5 * (tanahA(gp + tepi).r + tanahA(gp - tepi).r); vec4 gb = tanahB(gp, 0.); vec3 objectNormal = normalize(vec3(-gb.x, 1., -gb.y));').replace('#include <begin_vertex>', 'vec3 transformed = vec3(gp.x, gh - position.y, gp.y); vWP = transformed; vWN = objectNormal; vT = vec4(0.);');
+    } else if (jenis === 'batu') {
+      tambahV += 'attribute vec4 iP, iQ, iT; varying mat3 vIM; vec3 qr(vec4 q, vec3 a) { return a + 2. * cross(q.xyz, cross(q.xyz, a) + q.w * a); }';
+      v = v.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = qr(iQ, normal);').replace('#include <begin_vertex>', 'vec3 sk = vec3(1. + .30 * sin(iT.z * 37.), .74 + .22 * sin(iT.z * 91.), 1.); vec3 transformed = iP.xyz + qr(iQ, position * iP.w * sk); vWP = position * iP.w * sk + iT.z * 7.3; vWN = normal; vIM = mat3(qr(iQ, vec3(1., 0., 0.)), qr(iQ, vec3(0., 1., 0.)), qr(iQ, vec3(0., 0., 1.))); vT = vec4(iT.xy, iP.y, iP.w); vPos = iP.xyz;'); tambahV += 'varying vec3 vPos;';
+    } else if (jenis === 'serak') {
+      tambahV += AMBIL + `uniform vec4 uSerak; varying mat3 vIM; varying vec3 vPos; vec3 qr(vec4 q, vec3 a) { return a + 2. * cross(q.xyz, cross(q.xyz, a) + q.w * a); } vec4 acak(vec2 c) { vec4 q = fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)), dot(c, vec2(73.7, 157.1)))) * 43758.5453); return q; }`;
+      v = v.replace('#include <beginnormal_vertex>', `float g = uSerak.z, sisi = uSerak.w; vec2 sel = floor(uSerak.xy / g) + vec2(mod(float(gl_InstanceID), sisi), floor(float(gl_InstanceID) / sisi)) - floor(sisi * .5); vec4 ac = acak(mod(sel, 4096.)), ad = acak(mod(sel, 4096.) + 57.3); vec2 gp = (sel + ac.xy) * g; vec2 ga = tanahA(gp); vec4 gb = tanahB(gp, 0.); float jr = length(gp - uSerak.xy) / (g * sisi * .5);
+        float uk = (.022 + .10 * ad.x * ad.x * ad.x) * smoothstep(1., .72, jr) * step(ac.z, .55 + .45 * max(gb.z, 0.) + .4 * min(gb.z, 0.)) * step(length(gb.xy), 2.2); vec4 q = normalize(vec4(ac.zw, ad.yz) - .5 + 1e-4); vec3 objectNormal = qr(q, normal);`)
+        .replace('#include <begin_vertex>', 'vec3 sk = vec3(1., .72, .9) * uk; vPos = vec3(gp.x, ga.r + uk * .22, gp.y); vec3 transformed = vPos + qr(q, position * sk); vWP = position * sk * 1.6 + ad.w * 9.; vWN = normal; vIM = mat3(qr(q, vec3(1., 0., 0.)), qr(q, vec3(0., 1., 0.)), qr(q, vec3(0., 0., 1.))); vT = vec4(ga.g, gb.w, vPos.y, uk);');
+    } else v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWP = position; vWN = normal; vT = vec4(sifat, 0., 0.); vPos = (modelMatrix * vec4(position, 1.)).xyz;').replace('#include <common>', '#include <common>\nattribute vec2 sifat; varying vec3 vPos;');
+    s.vertexShader = v.replace('#include <common>', '#include <common>\n' + tambahV);
     const isi = {
-      lantai: `vec4 t0 = texture2D(uTinggi, vWP.xz / 128. + .5); lantai(vWP.xz, t0.g); float q = .11;
-        vec3 nn = normalize(vec3(texture2D(uTinggi, (vWP.xz - vec2(q, 0.)) / 128. + .5).r - texture2D(uTinggi, (vWP.xz + vec2(q, 0.)) / 128. + .5).r, 2. * q, texture2D(uTinggi, (vWP.xz - vec2(0., q)) / 128. + .5).r - texture2D(uTinggi, (vWP.xz + vec2(0., q)) / 128. + .5).r));
-        if (nn.y < .86) { vec3 a, g; float h; tiga(gC1, gN1, vWP, nn, 2.9, a, g, h); float w = smoothstep(.86, .66, nn.y); tC = mix(tC, pudar(a, .5) * .80, w); tG = mix(tG, g, w); }
-        tN = nn; vec4 mp = uMesin * vec4(vWP, 1.); vec2 ku = vec2(mp.x / 26. + .5, mp.z / 20. + .5); if (ku.x > 0. && ku.x < 1. && ku.y > 0. && ku.y < 1.) kontak = 1. - texture2D(uKontak, ku).a * smoothstep(1.2, .3, abs(mp.y));`,
-      dinding: `vec3 a, g, b, gb; float h, hb; vec3 nn = normalize(vWN); tN = nn; tiga(gC3, gN3, vWP, nn, 11., a, g, h); tiga(gC3, gN3, vWP + 3.7, nn, 3.4, b, gb, hb); a = pudar(a, .42) * 1.15; a *= mix(vec3(1.), pudar(b, .3) / .16, .55); g = g * 1.3 + gb * .8;
-        lantai(vWP.xz, .35); float w = smoothstep(.72, .93, nn.y + (h - .5) * .25); tC = mix(a * vColor.rgb * 1.75, tC * mix(vec3(1.), vColor.rgb * 1.15, .5), w); tG = mix(g, tG, w);`,
-      batu: `vec3 a, g, b, gb; float h, hb; vec3 nn = normalize(vWN); tN = nn; tiga(gC4, gN4, vWP, nn, 2.2, a, g, h); tiga(gC3, gN3, vWP, nn, 1.7, b, gb, hb); tC = pudar(mix(a * .80, b * 1.25, .4), .5); tG = g * 1.1 + gb * .6; tR = .88;`,
-      muatan: `vec3 a, g; float h; vec3 nn = normalize(vWN); tN = nn; tiga(gC1, gN1, vWP, nn, 2.4, a, g, h); tC = pudar(a, .5) * .78; tG = g * 1.2; tR = .95;`
-    }[jenis];
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + (jenis === 'lantai' ? 'uniform sampler2D uTinggi, uKontak; uniform mat4 uMesin;' : '') + (I ? 'varying mat3 vIM;' : '') + PARS)
-      .replace('#include <map_fragment>', `vec3 tN; float kontak = 1.; tR = .95; ${isi} diffuseColor.rgb = tC * ${(opt.terang || 1).toFixed(2)};`).replace('#include <color_fragment>', '')
+      medan: `vec2 xz = vWP.xz; float jm = distance(cameraPosition, vWP), lod = smoothstep(55., 150., jm); if (uSisa > 0.) { vec2 sd = abs(xz - uDekat.xy); if (max(sd.x, sd.y) < uDekat.z - 1.) discard; }
+        vec4 gb = tanahB(xz, lod); float lap = tanahA(xz).g; vec3 nn = normalize(vec3(-gb.x, 1., -gb.y)); tN = nn; float lepas = max(gb.z, 0.), padat = max(-gb.z, 0.), segar = gb.w;
+        vec3 tBesar = vec3(0.); float n1 = texture2D(gN0, xz / 47.).b, n2 = texture2D(gN0, xz.yx / 19. + .3).b, n3 = texture2D(gN1, xz / 83. + .6).b; vec3 a, b, ga, gd; float ha, hb;
+        // kerikil: dua pindaian pada skala nyata, masing-masing dua putaran, dipadu menurut tinggi butir
+        rata(gC2, gN2, xz, 2.3, .15, uRt[2], a, ga, ha); rata(gC2, gN2, xz, 3.7, 1.3, uRt[2], b, gd, hb); float w = smoothstep(.3, .7, n1); a = mix(a, b, w); ga = mix(ga, gd, w); ha = mix(ha, hb, w); a = abu(a, .55);
+        rata(gC1, gN1, xz, 2.9, .4, uRt[1], b, gd, hb); w = bobot(ha, hb, .20 + .42 * smoothstep(.3, .8, n2) + .30 * lepas - .45 * padat); a = mix(a, abu(b, .75), w); ga = mix(ga, gd * 1.15, w); ha = mix(ha, hb, w);
+        rata(gC0, gN0, xz, 3.1, .9, uRt[0], b, gd, hb); float halus = clamp(.12 + .30 * smoothstep(.45, .9, n3) + .75 * padat + .40 * smoothstep(1.2, 2., lap) * (1. - smoothstep(2.2, 2.8, lap)) - .5 * lepas, 0., 1.); w = bobot(ha, hb, halus); a = mix(a, b, w); ga = mix(ga, gd * .9, w); ha = mix(ha, hb, w);
+        // dari jauh butir halus rata, jadi bongkah kasar 0,3-1 m mengambil alih supaya tumpukan tak tampak seperti pasir
+        float jauhW = smoothstep(10., 42., jm) * (1. - smoothstep(170., 340., jm)); if (jauhW > 0.) { vec3 c, gc; float hc; rata(gC2, gN2, xz, 13.7, .7, uRt[2], c, gc, hc); vec3 c2, gc2; float hc2; rata(gC1, gN1, xz, 21.3, 2.1, uRt[1], c2, gc2, hc2); float wk = jauhW * (1. - .7 * padat); a *= mix(vec3(1.), abu(c, .3) * mix(vec3(1.), abu(c2, .3), .6), wk * .75); tBesar = (gc * 1.1 + gc2 * .8) * wk; }
+        ga *= 1. - .45 * padat; float curam = smoothstep(.88, .70, nn.y), batuan = smoothstep(2.2, 2.9, lap) * (1. - lepas);
+        if (curam > 0. || batuan > 0.) { vec3 c, gc, d, ge; float hc, hd; tiga(gC3, gN3, vWP, nn, 7.5, uRt[3], c, gc, hc); tiga(gC3, gN3, vWP + 3.7, nn, 2.6, uRt[3], d, ge, hd); c = abu(c, .35) * mix(vec3(1.), abu(d, .3), .6); gc = gc * 1.2 + ge * .8; vec3 e, gf; float he; tiga(gC1, gN1, vWP, nn, 2.9, uRt[1], e, gf, he); e = mix(abu(e, .7), c, batuan); gf = mix(gf * 1.2, gc, batuan); float k = max(curam, batuan * .85); a = mix(a, e, k); ga = mix(ga, gf, k); tBesar *= 1. - k; if (jauhW > 0. && k > .1) { vec3 c3, g3; float h3; tiga(gC3, gN3, vWP, nn, 24., uRt[3], c3, g3, h3); a *= mix(vec3(1.), abu(c3, .4), .8 * jauhW * k); tBesar += g3 * 1.3 * jauhW * k; } }
+        vec3 dasarW = lapisan(lap, vWP); a = mix(a, a * a * .5 + .5 * a, .2); tC = dasarW * a * (.86 + .28 * n2) * (1. + .10 * (n1 - .5)); tC = mix(tC, tC * 1.10 + .008, padat * (1. - segar)); segar = clamp(segar + .22 * smoothstep(.75, .35, ha) * segar, 0., 1.); tC = basah(tC, segar * .92);
+        tR = mix(.96, .74, segar) - .06 * padat; float ld = smoothstep(18., 90., jm); tG = ga * (1. - .75 * ld) + tBesar;
+        vec4 mp = uMesin * vec4(vWP, 1.); vec2 ku = vec2(mp.x / 26. + .5, mp.z / 20. + .5); if (ku.x > 0. && ku.x < 1. && ku.y > 0. && ku.y < 1.) kontak = 1. - texture2D(uKontak, ku).a * smoothstep(1.2, .3, abs(mp.y)); posisi = vWP;`,
+      batu: `vec3 a, g, b, gb2; float h, hb; vec3 nn = normalize(vWN); tN = nn; float S = max(vT.w * 2.4, .35); tiga(gC4, gN4, vWP, nn, S * 1.4, uRt[4], a, g, h); tiga(gC3, gN3, vWP, nn, S, uRt[3], b, gb2, hb); posisi = vPos; vec3 c = lapisan(min(vT.x, 2.95), vPos); float ac = fract(sin(dot(vWP, vec3(0.)) + vT.w * 913.7) * 437.5); tC = c * mix(abu(a, .5), abu(b, .35), .5) * (.80 + .50 * fract(vT.w * 71.3)); tC = basah(tC, clamp(vT.y, 0., 1.) * .8); tG = g * .8 + gb2 * .5; tR = mix(.93, .72, vT.y);`,
+      serak: `vec3 nn = normalize(vWN); tN = nn; vec3 a, g; float h; tiga(gC4, gN4, vWP * 3., nn, .8, uRt[4], a, g, h); posisi = vPos; tC = lapisan(min(vT.x, 2.95), vPos) * abu(a, .5) * (.72 + .62 * fract(vT.w * 531.7)); tC = basah(tC, clamp(vT.y, 0., 1.) * .8); tG = g * .5; tR = mix(.94, .74, vT.y);`,
+      muatan: `vec3 a, g, b, gd; float h, hb; vec3 nn = normalize(vWN); tN = nn; tiga(gC1, gN1, vWP, nn, 2.4, uRt[1], a, g, h); tiga(gC2, gN2, vWP + .7, nn, 1.9, uRt[2], b, gd, hb); float w = bobot(h, hb, .35); a = mix(abu(a, .75), abu(b, .55), w); g = mix(g * 1.2, gd, w); posisi = vPos; tC = lapisan(min(vT.x, 2.95), vPos) * a; tC = basah(tC, vT.y * .92); tG = g * 1.2; tR = mix(.96, .74, vT.y);`,
+    }[jenis === 'bongkah' ? 'batu' : jenis], putar = jenis === 'batu' || jenis === 'serak';
+    f = f.replace('#include <common>', '#include <common>\nuniform mat3 normalMatrix; varying vec3 vWP; varying vec3 vWN; varying vec4 vT;' + (putar ? 'varying mat3 vIM;' : '') + (jenis === 'medan' ? AMBIL + 'uniform sampler2D uKontak; uniform mat4 uMesin; uniform vec3 uDekat; uniform float uSisa;' : 'varying vec3 vPos;') + 'uniform sampler2D uLangit; uniform vec4 uLg;' + WARNA)
+      .replace('#include <map_fragment>', `vec3 tN, posisi; float kontak = 1.; tR = .95; ${isi} diffuseColor.rgb = tC;`).replace('#include <color_fragment>', '')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = tR;')
-      .replace('#include <normal_fragment_maps>', `normal = normalize(normalMatrix * ${I ? '(vIM * ' : '('}normalize(tN + tG * ${(opt.kasar || 1).toFixed(2)})));`)
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= kontak; reflectedLight.directDiffuse *= .55 + .45 * kontak;');
+      .replace('#include <normal_fragment_maps>', `normal = normalize(normalMatrix * ${putar ? '(vIM * ' : jenis === 'muatan' ? '(' : '('}normalize(tN + tG)));`)
+      .replace('#include <aomap_fragment>', `vec4 lg = texture2D(uLangit, clamp((posisi.xz - uLg.xy) / uLg.z + .5, .004, .996)); float lv = lg.r / uLg.w; reflectedLight.indirectDiffuse *= kontak * lv; reflectedLight.indirectSpecular *= kontak * lv; vec2 jb = abs((uMesinP - posisi).xz); float lj = smoothstep(17., 25., max(jb.x, jb.y)); float sm = mix(1., smoothstep(.15, .85, lg.g), lj); reflectedLight.directDiffuse *= (.55 + .45 * kontak) * sm; reflectedLight.directSpecular *= sm;`).replace('uniform vec4 uLg;', 'uniform vec4 uLg; uniform vec3 uMesinP;');
+    s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => 'tanah' + jenis + JSON.stringify(opt);
+  m.customProgramCacheKey = () => 'tanah2' + jenis;
   return m;
 }
-export function bayangLantai() {        // bayangan jatuh dari gundukan tanah
+bagi.uMesinP = { value: new T.Vector3() };
+const RT = [];
+// bahan kedalaman untuk bayangan: geometri yang sama dengan yang terlihat
+export function bayang(jenis, opt = {}) {
   const d = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
-  d.onBeforeCompile = s => { Object.assign(s.uniforms, bagi); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D uTinggi; uniform vec2 uGeser;').replace('#include <begin_vertex>', 'vec2 gp = position.xz + uGeser; vec3 transformed = vec3(gp.x, texture2D(uTinggi, gp / 128. + .5).r - .03, gp.y);'); };
-  return d;
+  d.onBeforeCompile = s => {
+    Object.assign(s.uniforms, bagi, opt); let v = s.vertexShader; if (jenis === 'medan') v = v.replace('#include <common>', '#include <common>\n' + AMBIL + 'uniform vec2 uPusat; attribute vec2 tepi;').replace('#include <begin_vertex>', 'vec2 gp = position.xz + uPusat; float gh = tanahA(gp).r; if (tepi.x + tepi.y > 0.) gh = .5 * (tanahA(gp + tepi).r + tanahA(gp - tepi).r); vec3 transformed = vec3(gp.x, gh - position.y - .02, gp.y);');
+    else v = v.replace('#include <common>', '#include <common>\nattribute vec4 iP, iQ, iT; vec3 qr(vec4 q, vec3 a) { return a + 2. * cross(q.xyz, cross(q.xyz, a) + q.w * a); }').replace('#include <begin_vertex>', 'vec3 sk = vec3(1. + .30 * sin(iT.z * 37.), .74 + .22 * sin(iT.z * 91.), 1.); vec3 transformed = iP.xyz + qr(iQ, position * iP.w * sk);'); s.vertexShader = v; };
+  d.customProgramCacheKey = () => 'bayang2' + jenis; return d;
 }

@@ -126,7 +126,7 @@ export class Simulation {
       // tangled bars and rubble damp slow movements of what is left; fast falls are untouched
       const o = i * 3; if (f.V[o] ** 2 + f.V[o + 1] ** 2 + f.V[o + 2] ** 2 < 1) for (let k = 0; k < 3; k++) { const q = this.quiet > 4 && f.CN[i * 6 + 5] ? 0 : kv; f.V[o + k] *= q; f.W[o + k] *= q; }
       v = Math.max(v, Math.abs(f.V[i * 3]), Math.abs(f.V[i * 3 + 1]), Math.abs(f.V[i * 3 + 2])); }
-      this.calm = v < 0.1 || (this.quiet > 6 && v < 0.8) ? (this.calm || 0) + 1 : 0; if (this.calm > 60) { this.resting = true; this.calm = 0; f.V.fill(0); f.W.fill(0); } }
+      this.calm = v < 0.1 || (this.quiet > 8 && v < 0.8) ? (this.calm || 0) + 1 : 0; if (this.calm > 60) { this.resting = true; this.calm = 0; f.V.fill(0); f.W.fill(0); } }
   }
   run(seconds, cb) { const n = Math.round(seconds / TICK); for (let i = 0; i < n; i++) { this.tick(); if (cb && cb(this) === false) break; } }
 

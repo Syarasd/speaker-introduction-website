@@ -15,7 +15,7 @@ export const MAX_BATCH = 4096;
 export class Frame {
   constructor(model) {
     this.x = newInstance().exports;
-    const w = this.x, { nn, ne, nt } = model; w.init(nn, ne, nt, nn); const mem = w.memory.buffer;
+    const w = this.x, { nn, ne, nt } = model; w.init(nn, ne, nt, nn); if (model.details) w.initDetails(model.details.sections, model.details.members, nn, ne); const mem = w.memory.buffer;
     const f = (k, n) => new Float64Array(mem, w.ptr(k), n), i = (k, n) => new Int32Array(mem, w.ptr(k), n);
     this.ES = w.sizes(0); this.TS = w.sizes(1); this.CS = w.sizes(2);
     if (this.ES !== ELEM_FIELDS.length || this.TS !== TRUSS_FIELDS.length) throw new Error('solver layout mismatch');

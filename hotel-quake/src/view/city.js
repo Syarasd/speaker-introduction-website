@@ -64,7 +64,7 @@ export class City {
     rect(-1400, -1400, 1400, 1400, -0.06, grass, G); rect(-700, -27, 760, -10.9, 0.0, asphalt, G); rect(-700, -10.9, 760, 0.35, 0.0, paving, G); rect(-700, -31.6, 760, -27, 0.004, paving, G);
     // the plot follows the building: paving around it, car park behind it, drive beside it, lawn in the courtyard of an L or U
     const { x0, x1, depth: D, outline } = BD, main = 2 * BD.roomDepth + BD.corridor, bz = D - 17;
-    rect(x0 - 6, 0.2, x1 + 6, D + 4, -0.002, paving, G); for (const [a, b, c, e] of outline) rect(a, b, c, e, 0.0, plain, G); if (D > main + 3) for (let ix = 0; ix < BD.NX - 1; ix++) if (BD.panelAt[ix + ',3'] === undefined) rect(BD.gx[ix], main + 2, BD.gx[ix + 1], D + 1, 0.002, grass, G);
+    rect(x0 - 6, 0.2, x1 + 6, D + 4, -0.015, paving, G); for (const [a, b, c, e] of outline) rect(a, b, c, e, 0.0, plain, G); if (D > main + 3) for (let ix = 0; ix < BD.NX - 1; ix++) if (BD.panelAt[ix + ',3'] === undefined) rect(BD.gx[ix], main + 2, BD.gx[ix + 1], D + 1, 0.02, grass, G);
     rect(x0 - 14, 21 + bz, x1 + 13.5, 40 + bz, 0.001, asphalt, G); rect(x1 + 9.5, 0.35, x1 + 15.5, 40 + bz, 0.003, asphalt, G); rect(-700, -92, 760, -80, 0.002, asphalt, G);
     const k = new Kit(), line = '#cfccc0', paint = (x0, z0, x1, z1, c = line, y = 0.012) => k.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], c, S.PAINT);
     for (let x = -398; x < 458; x += 6) { paint(x, -18.82, x + 3, -18.68); } paint(-400, -14.1, 460, -13.98); paint(-400, -23.6, 460, -23.48); for (let x = -160; x < 220; x += 6.5) { if (Math.abs(x - 45) > 6) { paint(x, -13.98, x + 0.1, -11.1); paint(x, -26.8, x + 0.1, -23.6); } }

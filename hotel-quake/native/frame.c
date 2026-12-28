@@ -88,6 +88,9 @@ static int nc;
 
 static d AG[MAXAG][3];
 static d alphaM = 0, grav = 9.81;
+static int stepNo = 0, detailMask = 0;
+static d headStop = -1e9;
+EXPORT(setHeadStop) void setHeadStop(d y) { headStop = y; }
 static d energy[12];
 static d react[3];
 static d mu = 0.65;
@@ -99,6 +102,9 @@ EXPORT(init) void init(int nodes, int elems, int trusses, int contacts) {
   E = take(elems * sizeof(Elem)); EN = take(elems * sizeof(i6)); TR = take(trusses * sizeof(Truss)); TN = take(trusses * sizeof(i4));
   C = take(contacts * sizeof(Contact)); CN = take(contacts * sizeof(i6));
 }
+static void initDetail(int sections, int details, int nodes, int elems);
+EXPORT(initDetails) void initDetails(int sections, int details, int nodes, int elems) { initDetail(sections, details, nodes, elems); }
+static void *ptrDetail(int k);
 EXPORT(ptr) void *ptr(int k) {
   switch (k) {
     case 0: return X; case 1: return Q; case 2: return V; case 3: return W; case 4: return F; case 5: return T;
@@ -106,9 +112,10 @@ EXPORT(ptr) void *ptr(int k) {
     case 11: return E; case 12: return EN; case 13: return TR; case 14: return TN; case 15: return C; case 16: return CN;
     case 17: return AG; case 18: return energy; case 19: return react; case 20: return R;
   }
-  return 0;
+  return ptrDetail(k);
 }
-EXPORT(sizes) int sizes(int k) { return k == 0 ? sizeof(Elem) / 8 : k == 1 ? sizeof(Truss) / 8 : sizeof(Contact) / 8; }
+static int sizeDetail(int k);
+EXPORT(sizes) int sizes(int k) { if (k > 2) return sizeDetail(k); return k == 0 ? sizeof(Elem) / 8 : k == 1 ? sizeof(Truss) / 8 : sizeof(Contact) / 8; }
 EXPORT(counts) void counts(int a, int b, int c, int e) { nn = a; ne = b; nt = c; nc = e; }
 EXPORT(params) void params(d alpha, d g) { alphaM = alpha; grav = g; }
 
@@ -131,6 +138,8 @@ EXPORT(refreshStiffness) void refreshStiffness(int e) {
   stiff2(m->fy11, m->fy12, m->fy22, m->hf[2], m->hf[3], &m->ky11, &m->ky12, &m->ky22);
 }
 
+#include "detail.h"
+
 // Hinge strength left after the largest rotation (in-cycle softening) and the dissipated energy.
 static inline d backbone(const Elem *m, d pm, d Eh, d My) {
   d g;
@@ -145,6 +154,12 @@ static inline d member(int e, d dt, d idt) {
   Elem *m = &E[e];
   const int i = EN[e][0], j = EN[e][1], a = EN[e][2] * 3, b = EN[e][3] * 3, column = EN[e][4];
   const d *ti = &R[i][a], *tj = &R[j][a], *bi = &R[i][b], *bj = &R[j][b];
+  d turned[12];                                              // beams see the joint block, twisted against the column
+  if (!column && JP) {
+    const Joint *p = &JP[i], *q = &JP[j];
+    if (p->g[0] != 0 || p->g[1] != 0) { const d gx = p->g[0], gz = p->g[1]; for (int k = 0; k < 2; k++) { const d *v = k ? bi : ti; d *o = turned + 3 * k; o[0] = v[0] - gz * v[1]; o[1] = v[1] + gz * v[0] - gx * v[2]; o[2] = v[2] + gx * v[1]; } ti = turned; bi = turned + 3; }
+    if (q->g[0] != 0 || q->g[1] != 0) { const d gx = q->g[0], gz = q->g[1]; for (int k = 0; k < 2; k++) { const d *v = k ? bj : tj; d *o = turned + 6 + 3 * k; o[0] = v[0] - gz * v[1]; o[1] = v[1] + gz * v[0] - gx * v[2]; o[2] = v[2] + gx * v[1]; } tj = turned + 6; bj = turned + 9; }
+  }
   d dx = X[j][0] - X[i][0] - m->oj * tj[0] - m->oi * ti[0];
   d dy = X[j][1] - X[i][1] - m->oj * tj[1] - m->oi * ti[1];
   d dz = X[j][2] - X[i][2] - m->oj * tj[2] - m->oi * ti[2];
@@ -179,7 +194,7 @@ static inline d member(int e, d dt, d idt) {
     const d da = m->daHi + (m->daLo - m->daHi) * ax;
     const d dsi = m->dsi, daE = dsi + dmax(da - m->ds, 0.3 * m->ds);
     if (m->dmax > dsi) fs = dmax(m->rs, 1 - (1 - m->rs) * (m->dmax - dsi) / (daE - dsi));
-    if (m->dmax > daE) fn -= (m->dmax - daE) / (0.6 * daE);
+    if (m->dmax > daE && !(DX && DX[e] >= 0 && DT[DX[e]].ckN < 0.5)) fn -= (m->dmax - daE) / (0.6 * daE);
   }
   if (fn < m->rN) fn = m->rN;
   if (fn > m->fn) fn = m->fn;               // strength never comes back
@@ -187,6 +202,10 @@ static inline d member(int e, d dt, d idt) {
   const d Nc = m->P0 * fn, Nt = m->Nt * dmax(0.05, dmin(1, fn * 1.2));
   if (N < -Nc) { d u = (N + Nc) / m->kA; m->up += u; m->sh -= u; dEp += Nc * -u; N = -Nc; }
   else if (N > Nt) { d u = (N - Nt) / m->kA; m->up += u; m->el += u; dEp += Nt * u; N = Nt; }
+  if (column && JP) for (int s = 0; s < 2; s++) {          // a joint block that has lost its core sinks under the column
+    Joint *q = &JP[s ? j : i]; if (q->K <= 0) continue; const d cap = m->P0 * q->ax; if (N >= -cap) continue;
+    d *o = s ? &m->oj : &m->oi; const d u = dmin((-N - cap) / m->kA, 0.004), left = *o - 0.08; if (left <= 0) continue; const d v = dmin(u, left); *o -= v; q->sink += v; N += v * m->kA; dEp += cap * v;
+  }
 
   // ---- bending: elastic interior with plastic hinges ----
   d ez1 = th[0] - m->z01 - m->p[0] - m->gz, ez2 = th[1] - m->z02 - m->p[1] - m->gz;
@@ -197,7 +216,7 @@ static inline d member(int e, d dt, d idt) {
   // Loading again after passing through zero moment aims at the previous peak (Clough model):
   // the hinge gets softer the further it has rotated before.
   int soft = 0;
-  for (int k = 0; k < 4; k++) if (M[k] * m->M[k] < 0 && (m->pmx[k] > 1e-6 || m->pmn[k] < -1e-6 || m->hf[k] > 0)) {
+  if (!(DX && DX[e] >= 0)) for (int k = 0; k < 4; k++) if (M[k] * m->M[k] < 0 && (m->pmx[k] > 1e-6 || m->pmn[k] < -1e-6 || m->hf[k] > 0)) {
     d cap = column ? m->Mc : (k == 0 ? (M[k] > 0 ? m->capP1 : m->capN1) : k == 1 ? (M[k] > 0 ? m->capP2 : m->capN2) : m->capL);
     cap *= (k & 1) ? m->f2 : m->f1;
     d gap = M[k] > 0 ? m->pmx[k] - m->p[k] : m->p[k] - m->pmn[k];
@@ -218,7 +237,25 @@ static inline d member(int e, d dt, d idt) {
     Mc *= fn * 0.98 + 0.02;
     m->Mc = Mc;
   }
-  for (int sweep = 0; sweep < 2; sweep++) for (int s = 0; s < 2; s++) {
+  Detail *D = DX && DX[e] >= 0 ? &DT[DX[e]] : 0; const Section *S = D ? &SEC[(int)D->type] : 0;
+  if (D) {
+    if (((stepNo + DX[e]) & detailMask) == 0) {
+      for (int s = 0; s < 2; s++) {
+        End *q = &D->e[s]; const int oz = 1 - s, oy = 3 - s; const d kz = s ? m->kz22 : m->kz11, ky = s ? m->ky22 : m->ky11;
+        const d az = th[s] - (s ? m->z02 : m->z01) - m->gz - q->off[0], ay = th[s + 2] - m->gy - q->off[1];
+        const d bz = th[oz] - (s ? m->z01 : m->z02) - m->p[oz] - m->gz, by = th[oy] - m->p[oy] - m->gy;
+        const d gz = 1 / (1 - kz * q->fe[0]), gy = 1 / (1 - ky * q->fe[1]);
+        d Mz, My; const d u0 = q->u; hinge(S, q, s ? -1 : 1, gz * (kz * az + m->kz12 * bz), gy * (ky * ay + m->ky12 * by), gz * kz, gy * ky, m->kA, &N, &Mz, &My, &dEp);
+        m->up += q->u - u0; if (q->u < u0 && N < 0) m->sh += 0.35 * (u0 - q->u);
+        m->p[s] = q->phi[0] - q->fe[0] * Mz + q->off[0]; m->p[s + 2] = q->phi[1] - q->fe[1] * My + q->off[1];
+        for (int k = s; k < 4; k += 2) { if (m->p[k] > m->pmx[k]) m->pmx[k] = m->p[k]; if (m->p[k] < m->pmn[k]) m->pmn[k] = m->p[k]; }
+      }
+      ties(S, D, m);
+    }
+    const d q1 = th[0] - m->z01 - m->p[0] - m->gz, q2 = th[1] - m->z02 - m->p[1] - m->gz, q3 = th[2] - m->p[2] - m->gy, q4 = th[3] - m->p[3] - m->gy;
+    M[0] = m->kz11 * q1 + m->kz12 * q2; M[1] = m->kz12 * q1 + m->kz22 * q2; M[2] = m->ky11 * q3 + m->ky12 * q4; M[3] = m->ky12 * q3 + m->ky22 * q4;
+  }
+  if (!D) for (int sweep = 0; sweep < 2; sweep++) for (int s = 0; s < 2; s++) {
     const int kz = s, ky = s + 2, oz = 1 - s, oy = 3 - s;
     const d f = s ? m->f2 : m->f1;
     d cz_, cy_, r;
@@ -261,7 +298,16 @@ static inline d member(int e, d dt, d idt) {
   d Vz = (M[0] + M[1]) * il, Vy = (M[2] + M[3]) * il;
   if (column) {
     const d P = N < 0 ? -N : 0;
-    const d Vn = (m->Vc * dsqrt(1 + P / m->Vs) + m->Vt) * fs + 1;
+    d Vn = (m->Vc * dsqrt(1 + P / m->Vs) + m->Vt) * fs + 1;
+    if (D) {
+      // The concrete part of the shear strength shrinks as the ends bend plastically (Priestley, Verma and Xiao 1994);
+      // the tie part goes with every tie that opens; along an existing crack only friction and interlock are left.
+      d mu = 0, open = 0; for (int s = 0; s < 2; s++) { const End *q = &D->e[s]; mu = dmax(mu, dsqrt(q->phi[0] * q->phi[0] + q->phi[1] * q->phi[1]) / (S->Lp * 2.1 * S->fy / S->Es / m->h)); }
+      if (mu > D->mu) D->mu = mu; for (int i = 0; i < (int)D->nt; i++) open += D->tie[i];
+      const d g = clampd(1 - 0.72 * (D->mu - 1.2) / 2.2, 0.28, 1), cr = D->ckN > 0.5 ? dmax(0.12, 1 - D->ckTravel / 0.035) : 1;
+      const d near = D->ckN > 0.5 ? clampd(1 - 3 * open / dmax(D->nt, 1), 0.05, 1) : 1;
+      Vn = m->Vc * dsqrt(1 + P / m->Vs) * g * cr + m->Vt * near + 1;
+    }
     const d Vt = dsqrt(Vz * Vz + Vy * Vy);
     m->Vn = Vn; m->Vd = Vt;
     if (Vt > Vn) {
@@ -272,10 +318,18 @@ static inline d member(int e, d dt, d idt) {
       M[2] -= (m->ky11 + m->ky12) * dgy; M[3] -= (m->ky12 + m->ky22) * dgy;
       dEp += (M[0] + M[1]) * dgz + (M[2] + M[3]) * dgy;
       if (dr < m->dsi && dr > 0.002) m->dsi = dr;  // brittle: from now on strength falls with drift
+      if (D) {
+        const d az = arc(Vy, Vz);
+        if (D->ckN < 0.5) {   // the first diagonal crack: steep under heavy load, across the shaft where bending has weakened it
+          const d ax = clampd(-N / m->P0, 0, 0.6), t = 1.35 + 1.1 * ax, half = 0.5 * m->h * t / l, w = dabs(M[0]) + dabs(M[2]) - dabs(M[1]) - dabs(M[3]);
+          D->ckN = 1; D->ckAz = az; D->ckAng = t; const d lo = dmin(0.5, half + 0.05); D->ckAt = clampd(0.5 + (D->seed - 0.5) * 0.7 - (w > 0 ? 0.12 : -0.12), lo, 1 - lo);
+        } else if (cosine(az - D->ckAz) < -0.3) D->ck2 = dmin(1, D->ck2 + f);
+      }
       Vz = (M[0] + M[1]) * il; Vy = (M[2] + M[3]) * il;
     }
   }
   m->fs = fs; m->fn = fn;
+  if (D && D->ckN > 0.5) { { const d sl = (m->gz * cosine(D->ckAz) + m->gy * sine(D->ckAz)) * l; D->ckTravel += dabs(sl - D->ckSlip); D->ckSlip = sl; } D->ckDrop = m->sh; const d w = 0.25 * dabs(D->ckSlip) + 0.1 * m->sh; if (w > D->ckW) D->ckW = w; }
 
   d Tq = m->kT * tw;
   const d Tcap = 0.25 * (column ? Mc + 1e4 : m->capL);
@@ -283,15 +337,17 @@ static inline d member(int e, d dt, d idt) {
 
   // ---- internal work and damping (proportional to the rate of elastic force, so it vanishes at yield) ----
   const d lim = 0.12 * (column ? Mc + 1e4 : m->capP1 + m->capN1);
-  d D[4]; d dW = 0, dD = 0;
+  d Dm[4]; d dW = 0, dD = 0;
   for (int k = 0; k < 4; k++) {
     const d dth = th[k] - m->th[k];
-    D[k] = clampd(m->bB * (M[k] - m->M[k]) * idt, -lim, lim);
-    if (D[k] * dth < 0) D[k] = 0;
-    dW += 0.5 * (M[k] + m->M[k]) * dth; dD += D[k] * dth;
+    Dm[k] = clampd(m->bB * (M[k] - m->M[k]) * idt, -lim, lim);
+    if (Dm[k] * dth < 0) Dm[k] = 0;
+    dW += 0.5 * (M[k] + m->M[k]) * dth; dD += Dm[k] * dth;
     m->M[k] = M[k]; m->th[k] = th[k];
   }
-  d DN = clampd(m->bA * m->kA * (l - m->len) * idt, -0.1 * Nc, 0.1 * Nc);
+  // Damping may not be stronger than the time step can follow for the lighter of the two joints (they lose mass as parts break off).
+  const d light = dmin(FIXED[i] == 1 ? 1e12 : MASS[i], FIXED[j] == 1 ? 1e12 : MASS[j]);
+  d DN = clampd(dmin(m->bA * m->kA, 0.15 * light * idt) * (l - m->len) * idt, -0.1 * Nc, 0.1 * Nc);
   if (fn < 0.999 && DN > 0 && N < 0) DN = 0;
   dW += 0.5 * (N + m->N) * (l - m->len) + 0.5 * (Tq + m->Tq) * (tw - m->tw);
   dD += DN * (l - m->len);
@@ -300,7 +356,7 @@ static inline d member(int e, d dt, d idt) {
   energy[1] += dW; energy[2] += dD; energy[3] += dEp;
 
   // ---- forces on the two nodes ----
-  const d Mz1 = M[0] + D[0], Mz2 = M[1] + D[1], My1 = M[2] + D[2], My2 = M[3] + D[3];
+  const d Mz1 = M[0] + Dm[0], Mz2 = M[1] + Dm[1], My1 = M[2] + Dm[2], My2 = M[3] + Dm[3];
   const d Na = N + DN;
   Vz = (Mz1 + Mz2) * il; Vy = (My1 + My2) * il;
   // force on node j
@@ -308,13 +364,14 @@ static inline d member(int e, d dt, d idt) {
   F[j][0] += fx; F[j][1] += fy; F[j][2] += fz;
   F[i][0] -= fx; F[i][1] -= fy; F[i][2] -= fz;
   // moments, including the rigid end offsets
-  const d ox = m->oi, oj = m->oj;
+  const d ox = m->oi, oj = m->oj; d t0[6]; if (!column && JP) { t0[0] = T[i][0]; t0[1] = T[i][2]; t0[2] = T[j][0]; t0[3] = T[j][2]; }
   T[i][0] += -Mz1 * zx - My1 * yx + Tq * cx - ox * (ti[1] * fz - ti[2] * fy);
   T[i][1] += -Mz1 * zy - My1 * yy + Tq * cy - ox * (ti[2] * fx - ti[0] * fz);
   T[i][2] += -Mz1 * zz - My1 * yz + Tq * cz - ox * (ti[0] * fy - ti[1] * fx);
   T[j][0] += -Mz2 * zx - My2 * yx - Tq * cx - oj * (tj[1] * fz - tj[2] * fy);
   T[j][1] += -Mz2 * zy - My2 * yy - Tq * cy - oj * (tj[2] * fx - tj[0] * fz);
   T[j][2] += -Mz2 * zz - My2 * yz - Tq * cz - oj * (tj[0] * fy - tj[1] * fx);
+  if (!column && JP) { JP[i].M[0] += T[i][0] - t0[0]; JP[i].M[1] += T[i][2] - t0[1]; JP[j].M[0] += T[j][0] - t0[2]; JP[j].M[1] += T[j][2] - t0[3]; }
   return 0;
 }
 
@@ -398,11 +455,25 @@ static inline void contact(int c, d dt) {
   }
 }
 
+/** Shear panels: a joint block yields when the beams twist it harder than its concrete and ties can hold. */
+static void joints(void) {
+  for (int n = 0; n < nn; n++) {
+    Joint *p = &JP[n]; if (p->K <= 0) continue;
+    for (int a = 0; a < 2; a++) {
+      const d M = p->M[a], cap = p->cap[a] * p->fr; if (dabs(M) > cap) { const d dg = (M > 0 ? M - cap : M + cap) / p->K; p->g[a] += dg; energy[3] += dabs(cap * dg); p->Ep += dabs(cap * dg); p->dm += dabs(dg); }
+      p->M[a] = 0;
+    }
+    const d g = dsqrt(p->g[0] * p->g[0] + p->g[1] * p->g[1]), x = dmax(g, 0.12 * p->dm), k = x / p->start;        // twist now, and how much it has worked back and forth
+    const d f = k < 1 ? 1 : dmax(p->res, 1 - (1 - p->res) * (k - 1) / 2.6), ax = k < 2.6 ? 1 : dmax(0.2, 1 - (k - 2.6) / 4); if (f < p->fr) p->fr = f; if (ax < p->ax) p->ax = ax;
+  }
+}
 static void forces(d dt) {
   const d idt = 1 / dt;
   __builtin_memcpy(F, FX, sizeof(d) * 3 * nn);
   __builtin_memcpy(T, TX, sizeof(d) * 3 * nn);
   for (int e = 0; e < ne; e++) if (!EN[e][5]) member(e, dt, idt);
+  if (JP) joints();
+  stepNo++;
   for (int e = 0; e < nt; e++) if (!TN[e][3]) truss(e, idt);
   for (int c = 0; c < nc; c++) if (CN[c][5]) contact(c, dt);
 }
@@ -417,7 +488,11 @@ EXPORT(step) void step(int n, d dt) {
       if (FIXED[i] == 2) continue;
       const d m = MASS[i];
       if (FIXED[i] == 1) { rx -= F[i][0] - m * ax; ry -= F[i][1] - m * ay; rz -= F[i][2] - m * az; continue; }
-      const d im = 1 / m;
+      if (FIXED[i] > 2) {   // test bench: 3 loading head (pushed sideways by its set speed, free to sink, can turn), 4 pinned, 5 guided by the head
+        const int k = FIXED[i]; if (k == 3) { V[i][1] += dt * (F[i][1] / m - ay - 6 * V[i][1]); if (X[i][1] < headStop && V[i][1] < 0) V[i][1] = 0; X[i][0] += dt * V[i][0]; X[i][1] += dt * V[i][1]; }
+        if (k == 5) { V[i][0] = V[1][0]; V[i][1] = V[1][1]; X[i][0] += dt * V[i][0]; X[i][1] += dt * V[i][1]; }
+      }
+      const d im = FIXED[i] > 2 ? 0 : 1 / m;
       const d vx = V[i][0], vy = V[i][1], vz = V[i][2];
       const d nx = vx + dt * (F[i][0] * im - ax - alphaM * vx);
       const d ny = vy + dt * (F[i][1] * im - ay);
@@ -427,8 +502,7 @@ EXPORT(step) void step(int n, d dt) {
       wD += m * alphaM * (vx * (vx + nx) + vz * (vz + nz)) * 0.5 * dt;
       wX += (FX[i][0] * nx + FX[i][1] * ny + FX[i][2] * nz + TX[i][0] * W[i][0] + TX[i][1] * W[i][1] + TX[i][2] * W[i][2]) * dt;
       if (nx * nx + ny * ny + nz * nz > 1600) { V[i][0] *= 0.9; V[i][1] *= 0.9; V[i][2] *= 0.9; continue; }
-      V[i][0] = nx; V[i][1] = ny; V[i][2] = nz;
-      X[i][0] += dt * nx; X[i][1] += dt * ny; X[i][2] += dt * nz;
+      if (FIXED[i] <= 2) { V[i][0] = nx; V[i][1] = ny; V[i][2] = nz; X[i][0] += dt * nx; X[i][1] += dt * ny; X[i][2] += dt * nz; }
       const d ij = dt / INER[i];
       const d wx = (W[i][0] += ij * T[i][0]), wy = (W[i][1] += ij * T[i][1]), wz = (W[i][2] += ij * T[i][2]);
       if (wx * wx + wy * wy + wz * wz > 400) { W[i][0] *= 0.9; W[i][1] *= 0.9; W[i][2] *= 0.9; continue; }
@@ -484,3 +558,12 @@ EXPORT(cholsolve) void cholsolve(const d *restrict L, int N, int BW, d *restrict
   for (int i = 0; i < N; i++) { const d *Li = L + (long)i * BW; int lo = i - BW + 1; if (lo < 0) lo = 0; d s = b[i]; for (int k = lo; k < i; k++) s -= Li[i - k] * b[k]; b[i] = s / Li[0]; }
   for (int i = N - 1; i >= 0; i--) { const d *Li = L + (long)i * BW; int lo = i - BW + 1; if (lo < 0) lo = 0; const d v = b[i] / Li[0]; b[i] = v; for (int k = lo; k < i; k++) b[k] -= Li[i - k] * v; }
 }
+
+// ---- memory and settings of the detailed members ----
+static void initDetail(int sections, int details, int nodes, int elems) {
+  SEC = take(sections * sizeof(Section)); DT = take(details * sizeof(Detail)); DX = take(elems * sizeof(int)); JP = take(nodes * sizeof(Joint));
+  for (int i = 0; i < elems; i++) DX[i] = -1; for (int i = 0; i < nodes; i++) JP[i].fr = 1; nd = 0; maxd = details;
+}
+static void *ptrDetail(int k) { switch (k) { case 21: return SEC; case 22: return DT; case 23: return DX; case 24: return JP; } return 0; }
+static int sizeDetail(int k) { switch (k) { case 3: return sizeof(Section) / 8; case 4: return sizeof(Detail) / 8; case 5: return sizeof(Joint) / 8; case 6: return sizeof(End) / 8; case 7: return NCF; case 8: return NBF; case 9: return NTIE; } return 0; }
+EXPORT(details) int details(int mask) { if (mask >= 0) detailMask = mask; return nd; }

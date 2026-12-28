@@ -8,7 +8,7 @@ import { MODULES, OUT } from './facade.js';
 import { KIND, MAT, THING } from './shapes.js';
 import { box } from './poly.js';
 import { DENSITY } from './fragments.js';
-import { qRot } from './sim.js';
+import { qRot, baryQuad } from './sim.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 
 import { CELL, SOLID, TALUS, MAXSMALL, FRACTAL } from './limits.js';
@@ -18,11 +18,10 @@ export const SCREED = 100, LOOSE_SOLID = 1500;
 
 export const Rubble = {
   startRubble() {
-    this.space0 = 0.13;
     const reach = 34 + BD.height * 0.25; this.gx0 = Math.floor(BD.x0 - reach); this.gz0 = Math.floor(-reach); this.gw = Math.ceil((BD.length + 2 * reach) / CELL); this.gd = Math.ceil((BD.depth + 2 * reach) / CELL); const n = this.gw * this.gd;
     this.heap = new Float32Array(n); this.top = new Float32Array(n); this.stones = new Float32Array(n); this.heapSent = new Float32Array(n); this.hot = new Set();         // fine material (m3 of solid per cell), height of what lies there, and of small pieces
     const m = MAXSMALL; this.sN = 0; this.sP = new Float32Array(m * 3); this.sV = new Float32Array(m * 3); this.sS = new Float32Array(m); this.sHop = new Uint8Array(m); this.flying = []; this.hops = []; this.smallMass = 0; this.heapMass = 0;
-    this.trap = new Float32Array(NPANEL + 1); this.trapMass = 0; this.shed = new Float32Array(NELEM); this.shedLoss = new Float32Array(NELEM); this.left = Float64Array.from(this.model.panelMass); this.spilled = new Uint8Array(NPANEL); this.things = 0;
+    this.trap = new Float32Array(NPANEL + 1); this.trapMass = 0; this.held = new Float32Array(NPANEL + 1); this.shed = new Float32Array(NELEM); this.shedLoss = new Float32Array(NELEM); this.left = Float64Array.from(this.model.panelMass); this.spilled = new Uint8Array(NPANEL); this.things = 0;
     // each facade module's share of the weight that hangs on the edge beams
     let edge = 0, wide = 0; for (let e = NCOL; e < NELEM; e++) if (beamInfo(e).edge) edge += FACADE * beamInfo(e).len; for (const q of MODULES) wide += q.width; this.moduleMass = MODULES.map((q) => (edge * q.width) / wide); this.facadeAll = edge;
     let w = 0; for (const q of this.model.elemMass) w += q; for (const q of this.model.panelMass) w += q; this.weight0 = w;
@@ -112,9 +111,26 @@ export const Rubble = {
   // ---- how far apart two floors come to rest ---------------------------------------------------------------
   /** Thickness of what lies between joint n's floor and the panel (or ground) under it. */
   between(n, bp) {
-    const f = this.frame, e = n - PER_FLOOR, c = n % PER_FLOOR; let beams = 0; for (const b of BD.beams) if ((b.a === c || b.b === c) && !f.dead(NCOL + (Math.floor(n / PER_FLOOR) - 1) * BD.beams.length + b.id)) beams++;
-    const area = bp >= 0 ? panelInfo(bp).w * panelInfo(bp).d : 40, loose = Math.max(0.04, Math.min(1.5, ((bp >= 0 ? this.trap[bp] : 0) * 1.45) / area)), lying = e >= 0 && this.elemState[e] === 2 ? colSize(elemStory(Math.min(e, NCOL - 1))) * (0.12 + 0.95 * (((n * 0.6180339 + 0.37) % 1) ** 2)) : 0, bumps = 0.5 * (((n * 0.7548777 + this.space0) % 1) ** 3);
-    return Math.max(beams > 0 ? BEAM_D * (beams > 2 ? 1 : 0.8) : SLAB_T + 0.05, SLAB_T + Math.max(loose, lying)) + 0.03 + bumps;         // loose material fills the space between the beams first
+    const f = this.frame, c = n % PER_FLOOR; let beams = 0; for (const b of BD.beams) if ((b.a === c || b.b === c) && !f.dead(NCOL + (Math.floor(n / PER_FLOOR) - 1) * BD.beams.length + b.id)) beams++;
+    const area = bp >= 0 ? panelInfo(bp).w * panelInfo(bp).d : 40, loose = Math.max(0.04, ((bp >= 0 ? this.trap[bp] + this.held[bp] : 0) * 1.45) / area);
+    return Math.max(beams > 0 ? BEAM_D * (beams > 2 ? 1 : 0.8) : SLAB_T + 0.05, SLAB_T + Math.max(loose, this.propped(n, bp))) + 0.03;         // loose material fills the space between the beams first
+  },
+  /** How high the broken concrete that really lies under this joint holds the floor up. A slab folds over a hard point,
+      with its creases about half a span away, so a piece further off holds the joint up less.
+      Each piece carries no more than what makes it punch through the slab (0.33 √fc over a perimeter half the slab's
+      effective depth away), so under the weight of many floors the highest pieces go through and the floor comes down onto
+      the next ones, until the pieces reached have used up the energy it landed with and carry what lies on it. */
+  propped(n, bp) {
+    const X = this.frame.X, P = this.BP, x = X[n * 3], y = X[n * 3 + 1], z = X[n * 3 + 2], w = [0, 0, 0, 0], reach = bp >= 0 ? Math.max(panelInfo(bp).w, panelInfo(bp).d) / 2 : 3.5, deep = SLAB_T - 0.03, punch = 0.33e6 * Math.sqrt(BD.params.fc) * deep, on = [], V = this.frame.V; let load = 0, E = 0, v0 = 0; if (bp >= 0) for (const q of this.panelN[bp]) v0 += V[q * 3 + 1] / 4; for (let k = n; k < this.frame.nn; k += PER_FLOOR) if (!this.nodeGone[k]) { const m = this.frame.mass[k]; load += m * G0; E += 0.5 * m * Math.min(0, V[k * 3 + 1] - v0) ** 2; }
+    for (const b of this.bodies) {
+      if (!b.state || b.kind !== KIND.PIECE || b.mat > MAT.CORE) continue;                  // furniture and light walls are crushed flat; their volume is in the loose material
+      const o = b.id * 7, d = Math.hypot(P[o] - x, P[o + 2] - z); if (d >= reach || P[o + 1] > y + 0.3) continue;
+      const under = bp >= 0 ? baryQuad(X, this.panelN[bp], P[o], P[o + 2], w, 0.02) : this.rubbleAt(P[o], P[o + 2]); if (under === null || P[o + 1] < under - 0.3) continue;
+      const qx = P[o + 3], qy = P[o + 4], qz = P[o + 5], qw = P[o + 6], tall = Math.abs(2 * (qx * qy + qz * qw)) * b.size[0] + Math.abs(1 - 2 * (qx * qx + qz * qz)) * b.size[1] + Math.abs(2 * (qy * qz - qx * qw)) * b.size[2];
+      const h = b.state === 1 ? Math.min(...b.size) : P[o + 1] + tall / 2 - under;           // a loose piece is pressed down onto its flat side
+      if (P[o + 1] - tall / 2 - under > 3 || h <= 0) continue; const near = 1 - d / reach, foot = Math.sqrt((b.size[0] * b.size[1] * b.size[2]) / Math.max(0.05, h)); on.push([h * near, punch * 4 * (foot + deep) * near]);
+    }
+    on.sort((a, b) => b[0] - a[0]); let held = 0; for (let i = 0; i < on.length; i++) { const h = on[i][0], next = i + 1 < on.length ? on[i + 1][0] : 0; held += on[i][1]; const net = held - load, use = net * (h - next); if (net > 0 && E <= use) return h - E / net; E -= use; } return 0;
   },
 
   // ---- pieces at rest ------------------------------------------------------------------------------------------
@@ -123,7 +139,7 @@ export const Rubble = {
     // deep inside the heap, where nothing can be seen and hardly anything can move, a shorter look is enough
     const o = b.id * 7, B = this.BP, c0 = this.cellAt(B[o], B[o + 2]), deep = this.collapsed && c0 >= 0 && B[o + 1] < this.top[c0] - 1.3, every = deep ? 12 : 24; if ((this.ticks + b.id) % every) return; const r = (b.restAt ||= [1e9, 0, 0, 0]), a = Math.abs(this.motion.a[0]) + Math.abs(this.motion.a[2]); const d = Math.hypot(B[o] - r[0], B[o + 1] - r[1], B[o + 2] - r[2]); r[0] = B[o]; r[1] = B[o + 1]; r[2] = B[o + 2];
     if (deep && this.time - b.born > 0.3 && (d < 0.02 || (this.quiet > 1.5 && d < 0.25))) r[3] = 3; else
-    if (d > 0.018 || a > 1.2 || this.time - b.born < 0.8) { r[3] = 0; return; } if (++r[3] < 3) return; r[3] = 0; if (deep && this.quiet > 1.5) { /* buried for good: pinned under what lies on it */ b.rb.setBodyType(RAPIER.RigidBodyType.Fixed, false); b.state = 3; b.attach = { panel: -1 }; b.vel.fill(0); if (b.counted) this.activeN--; return; } this.freeze(b);
+    if (d > 0.018 || a > 1.2 || this.time - b.born < 0.8) { r[3] = 0; return; } if (++r[3] < 3) return; r[3] = 0; if (deep && this.quiet > 1.5 && (!b.hull || this.lowest(b) > -0.05)) { /* buried for good: pinned under what lies on it */ b.rb.setBodyType(RAPIER.RigidBodyType.Fixed, false); b.state = 3; b.attach = { panel: -1 }; b.vel.fill(0); if (b.counted) this.activeN--; return; } this.freeze(b);
   },
   freeze(b) {
     const w = this.supportOf(b); b.rb.setBodyType(RAPIER.RigidBodyType.Fixed, false); b.state = 5; b.attach = w; b.vel.fill(0); if (b.counted) this.activeN--; if (b.thing === 'mattress' || b.thing === 'curtain') this.drape(b); else if (b.mat <= MAT.SLAB && !b.wired) this.wires(b);
@@ -175,6 +191,7 @@ export const Rubble = {
   stepRest() { for (const b of this.bodies) if (b.state === 5) this.watchFrozen(b); },
   /** A floor breaks up, and with it the grip on what was pressed against it. What finds room falls on; what was squeezed into something else has been crushed. */
   letGo(b) {
+    if (b.attach) this.held[b.attach.panel] = Math.max(0, this.held[b.attach.panel] - b.mass / 2400);
     const P = this.bodyPos(b), o = b.id * 7, Q = [this.BP[o + 3], this.BP[o + 4], this.BP[o + 5], this.BP[o + 6]], s = b.size; let inside = 0; for (const u of [[0, 0, 0], [0.3, 0, 0], [-0.3, 0, 0], [0, 0, 0.3], [0, 0, -0.3], [0, 0.3, 0], [0, -0.3, 0]]) { const w = qRot(Q, [u[0] * s[0], u[1] * s[1], u[2] * s[2]]); let hit = false; this.world.intersectionsWithPoint({ x: P[0] + w[0], y: P[1] + w[1], z: P[2] + w[2] }, (c) => { if (b.col && c.handle === b.col.handle) return true; hit = true; return false; }); if (hit) inside++; }
     if (inside < 3 && P[1] > 0.05) return this.release(b, b.vel); this.crushAway(b, P);
   },

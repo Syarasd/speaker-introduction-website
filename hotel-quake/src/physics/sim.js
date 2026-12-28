@@ -639,7 +639,7 @@ this.moduleGone[m.id] = 1;
     }
 const o = b.id * 7, p = [this.BP[o], this.BP[o + 1], this.BP[o + 2]], q = [this.BP[o + 3], this.BP[o + 4], this.BP[o + 5], this.BP[o + 6]];
     this.removeBody(b);
-    b.state = 2; b.attach = { panel };
+    b.state = 2; b.attach = { panel }; this.held[panel] += b.mass / 2400;
     if (panel >= 0) {
       const P = panelPose(this.frame.X, ...this.panelN[panel], this.pose), iq = [-P.q[0], -P.q[1], -P.q[2], P.q[3]];
       b.attach.off = qRot(iq, [p[0] - P.p[0], p[1] - P.p[1], p[2] - P.p[2]]); b.attach.q = quatMul(iq, q);
@@ -721,7 +721,7 @@ Object.assign(Simulation.prototype, Fragments, Rubble);
 export function quatMul(a, b) { return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; }
 export function qRot(q, v) { const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]); return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx]; }
 /** Height of a slab panel under (x, z) and the weights of its corners; null when outside. */
-function baryQuad(X, q, x, z, w, tol = 1e-3) {
+export function baryQuad(X, q, x, z, w, tol = 1e-3) {
   const tri = (a, b, c, ia, ib, ic) => {
     const ax = X[a * 3], az = X[a * 3 + 2], bx = X[b * 3] - ax, bz = X[b * 3 + 2] - az, cx = X[c * 3] - ax, cz = X[c * 3 + 2] - az, det = bx * cz - bz * cx;
     if (Math.abs(det) < 1) return null;

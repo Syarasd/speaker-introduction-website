@@ -44,8 +44,8 @@ export const CFG = {
     layers: [
       { name: 'loose dry gravel', to: 1.3, cut: 38, stand: 43, long: 37, hold: 3 },
       { name: 'damp gravel', to: 5, cut: 72, stand: 60, long: 43, hold: 25 },
-      { name: 'compacted gravel with clay', to: 17, cut: 140, stand: 75, long: 54, hold: 120 },
-      { name: 'hard rocky ground', to: Infinity, cut: 290, stand: 81, long: 68, hold: 900 },
+      { name: 'compacted gravel with clay', to: 17, cut: 115, stand: 75, long: 54, hold: 120 },
+      { name: 'hard rocky ground', to: Infinity, cut: 175, stand: 81, long: 68, hold: 900 },
     ],
     looseCut: 18,               // kPa, cutting resistance of already loosened gravel
     pushFactor: 2.0,            // the back and sides of the bucket meet this many times the resistance of the teeth
@@ -73,8 +73,9 @@ export const CFG = {
     sizeOne: 0.62,              // visible size of a single stone compared with the volume it carries (the rest is fines between the stones)
     sizeClump: 0.88,            // the same for a clump of seven small stones that falls together
     bounce: 0.20,               // share of the impact speed kept on landing
-    friction: 0.62,             // sliding friction on gravel
-    roll: 0.52,                 // rolling resistance on a slope (tan of the angle where stones keep rolling)
+    friction: 0.80,             // share of the impact that brakes the stone along the slope (gravel swallows most of the energy)
+    roll: 0.64,                 // rolling resistance on a slope (tan of the angle where stones keep rolling)
+    dribble: 1.6,               // loose stones per second that hop off a heaped, moving bucket even on a gentle swing
     sleepSpeed: 0.28,           // m/s below which a stone settles into the ground
     throwShare: 0.30,           // share of gravel hit by the back or side of the bucket that is scattered as stones
   },
@@ -87,12 +88,15 @@ export const CFG = {
     boom: 84, stick: 36, bucket: 63,      // t, placed at the middle of each part
     gyration: [3.6, 5.0, 5.2],            // m, radii of gyration for roll, yaw, pitch
     sink: 0.05,                 // m the tracks sink under the full, evenly spread weight
+    crushAbove: 2.8,            // a track point carrying this many times its even share starts to crush loose gravel under it
+    crushRate: 0.35,            // m/s of sinking per extra share of load while loose gravel is squeezed out sideways
     grip: 0.78,                 // friction of the track grousers along the track
     gripSide: 0.66,             // friction sideways; above this slope (about 33 deg) the machine slides
     driveForce: 4400,           // kN, both tracks together (about 55 % grade on good ground)
     speed: 2.6 / 3.6,           // m/s, official top travel speed
     fast: 4,                    // multiplier of the optional fast travel (L3)
     trackGauge: 6.7,            // m between track centres (official)
+    reaction: 2600,             // kN, largest push of the ground on the bucket that is passed on to the body (rocks and supports the machine)
     substeps: 4,                // rigid-body steps per physics step
   },
 

@@ -84,6 +84,8 @@ export class Bak {
     if (un < -.03) { const lj = clamp((-.03 - un) / .45, 0, 1) ** 1.3 * dt / L.dumpTime * 1.5; for (let i = 0; i < NU; i++) for (let j = 0; j < NW; j++) { const q = i * NW + j; if (T[q] <= 0) continue; let f = Math.min(T[q], T[q] * lj + .018 * Math.sqrt(lj)); f *= buka((i + .5) * du, 0, -HWD + (j + .5) * dw); if (f <= 0) continue; T[q] -= f; if (T[q] < .002) { f += T[q]; T[q] = 0; } keluarB[q] += f; total += f; bergerak++; } }
     // sela yang masih terdorong di dalam tanah tak bisa menampung lebih dari `wallRise` di atas garis mulut
     for (let q = 0; q < T.length; q++) { const s = T[q] - D[q / NW | 0] - naik - (un > .3 ? .9 : 0); if (s > 0) { T[q] -= s; keluarB[q] += s; total += s; } }
+    // butir lepas di tepi yang menggelinding turun walau ayunan pelan
+    const laj = Math.hypot(...this.vB); if (laj > .4 && un > .5 && !this.dalamTanah && bumi.acak() < dt * this.cfg.stones.dribble) { const q = bumi.acak() < .5 ? (bumi.acak() * NU | 0) * NW + (bumi.acak() < .5 ? 0 : NW - 1) : (NU - 1) * NW + (bumi.acak() * NW | 0), e = .0035 * (.4 + 1.2 * bumi.acak()) / dA; if (T[q] - D[q / NW | 0] - (q % NW === 0 || q % NW === NW - 1 ? tepiS[q / NW | 0] : 0) > .05) { T[q] -= e; keluarB[q] += e; total += e; } }
     this.gerak = bergerak > 3; for (let q = 0; q < T.length; q++) keluarB[q] *= dA / k; this.debit += (total * dA / k / dt - this.debit) * Math.min(1, dt * 12); return total * dA / k;
   }
 }

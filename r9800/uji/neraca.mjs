@@ -1,0 +1,3 @@
+// 20 siklus gali-ayun-tuang di tambang; selisih material harus di bawah 1 %
+import { buat, satu, O, cek, f, waktu } from './alat.mjs'; const D = buat(), n = +process.argv[2] || 20; let k = 0, mx = 0; const isi = []; for (const m of O.siklus(D)) { satu(D, m); if (D.lamaGali > 1) mx = Math.max(mx, D.muatan()); if ((D.siklusKe || 0) > k) { k = D.siklusKe; isi.push(f(mx)); mx = 0; if (k >= n) break; } } const q = D.neraca();
+console.log(`  ${n} siklus dalam ${f(D.t, 0)} s, isi bucket ${isi.join(' ')}, dipindah ${f(D.dipindah, 0)} t`); cek('neraca material', Math.abs(q.selisih) / q.digali < .01, `digali ${f(q.digali, 1)} m3 padat, selisih ${q.selisih.toExponential(2)} m3 = ${(100 * Math.abs(q.selisih) / q.digali).toExponential(1)} %`); console.log('  ' + waktu(D.H));

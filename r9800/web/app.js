@@ -51,7 +51,7 @@ let PV, N = {}, hoses = [], laddDeg;
 const pose = { swing: 0, boom: 0, stick: 0, bucket: 0, ladder: 0 };   // dipakai bersama dengan dunia.js
 const rad = d => d * Math.PI / 180;
 const ang = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
-let rantai, dunia;
+let rantai, dunia; const poseS = {};
 const Z = new T.Vector3(0, 0, 1), q0 = new T.Quaternion(), aS = new T.Vector3();
 
 function applyPose(pose_ = pose) {
@@ -72,7 +72,7 @@ function applyPose(pose_ = pose) {
   cyl('bucketcyl', P.bucketcyl_a, P.bucketcyl_b, onS(P.bucketcyl_a), onR(P.bucketcyl_b), ts, rk);
   N.ladder.quaternion.setFromAxisAngle(Z, rad((laddDeg.turun - laddDeg.terlipat) * pose.ladder / 100)).multiply(N.ladder.userData.q0);
   root.updateMatrixWorld(true);
-  bendHoses();
+  if (hoses.some(h => !h.key) || ['swing', 'boom', 'stick', 'bucket', 'ladder'].some(k => poseS[k] !== pose[k])) { Object.assign(poseS, pose); bendHoses(); }
   carryCamera(pose);
   R.shadowMap.needsUpdate = true;
   redraw();
@@ -82,16 +82,17 @@ function applyPose(pose_ = pose) {
 // Semua slang berada dalam satu geometri; hanya slang yang ujungnya bergerak yang dihitung ulang.
 const HN = 26, HS = 10, ITER = 30, inv = new T.Matrix4(), v = () => new T.Vector3();
 const X = new Float64Array(HN * 3), D = new Float64Array(HN * 3), B0 = new Float64Array(HN * 6);
+const pjg = (x, y, z) => Math.sqrt(x * x + y * y + z * z);          // Math.hypot jauh lebih lambat; di sini dipakai ribuan kali per bingkai
 function settle(a, da, b, db, L) {
-  const n2 = HN * 2, d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); L = Math.max(L, 1.02 * d);
+  const n2 = HN * 2, d = pjg(a[0] - b[0], a[1] - b[1], a[2] - b[2]); L = Math.max(L, 1.02 * d);
   let lo = .02, hi = 9, len = 0;
-  const bez = m => { len = 0; for (let i = 0; i < n2; i++) { const u = i / (n2 - 1), w = 1 - u, k0 = w * w * w, k1 = 3 * u * w * w, k2 = 3 * u * u * w, k3 = u * u * u; for (let c = 0; c < 3; c++) B0[i * 3 + c] = k0 * a[c] + k1 * (a[c] + da[c] * m / 3) + k2 * (b[c] + db[c] * m / 3) + k3 * b[c]; if (i) len += Math.hypot(B0[i * 3] - B0[i * 3 - 3], B0[i * 3 + 1] - B0[i * 3 - 2], B0[i * 3 + 2] - B0[i * 3 - 1]); } };
-  for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2; bez(m); len < L ? lo = m : hi = m; }
+  const bez = m => { len = 0; for (let i = 0; i < n2; i++) { const u = i / (n2 - 1), w = 1 - u, k0 = w * w * w, k1 = 3 * u * w * w, k2 = 3 * u * u * w, k3 = u * u * u; const e = k0 + k1, f = k2 + k3, g = k1 * m / 3, y = k2 * m / 3, o = i * 3; B0[o] = e * a[0] + g * da[0] + f * b[0] + y * db[0]; B0[o + 1] = e * a[1] + g * da[1] + f * b[1] + y * db[1]; B0[o + 2] = e * a[2] + g * da[2] + f * b[2] + y * db[2]; if (i) len += pjg(B0[i * 3] - B0[i * 3 - 3], B0[i * 3 + 1] - B0[i * 3 - 2], B0[i * 3 + 2] - B0[i * 3 - 1]); } };
+  for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; bez(m); len < L ? lo = m : hi = m; }
   // sebar titik merata
   let acc = 0, j = 0; const all = len;
   for (let i = 0; i < HN; i++) {
     const want = all * i / (HN - 1);
-    for (;;) { const s = j * 3, l = Math.hypot(B0[s + 3] - B0[s], B0[s + 4] - B0[s + 1], B0[s + 5] - B0[s + 2]); if (acc + l >= want || j >= n2 - 2) { const t = l ? Math.min(1, (want - acc) / l) : 0; for (let c = 0; c < 3; c++) X[i * 3 + c] = B0[s + c] + (B0[s + 3 + c] - B0[s + c]) * t; break; } acc += l; j++; }
+    for (;;) { const s = j * 3, l = pjg(B0[s + 3] - B0[s], B0[s + 4] - B0[s + 1], B0[s + 5] - B0[s + 2]); if (acc + l >= want || j >= n2 - 2) { const t = l ? Math.min(1, (want - acc) / l) : 0; for (let c = 0; c < 3; c++) X[i * 3 + c] = B0[s + c] + (B0[s + 3 + c] - B0[s + c]) * t; break; } acc += l; j++; }
   }
   const h = L / (HN - 1), g = -.00042 * L * L, E = (HN - 1) * 3;
   const pin = () => { for (let c = 0; c < 3; c++) { X[c] = a[c]; X[3 + c] = a[c] + da[c] * h; X[E + c] = b[c]; X[E - 3 + c] = b[c] + db[c] * h; } };
@@ -100,29 +101,28 @@ function settle(a, da, b, db, L) {
     for (let i = 6; i < E - 3; i++) X[i] += -.1 * D[i] + (i % 3 === 1 ? g : 0);
     for (let r = 0; r < 3; r++) {
       pin(); D.fill(0);
-      for (let i = 0; i < E; i += 3) { const x = X[i + 3] - X[i], y = X[i + 4] - X[i + 1], z = X[i + 5] - X[i + 2], f = .5 * (1 - h / Math.max(Math.hypot(x, y, z), 1e-9)); D[i] += x * f; D[i + 1] += y * f; D[i + 2] += z * f; D[i + 3] -= x * f; D[i + 4] -= y * f; D[i + 5] -= z * f; }
+      for (let i = 0; i < E; i += 3) { const x = X[i + 3] - X[i], y = X[i + 4] - X[i + 1], z = X[i + 5] - X[i + 2], f = .5 * (1 - h / Math.max(pjg(x, y, z), 1e-9)); D[i] += x * f; D[i + 1] += y * f; D[i + 2] += z * f; D[i + 3] -= x * f; D[i + 4] -= y * f; D[i + 5] -= z * f; }
       for (let i = 0; i < E + 3; i++) X[i] += D[i];
     }
   }
   pin();
 }
-let hoseGeo;
+let hoseGeo, gilirS = 0; const CS = Array.from({ length: HS + 1 }, (_, j) => Math.cos(j / HS * 2 * Math.PI)), SN = Array.from({ length: HS + 1 }, (_, j) => Math.sin(j / HS * 2 * Math.PI));
 function bendHoses(all) {
   inv.copy(N.upper.matrixWorld).invert();
-  const m = new T.Matrix4(), t = v(), e = v(), f = v(), n = v(), P = hoseGeo.attributes.position.array, Q = hoseGeo.attributes.normal.array; let hit = 0;
+  gilirS++; const m = new T.Matrix4(), P = hoseGeo.attributes.position.array, Q = hoseGeo.attributes.normal.array; let hit = 0;
   for (const h of hoses) {
     m.multiplyMatrices(inv, h.a.o.matrixWorld); h.A.copy(h.a.p).applyMatrix4(m); h.dA.copy(h.a.d).transformDirection(m);
     m.multiplyMatrices(inv, h.b.o.matrixWorld); h.B.copy(h.b.p).applyMatrix4(m); h.dB.copy(h.b.d).transformDirection(m);
     const key = [...h.A, ...h.B, ...h.dA, ...h.dB]; if (!all && h.key && key.every((k, i) => Math.abs(k - h.key[i]) < 2e-5)) continue;
-    h.key = key; hit = 1; settle([...h.A], [...h.dA], [...h.B], [...h.dB], h.L);
-    let o = h.o; e.set(0, 0, 1);
+    // saat bergerak, bentuk eksaknya dihitung bergiliran tiap dua bingkai; di sela itu lengkungnya digeser mengikuti kedua ujungnya
+    if (!all && h.X && (kemudi?.on || cyc) && (gilirS + h.o) & 1) { const A = h.E, a = [h.A.x - A[0], h.A.y - A[1], h.A.z - A[2]], b = [h.B.x - A[3], h.B.y - A[4], h.B.z - A[5]]; if (Math.max(...a.map(Math.abs), ...b.map(Math.abs)) < .25) { for (let i = 0; i < HN; i++) { const w = i / (HN - 1); for (let c = 0; c < 3; c++) X[i * 3 + c] = h.X[i * 3 + c] + a[c] * (1 - w) + b[c] * w; } h.key = null; } else { h.key = key; settle([...h.A], [...h.dA], [...h.B], [...h.dB], h.L); } }
+    else { h.key = key; settle([...h.A], [...h.dA], [...h.B], [...h.dB], h.L); (h.X ||= new Float64Array(HN * 3)).set(X); h.E = [...h.A, ...h.B]; }
+    hit = 1; let o = h.o, ex = 0, ey = 0, ez = 1; const r = h.r;
     for (let i = 0; i < HN; i++) {
-      const p = Math.max(i - 1, 0) * 3, q = Math.min(i + 1, HN - 1) * 3; t.set(X[q] - X[p], X[q + 1] - X[p + 1], X[q + 2] - X[p + 2]).normalize();
-      e.addScaledVector(t, -e.dot(t)).normalize(); f.crossVectors(t, e);
-      for (let j = 0; j <= HS; j++) {
-        const w = j / HS * 2 * Math.PI; n.copy(e).multiplyScalar(Math.cos(w)).addScaledVector(f, Math.sin(w));
-        for (const [c, k] of [[0, 'x'], [1, 'y'], [2, 'z']]) { P[o + c] = X[i * 3 + c] + n[k] * h.r; Q[o + c] = n[k]; } o += 3;
-      }
+      const p = Math.max(i - 1, 0) * 3, q = Math.min(i + 1, HN - 1) * 3, I = i * 3; let tx = X[q] - X[p], ty = X[q + 1] - X[p + 1], tz = X[q + 2] - X[p + 2], l = 1 / pjg(tx, ty, tz); tx *= l; ty *= l; tz *= l;
+      l = ex * tx + ey * ty + ez * tz; ex -= tx * l; ey -= ty * l; ez -= tz * l; l = 1 / pjg(ex, ey, ez); ex *= l; ey *= l; ez *= l; const fx = ty * ez - tz * ey, fy = tz * ex - tx * ez, fz = tx * ey - ty * ex;
+      for (let j = 0; j <= HS; j++) { const c = CS[j], d = SN[j], x = ex * c + fx * d, y = ey * c + fy * d, z = ez * c + fz * d; P[o] = X[I] + x * r; P[o + 1] = X[I + 1] + y * r; P[o + 2] = X[I + 2] + z * r; Q[o] = x; Q[o + 1] = y; Q[o + 2] = z; o += 3; }
     }
   }
   if (hit) hoseGeo.attributes.position.needsUpdate = hoseGeo.attributes.normal.needsUpdate = true;
@@ -433,7 +433,7 @@ function step(dt) {
   const D = dunia; if (kemudi.on) kemudi.langkah(dt);
   else { if (move || cyc) bangun = 60; if (bangun > 0 || D.sibuk) { bangun--; fisika(dt, cyc ? () => cyc.next().value : undefined); if (cyc || (D.mesin.diam <= 30 && !D.kunci)) { sync(); redraw(); } if (D.batu.aktif || D.bak.gerak) redraw(); } kemudi.langkah(dt); }
   // kirim yang berubah ke kartu grafis
-  const p = root.position; if (medan.perbarui()) { R.shadowMap.needsUpdate = true; if (GB.dudukkan()) redraw(); redraw(); } if (D.batu.ganti) { GB.gambar(sisa, cam.position, aS.set(0, 0, 0)); R.shadowMap.needsUpdate = true; redraw(); } GM.perbarui(.85); medan.fokus(p.x + (kemudi.on || cyc ? Math.cos(kemudi.yaw + rad(pose.swing)) * 9 : 0), p.z - (kemudi.on || cyc ? Math.sin(kemudi.yaw + rad(pose.swing)) * 9 : 0));
+  const p = root.position; if (medan.perbarui(kemudi.on ? 16 : 48)) { R.shadowMap.needsUpdate = true; if (GB.dudukkan()) redraw(); redraw(); } if (D.batu.ganti) { GB.gambar(sisa, cam.position, aS.set(0, 0, 0)); R.shadowMap.needsUpdate = true; redraw(); } GM.perbarui(.85); medan.fokus(p.x + (kemudi.on || cyc ? Math.cos(kemudi.yaw + rad(pose.swing)) * 9 : 0), p.z - (kemudi.on || cyc ? Math.sin(kemudi.yaw + rad(pose.swing)) * 9 : 0));
   if (kemudi.on || cyc || D.bumi.hidup) { medan.langit(64, sunDir, p.x, p.z); terangi(); } isiUji();
   if (fly) { fly.t = Math.min(1, fly.t + dt / 1.2); const e = ease(fly.t); cam.position.lerpVectors(fly.a, fly.b, e); orbit.target.lerpVectors(fly.c, fly.d, e); redraw(); if (fly.t === 1) fly = null; }
 }

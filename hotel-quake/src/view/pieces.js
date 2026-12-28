@@ -68,7 +68,7 @@ export function pieceMaterial(batched = true) {
         else if (k == 4) { c = diffuseColor.rgb * (0.62 + 0.18 * vno(q * 3.0) + 0.12 * texture2D(tPl, uv * 0.31).rgb / 0.74); }
         else if (k == 5) { vec2 g = uv / vec2(0.25, 0.14); g.x += 0.5 * mod(floor(g.y), 2.0); vec2 e = abs(fract(g) - 0.5); float jo = smoothstep(0.45, 0.48, max(e.x, e.y * 0.95)); c = mix(vec3(0.52, 0.27, 0.17) * (0.7 + 0.5 * h1(vec3(floor(g), 1.0))), vec3(0.55, 0.52, 0.47), jo); }
         else if (k == 6) c = vec3(0.50, 0.485, 0.45) * (0.8 + 0.3 * vno(q * 40.0));
-        else { c = vec3(0.60, 0.585, 0.55) * (0.62 + 0.55 * lum) * (0.93 + 0.12 * vno(q * 2.3)) * vec3(0.716, 0.665, 0.552); float sc = smoothstep(0.62, 0.7, vno(q * 1.7) * 0.6 + vno(q * 7.0) * 0.3 + vno(q * 31.0) * 0.1); c = mix(c, vec3(0.47, 0.44, 0.39) * (0.6 + 0.6 * vno(q * 48.0)), sc * 0.75); hgt = -0.004 * sc; c *= 0.8 + 0.3 * vno(q * 0.8 + 3.0); }
+        else { c = vec3(0.60, 0.585, 0.55) * (0.62 + 0.55 * lum) * (0.93 + 0.12 * vno(q * 2.3)) * vec3(0.716, 0.665, 0.552); float sc = smoothstep(0.62, 0.7, vno(q * 1.7) * 0.6 + vno(q * 7.0) * 0.3 + vno(q * 31.0) * 0.1); c = mix(c, vec3(0.47, 0.44, 0.39) * (0.6 + 0.6 * vno(q * 48.0)), sc * 0.75); hgt = -0.004 * sc; c *= 0.8 + 0.3 * vno(q * 0.8 + 3.0);  c *= diffuseColor.rgb; }
         // the dust of the collapse lies on everything, thickest on upward faces
         diffuseColor.rgb = c; }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), sx = -dx, sy = -dy, r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); normal = normalize(abs(det) * normal - sign(det) * (dFdx(hgt) * r1 + dFdy(hgt) * r2)); }');
@@ -116,7 +116,8 @@ export class Floors {
   }
 }
 
-const LOOK = { [MAT.PARTITION]: '#d9d2c2', [MAT.FACADE]: '#cfc8b8', [MAT.BALCONY]: '#c4bdae', [MAT.CORE]: '#c9c2b3' }, CLOTH = new Set(['mattress', 'curtain', 'sheet']);
+const LOOK = { [MAT.PARTITION]: '#d9d2c2', [MAT.FACADE]: '#cfc8b8', [MAT.BALCONY]: '#c4bdae', [MAT.CORE]: '#c9c2b3' }, CLOTH = new Set(['mattress', 'curtain', 'sheet']), METAL = new Set(['frame', 'rail', 'sheet', 'pipe']);
+const CAST = ['#ffffff', '#efe6d6', '#dfdcd4', '#f6ead4', '#d3cec4', '#e6e9ea', '#ffffff', '#ead9c0'].map((c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; });      // no two mixes of concrete are the same grey
 /** How large a piece has to look, in pixels, before it gets broken edges (1) and its finest shape (0); and the share of the triangles for each kind. */
 const SEEN = [430, 60], SHARE = { solid: 0.68, stuff: 0.14, bars: 0.18 };
 export class Pieces {
@@ -130,11 +131,11 @@ export class Pieces {
   }
   /** From the undamaged part to the axes of the piece. */
   placeOf(s) { const { e, R } = s, iq = [-R.q0[0], -R.q0[1], -R.q0[2], R.q0[3]], w = [0, 0, 0], turn = (v) => { const [x, y, z, k] = iq, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]); return [v[0] + k * tx + y * tz - z * ty, v[1] + k * ty + z * tx - x * tz, v[2] + k * tz + x * ty - y * tx]; }; return { turn, place: (p) => { R.at(p[0], p[1], p[2], e.part, w); const l = turn([w[0] - R.p0[0], w[1] - R.p0[1], w[2] - R.p0[2]]); return [l[0] - e.off[0], l[1] - e.off[1], l[2] - e.off[2]]; } }; }
-  kinds(s) { const slab = s.e.mat === MAT.SLAB, wall = s.e.mat >= MAT.CORE; return { slab, wall, top: slab ? (s.R.id % 3 === 0 ? FACE.TILE : FACE.CARPET) : wall ? FACE.PAINT : FACE.CAST, side: wall ? FACE.PAINT : FACE.CAST, bottom: wall ? FACE.PAINT : FACE.CAST }; }
-  paint(s) { const { e } = s; this.c.set(e.mat >= MAT.CORE ? (e.mat === MAT.FACADE ? this.look.wall : LOOK[e.mat]) : '#ffffff'); return [this.c.r, this.c.g, this.c.b].map((v) => Math.sqrt(v) * 255); }
+  kinds(s) { const slab = s.e.mat === MAT.SLAB, wall = s.e.mat >= MAT.CORE; return { slab, wall, top: slab ? [FACE.TILE, FACE.CARPET, FACE.SCREED, FACE.TILE, FACE.CARPET, FACE.CAST][s.R.id % 6] : wall ? FACE.PAINT : FACE.CAST, side: wall ? FACE.PAINT : FACE.CAST, bottom: wall ? FACE.PAINT : FACE.CAST }; }
+  paint(s) { const { e } = s; this.c.set(e.mat >= MAT.CORE ? (e.mat === MAT.FACADE ? this.look.wall : LOOK[e.mat]) : '#ffffff'); if (e.mat < MAT.CORE) { const q = CAST[(s.R.id * 7) % CAST.length], v = 0.86 + 0.2 * ((s.R.id * 0.618) % 1); return q.map((c) => Math.min(255, Math.sqrt(c * v) * 255)); } return [this.c.r, this.c.g, this.c.b].map((v) => Math.sqrt(v) * 255); }
   /** Makes the shape for one level of detail: 2 the plain outline, 1 broken edges, 0 everything. */
   build(s, level) {
-    const { e, R } = s; if (s.L[level]) return true; if (s.thing) { const cloth = CLOTH.has(R.src.thing), k = level === 2 ? thingPlain(R.src.thing, e.size, e.id, this.look) : thingKit(R.src.thing, e.size, e.id, this.look); s.L[level] = this.stuff.add(s.slot, ...weldKit(k, cloth && level < 2)); return !!s.L[level]; }
+    const { e, R } = s; if (s.L[level]) return true; if (s.thing) { const cloth = CLOTH.has(R.src.thing), k = level === 2 ? thingPlain(R.src.thing, e.size, e.id, this.look) : thingKit(R.src.thing, e.size, e.id, this.look, e.bent); s.L[level] = this.stuff.add(s.slot, ...weldKit(k, cloth && level < 2)); return !!s.L[level]; }
     const { turn, place } = this.placeOf(s), K = this.kinds(s), paint = this.paint(s); let faces = s.faces ||= unpack(e.poly);
     if (level === 2) { const P = [], N = [], T = [], I = [], put = [], o = [0, 0, 0]; for (const f of faces) { const kind = f.raw ? FACE.RAW : f.n[1] > 0.8 ? K.top : f.n[1] < -0.8 ? K.bottom : K.side, ring = f.p.map((p) => { for (const q of put) if (q.kind === kind && Math.abs(q.p[0] - p[0]) + Math.abs(q.p[1] - p[1]) + Math.abs(q.p[2] - p[2]) < 2e-3) return q.i; const l = place(p), i = P.length / 3; P.push(l[0], l[1], l[2]); N.push(l[0], l[1], l[2]); T.push(kind, paint[0], paint[1], paint[2]); put.push({ p, kind, i }); return i; }); for (let i = 1; i + 1 < ring.length; i++) I.push(ring[0], ring[i], ring[i + 1]); } void o; s.L[2] = this.solid.add(s.slot, P, N, T, I); return !!s.L[2]; }
     const baked = level === 0 && s.first && R.src.type === 'rc' ? this.app.members?.bake(R.src.raw, R.src.pose, e.part) : null; let S;
@@ -174,7 +175,7 @@ export class Pieces {
   /** Final shapes: bars that have sagged onto the heap, cloth that lies on it, cracks. Shown from the moment they are reached. */
   mark(e) {
     const s = this.list.get(e.id); if (!s) return;
-    if (e.k === 'squash') { s.size0 ||= s.e.size; s.e = { ...s.e, size: e.size }; s.squash = true; this.stale(s); if (s.L[2]) { this.old ||= []; this.old.push([s.kind, s.L[2]]); s.L[2] = null; this.build(s, 2); } return; }
+    if (e.k === 'squash') { s.size0 ||= s.e.size; const lost = e.size.reduce((t, v, k) => t + (s.size0[k] - v) / Math.max(0.3, s.size0[k]), 0); s.e = METAL.has(s.R.src.thing) ? { ...s.e, bent: Math.min(3, lost) } : { ...s.e, size: e.size }; /* light metal keeps its length and buckles */ s.squash = true; this.stale(s); if (s.L[2]) { this.old ||= []; this.old.push([s.kind, s.L[2]]); s.L[2] = null; this.build(s, 2); } return; }
     if (e.k === 'crackline') { s.marks.push({ n: e.n, d: e.d }); this.stale(s); return; }
     if (e.k === 'wires') { if (!this.barSlot(s)) return; if (!s.W || s.W.t !== e.t) { const c = this.bars.add(s.bslot, ...rodMesh(e.list.map((w) => ({ r: w.d / 2, p: Array.from({ length: w.p.length / 3 }, (_, i) => [w.p[i * 3], w.p[i * 3 + 1], w.p[i * 3 + 2]]) })), 3)); if (c) s.W = { t: e.t, c }; } if (s.W) s.W.on = true; }
     else if (!s.D) { const c = this.stuff.add(s.slot, ...weldKit(soft(s.R.src.thing, s.e.size, e.id, e.h), true)); if (c) s.D = { c, on: true }; } else s.D.on = true;
@@ -182,7 +183,7 @@ export class Pieces {
   }
   /** Its broken shape has changed: made anew when it is needed. */
   stale(s) { for (const l of [0, 1]) if (s.L[l]) { this.old ||= []; this.old.push([s.kind, s.L[l]]); s.L[l] = null; } this.wait = Math.min(this.wait, 4); }
-  unmark() { for (const s of this.list.values()) { if (s.W) s.W.on = false; if (s.D) s.D.on = false; if (s.squash) { s.e = { ...s.e, size: s.size0 }; s.squash = false; this.stale(s); if (s.L[2]) { this.old ||= []; this.old.push([s.kind, s.L[2]]); s.L[2] = null; this.build(s, 2); } } if (s.marks.length) { s.marks = []; this.stale(s); } } this.wait = 0; }
+  unmark() { for (const s of this.list.values()) { if (s.W) s.W.on = false; if (s.D) s.D.on = false; if (s.squash) { s.e = { ...s.e, size: s.size0, bent: 0 }; s.squash = false; this.stale(s); if (s.L[2]) { this.old ||= []; this.old.push([s.kind, s.L[2]]); s.L[2] = null; this.build(s, 2); } } if (s.marks.length) { s.marks = []; this.stale(s); } } this.wait = 0; }
   set(id, c, o) { const s = this.list.get(id); if (!s) return; s.kind.set(s.slot, c, o); if (s.bslot >= 0) this.bars.set(s.bslot, c, o); (s.at ||= new Float32Array(7)).set(c.subarray(o, o + 7)); }
   /** Once per picture: sends what moved; now and then chooses anew what is drawn and how finely, within the limit of triangles. */
   update(camera, height, limit, force = false) {
@@ -196,7 +197,7 @@ export class Pieces {
     if (this.old) { for (const [k, c] of this.old) k.drop(c); this.old = null; } const C = camera.position, K = height / (2 * Math.tan((camera.fov * Math.PI) / 360)), F = (this.fr ||= new THREE.Frustum()).setFromProjectionMatrix((this.pm ||= new THREE.Matrix4()).multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), pl = F.planes, L = (this.shown ||= []); L.length = 0; let near = 1e9;
     for (const s of this.list.values()) { if (!s.on || !s.at) continue; const p = s.at, dx = p[0] - C.x, dy = p[1] - C.y, dz = p[2] - C.z, d = Math.max(0.4, Math.sqrt(dx * dx + dy * dy + dz * dz) - s.r); let out = 0; for (let i = 0; i < 5; i++) { const q = pl[i]; out = Math.max(out, -(q.normal.x * p[0] + q.normal.y * p[1] + q.normal.z * p[2] + q.constant)); } s.out = out > s.r + 0.3 + 0.12 * d; s.d = d; s.px = (s.size * K) / d; if (d < near) near = d; L.push(s); } this.nearest = near;
     // the same rule for all, made stricter until the sum stays within the limit
-    const T = (c) => c.k / 3, guess = (s, l) => (s.L[l] ? T(s.L[l]) : l === 2 ? 24 : s.thing ? 700 : l === 1 ? 70 + 60 * s.size : 260 + 330 * s.size * s.size); let f = 1; for (let pass = 0; pass < 14; pass++) { let sum = 0, stuff = 0; for (const s of L) { s.l = s.out || s.px < 1.4 * Math.sqrt(f) ? -1 : s.px > SEEN[0] * f ? 0 : s.px > SEEN[1] * f ? 1 : 2; if (s.thing && s.l === 0) s.l = 1; if (s.l >= 0) { if (s.thing) stuff += guess(s, s.l); else sum += guess(s, s.l); } } if (sum <= limit * SHARE.solid && stuff <= limit * SHARE.stuff * 1.2) break; f *= 1.35; } this.strict = f;
+    const T = (c) => c.k / 3, guess = (s, l) => (s.L[l] ? T(s.L[l]) : l === 2 ? 24 : s.thing ? 700 : l === 1 ? 70 + 60 * s.size : 260 + 330 * s.size * s.size); let f = 1; const F2 = [1, 1]; for (let pass = 0; pass < 14; pass++) { let sum = 0, stuff = 0; for (const s of L) { f = F2[s.thing ? 1 : 0]; s.l = s.out || s.px < 1.4 * Math.sqrt(f) ? -1 : s.px > SEEN[0] * f ? 0 : s.px > SEEN[1] * f ? 1 : 2; if (s.thing && s.l === 0) s.l = 1; if (s.l >= 0) { if (s.thing) stuff += guess(s, s.l); else sum += guess(s, s.l); } } const a = sum > limit * SHARE.solid, b = stuff > limit * SHARE.stuff; if (!a && !b) break; if (a) F2[0] *= 1.3; if (b) F2[1] *= 1.3; } this.strict = F2;
     const S = this.solid, B = this.bars, U = this.stuff; S.start(); B.start(); U.start(); this.queue.length = 0; const roomB = limit * SHARE.bars * 3;
     for (const s of L) {
       s.shownAt = this.frame; if (s.size > 0.7 && s.L[2]) s.kind.cast(s.L[2]); if (s.l < 0) continue; if (s.D?.on) { U.show(s.D.c); continue; } const c = s.L[s.l] || s.L[1] || s.L[2]; if (c) s.kind.show(c); if (!s.L[s.l]) this.queue.push([s, s.l]);

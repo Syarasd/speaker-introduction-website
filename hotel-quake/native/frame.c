@@ -202,6 +202,7 @@ static inline d member(int e, d dt, d idt) {
   if (fn > m->fn) fn = m->fn;               // strength never comes back
   if (fs > m->fs) fs = m->fs;
   const d Nc = m->P0 * fn, Nt = m->Nt * dmax(0.05, dmin(1, fn * 1.2));
+  const int squeezed = N < -Nc && Nc > 0.7 * m->P0;      // by the load alone, not because bending has worn it down
   if (N < -Nc) { d u = (N + Nc) / m->kA; m->up += u; m->sh -= u; dEp += Nc * -u; N = -Nc; }
   else if (N > Nt) { d u = (N - Nt) / m->kA; m->up += u; m->el += u; dEp += Nt * u; N = Nt; }
   if (column && JP) for (int s = 0; s < 2; s++) {          // a joint block that has lost its core sinks under the column
@@ -324,11 +325,15 @@ static inline d member(int e, d dt, d idt) {
         const d az = arc(Vy, Vz);
         if (D->ckN < 0.5) {   // the first diagonal crack: steep under heavy load, across the shaft where bending has weakened it
           const d ax = clampd(-N / m->P0, 0, 0.6), t = 1.35 + 1.1 * ax, half = 0.5 * m->h * t / l, w = dabs(M[0]) + dabs(M[2]) - dabs(M[1]) - dabs(M[3]);
-          D->ckN = 1; D->sh0 = m->sh; D->ckAz = az; D->ckAng = t; const d lo = dmin(0.5, half + 0.05); D->ckAt = clampd(0.5 + (D->seed - 0.5) * 0.7 - (w > 0 ? 0.12 : -0.12), lo, 1 - lo);
+          D->ckN = 1; D->sh0 = m->sh; D->ckAz = az; D->ckAng = t; const d lo = dmin(0.5, half + 0.05); D->ckAt = clampd(w > 0 ? lo + 0.22 * D->seed : 1 - lo - 0.22 * D->seed, lo, 1 - lo);      /* it starts from the end that is bent more */
         } else if (cosine(az - D->ckAz) < -0.3) D->ck2 = dmin(1, D->ck2 + f);
       }
       Vz = (M[0] + M[1]) * il; Vy = (M[2] + M[3]) * il;
     }
+  }
+  // pressed beyond its strength by what comes down on it: the concrete shears off along a steep plane next to the end that is bent more
+  if (D && column && D->ckN < 0.5 && m->sh > 0.004 * m->L0 && squeezed) {
+    const d t = 2.0, half = 0.5 * m->h * t / l, w = dabs(M[0]) + dabs(M[2]) - dabs(M[1]) - dabs(M[3]), v = dabs(M[0] + M[1]) + dabs(M[2] + M[3]), lo = dmin(0.5, half + 0.05); D->ckN = 1; D->sh0 = m->sh; D->ckAng = t; D->ckAz = v > 1e3 ? arc((M[2] + M[3]) * il, (M[0] + M[1]) * il) : 6.283 * D->seed; D->ckAt = w > 0 ? lo : 1 - lo;
   }
   m->fs = fs; m->fn = fn;
   if (D && D->ckN > 0.5) { { const d sl = (m->gz * cosine(D->ckAz) + m->gy * sine(D->ckAz)) * l; D->ckTravel += dabs(sl - D->ckSlip); D->ckSlip = sl; } D->ckDrop = dmax(0, m->sh - D->sh0); const d w = 0.25 * dabs(D->ckSlip) + 0.1 * D->ckDrop; if (w > D->ckW) D->ckW = w; }

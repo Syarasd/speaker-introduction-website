@@ -104,7 +104,7 @@ export const Support = {
 
   // ---- parts that stay standing on a joint ------------------------------------------------------
   plant(b, n) {
-    const f = this.frame, Q = f.Q, iq = [-Q[n * 4 + 1], -Q[n * 4 + 2], -Q[n * 4 + 3], Q[n * 4]], P = this.bodyPos(b), o = b.id * 7; b.state = 4; b.attach = { node: n, off: qRot(iq, [P[0] - f.X[n * 3], P[1] - f.X[n * 3 + 1], P[2] - f.X[n * 3 + 2]]), q: quatMul(iq, [this.BP[o + 3], this.BP[o + 4], this.BP[o + 5], this.BP[o + 6]]) }; if (b.counted) this.activeN--; this.R.x.turn(b.id, KIN); this.aim(b);
+    const f = this.frame, Q = f.Q, iq = [-Q[n * 4 + 1], -Q[n * 4 + 2], -Q[n * 4 + 3], Q[n * 4]], P = this.bodyPos(b), o = b.id * 7; b.state = 4; b.attach = { node: n, off: qRot(iq, [P[0] - f.X[n * 3], P[1] - f.X[n * 3 + 1], P[2] - f.X[n * 3 + 2]]), q: quatMul(iq, [this.BP[o + 3], this.BP[o + 4], this.BP[o + 5], this.BP[o + 6]]) }; if (b.counted) this.activeN--; this.R.x.turn(b.id, KIN); this.aim(b); b.stood = this.time;
   },
   aim(b) { const f = this.frame, n = b.attach.node, Q = [f.Q[n * 4 + 1], f.Q[n * 4 + 2], f.Q[n * 4 + 3], f.Q[n * 4]], r = qRot(Q, b.attach.off), q = quatMul(Q, b.attach.q); this.R.target(b.id, [f.X[n * 3] + r[0], f.X[n * 3 + 1] + r[1], f.X[n * 3 + 2] + r[2]], q); },
   followNode(b) {
@@ -112,7 +112,7 @@ export const Support = {
     // a floor that comes down on it, or up against it, breaks it off
     if ((this.ticks + b.id) % 4) return; const o = b.id * 7, y = this.BP[o + 1], r = this.between2(this.BP[o], y, this.BP[o + 2]), h = this.halfTall(b); if (r.above < 1e8 && r.above - SLAB_T < y + h - 0.12 && y - h < r.below + 0.3) this.unplant(b, true);
   },
-  unplant(b, crushed = false) { if (b.state !== 4) return; b.state = 1; b.attach = null; b.born = this.time; if (b.counted) this.activeN++; const v = b.vel.slice(); this.R.x.turn(b.id, DYN); b.vel.set(v); if (crushed) this.breakBody(b, 6, true); },
+  unplant(b, crushed = false) { if (b.state !== 4) return; b.state = 1; b.attach = null; b.born = this.time; if (b.counted) this.activeN++; const v = b.vel.slice(); this.R.x.turn(b.id, DYN); b.vel.set(v); if (b.stood === this.time) for (let k = 0; k < 3; k++) this.BP[b.id * 7 + k] += v[k] * TICK;      /* let go in the step in which it was put there: it has missed that step's movement */ if (crushed) this.breakBody(b, 6, true); },
 
   // ---- bars between a piece and what it hangs on --------------------------------------------------
   /** to: a joint number, or another piece. */

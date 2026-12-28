@@ -62,7 +62,7 @@ step never grows. A full collapse is the heaviest moment and can run ten or more
 npm install
 npm run wasm     # only after changing native/frame.c; needs clang and wasm-ld
 npm run build    # writes index.html and bench.html
-npm test         # headless checks, about fifteen minutes on four cores; `node tests/run-all.mjs bench,field` runs a part
+npm test         # headless checks, about half an hour on four cores; `node tests/run-all.mjs bench,field` runs a part
 node tests/ui.mjs    # clicks through the controls in a real browser (Playwright)
 node tests/shot.mjs out '[{"shot":"start"}]'   # screenshots
 node tests/record.mjs run.json 1970 7.4 12 soft 1 30 2 "+0.5,+3,+30"   # a collapse without a browser ...

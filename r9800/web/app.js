@@ -5,6 +5,8 @@ import { OrbitControls } from './vendor/OrbitControls.js';
 import { muatBahan, lapis, tanah, bagi } from './bahan.js';
 import { Medan } from './medan.js';
 import { Kemudi, Track, bacaStik } from './kemudi.js';
+import { Rantai } from './gerak.js';
+import { CFG } from './config.js';
 
 const $ = i => document.getElementById(i), stage = $('stage'), canvas = $('c');
 const small = Math.min(screen.width, screen.height) < 700;
@@ -46,23 +48,15 @@ orbit.addEventListener('change', () => redraw());
 let PV, N = {}, hoses = [], laddDeg;
 const pose = { swing: 0, boom: 0, stick: 0, bucket: 0, ladder: 0 };
 const rad = d => d * Math.PI / 180;
-const turn = (p, o, q, a) => { const c = Math.cos(a), s = Math.sin(a), x = p[0] - o[0], y = p[1] - o[1]; return [q[0] + c * x - s * y, q[1] + s * x + c * y]; };
-const ang = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const ang = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+let rantai;
 const Z = new T.Vector3(0, 0, 1), q0 = new T.Quaternion();
 
 function applyPose() {
-  const P = PV, tb = rad(pose.boom), ts = tb + rad(pose.stick), tk = ts + rad(pose.bucket);
-  const B = turn(P.stick, P.boom, P.boom, tb), onB = p => turn(p, P.boom, P.boom, tb), onS = p => turn(p, P.stick, B, ts);
-  const J = onS(P.bucket), H = onS(P.rocker), K = turn(P.bucket_link, P.bucket, J, tk);
-  const rl = dist(P.rocker, P.link), ll = dist(P.link, P.bucket_link), D = dist(H, K);
-  const s0 = Math.sign((P.bucket_link[0] - P.rocker[0]) * (P.link[1] - P.rocker[1]) - (P.bucket_link[1] - P.rocker[1]) * (P.link[0] - P.rocker[0]));
-  const a = (rl * rl - ll * ll + D * D) / (2 * D), h = Math.sqrt(Math.max(rl * rl - a * a, 0)), ux = (K[0] - H[0]) / D, uy = (K[1] - H[1]) / D;
-  const L = [H[0] + ux * a - s0 * uy * h, H[1] + uy * a + s0 * ux * h];
-  const rk = ang(H, L) - ang(P.rocker, P.link), lk = ang(L, K) - ang(P.link, P.bucket_link);
+  const P = PV, { tb, ts, tk, rk, lk, onB, onS, onR } = rantai.hitung(pose);
   const rot = (n, d) => N[n].quaternion.setFromAxisAngle(Z, d);
   N.upper.rotation.y = rad(pose.swing);
   rot('boom', tb); rot('stick', ts - tb); rot('bucket', tk - ts); rot('rocker', rk - ts); rot('link', lk - rk);
-  const onR = p => turn(p, P.rocker, H, rk);
   const cyl = (n, a0, b0, a1, b1, pa, pb) => {
     const d = ang(a1, b1) - ang(a0, b0);
     for (const t of 'LR') {
@@ -196,7 +190,7 @@ async function start() {
   });
   dropMat = tanah(new T.MeshStandardMaterial(), 'batu'); medan.bangun(scene, small); medan.sebar(batuGeo, dropMat, scene, small);
   land.scene.children.filter(o => /^batu_/.test(o.name)).forEach(o => land.scene.remove(o)); scene.add(land.scene);
-  root = gl.scene.getObjectByName('Liebherr_R9800'); PV = root.userData.engsel_xz; laddDeg = root.userData.tangga_deg;
+  root = gl.scene.getObjectByName('Liebherr_R9800'); PV = root.userData.engsel_xz; rantai = new Rantai(PV); laddDeg = root.userData.tangga_deg;
   const rumah = gl.scene.getObjectByName('upper'); for (const q of [ats, kab]) for (const o of [...q.scene.children[0].children]) rumah.add(o);
   const topeng = {}; gl.scene.traverse(o => {
     N[o.name] ??= o; o.userData.q0 = o.quaternion.clone();
@@ -370,7 +364,7 @@ canvas.addEventListener('dblclick', e => {
 // ---------------------------------------------------------------- mode kemudi
 function siapkanKemudi() {
   for (const k of ['tuas_kiri', 'tuas_kanan', 'pedal_kiri', 'pedal_kanan']) tuas[k] = N[k];
-  kemudi = new Kemudi({ canvas, scene, cam, orbit, N, root, pose, medan, track, kecil: small, applyPose, redraw, muatan: () => amount, isi: a => { setLoad(clamp01(a)); }, bayang: () => { R.shadowMap.needsUpdate = true; },
+  kemudi = new Kemudi({ canvas, scene, cam, orbit, N, root, pose, medan, track, rantai, kecil: small, applyPose, redraw, muatan: () => amount, isi: a => { setLoad(clamp01(a)); }, bayang: () => { R.shadowMap.needsUpdate = true; },
     lensa: on => { lens(on, on ? 72 : 46); if (worker) worker.visible = false; }, lampu: () => lampu(!menyala), malam: () => setNight(!night),
     batuJatuh: (p, h) => { if (rocks.length >= ROCKS) rocks.shift(); rocks.push({ p: p.clone(), u: v().set((Math.random() - .5) * 1.2, -.6 - Math.random(), (Math.random() - .5) * 1.2), s: .05 + .26 * Math.random() ** 3, q: new T.Quaternion().random(), w: new T.Vector3().randomDirection(), z: h }); },
     tuas: m => { const s = (n, x, z) => { tuas[n].rotation.x += (x - tuas[n].rotation.x) * .3; tuas[n].rotation.z += (z - tuas[n].rotation.z) * .3; }; s('tuas_kiri', -m.swing * .26, -m.stick * .26); s('tuas_kanan', m.bucket * .26, m.boom * .26); s('pedal_kiri', 0, -m.kiri * .2); s('pedal_kanan', 0, -m.kanan * .2); },
@@ -383,8 +377,8 @@ const clamp01 = a => Math.min(1, Math.max(0, a));
 function cekStik() { const g = bacaStik(), e = $('stik'); const t = g?.galat ? 'Peramban ini memblokir stik di halaman ini. Papan ketik tetap bisa dipakai.' : g ? `${/dualsense|054c|ps5/i.test(g.id) ? 'Stik PS5' : 'Stik'} tersambung. Tekan ✕ atau tombol Kemudikan.` : 'Sambungkan stik PS5 lewat USB atau Bluetooth, lalu tekan satu tombolnya. Tanpa stik, papan ketik juga bisa.'; if (e.textContent !== t) e.textContent = t; const x = g && !g.galat && g.b.silang > .5; if (x && !cekStik.x && root && !kemudi?.on && window.ready) kemudi.mulai(); cekStik.x = x; }
 
 // ---------------------------------------------------------------- pose, siklus, kendali
-const POSE = { dimensi: ['Seperti brosur', { swing: 0, boom: 0, stick: 0, bucket: 0 }], gali: ['Menggali', { swing: 0, boom: 12, stick: 60, bucket: 78 }], angkat: ['Mengangkat', { swing: 0, boom: 23, stick: 21, bucket: -7 }], tuang: ['Menuang', { swing: 0, boom: 28, stick: 55, bucket: 76 }] };
-const SL = [['swing', 'Ayun', -180, 180, '°'], ['boom', 'Boom', -12, 34, '°'], ['stick', 'Stick', -4, 66, '°'], ['bucket', 'Bucket', -8, 84, '°'], ['ladder', 'Tangga', 0, 100, '%']];
+const POSE = { dimensi: ['Seperti brosur', { swing: 0, boom: 0, stick: 0, bucket: 0 }], gali: ['Menggali', { swing: 0, boom: 12, stick: 60, bucket: 78 }], angkat: ['Mengangkat', { swing: 0, boom: 23, stick: 21, bucket: -7 }], tuang: ['Menuang', { swing: 0, boom: 28, stick: 55, bucket: 112 }] };
+const SL = [['swing', 'Ayun', -180, 180, '°'], ['boom', 'Boom', ...CFG.limits.boom, '°'], ['stick', 'Stick', ...CFG.limits.stick, '°'], ['bucket', 'Bucket', ...CFG.limits.bucket, '°'], ['ladder', 'Tangga', 0, 100, '%']];
 const SUNV = { utama: 0, samping: 0, depan: 0, kanan: -130, belakang: 82, apar: 82, mesin: 172, gigi: 15, dalam: 40, slang: 0, track: 40, operator: -20, kabin: -95, meja: -110, kursi: -20 };
 const FILL = [[0, 0], [2.2, .12], [4.2, .75], [6, 1], [12.3, 1], [13.1, .5], [13.9, .06], [14.4, 0], [19.4, 0]];
 const CYC = [[0, 0, 12, 60, 78], [2.2, 0, 11, 50, 62], [4.2, 0, 13, 36, 34], [6, 0, 15, 22, 4], [7.6, 0, 22, 20, -4], [11, 82, 28, 36, 2], [12.2, 90, 28, 44, 20], [13.8, 90, 28, 56, 76], [15, 88, 27, 56, 74], [18.6, 0, 16, 60, 78], [19.4, 0, 12, 60, 78]];
@@ -496,5 +490,5 @@ async function gabung(nama) {
 }
 
 // untuk pengambilan gambar otomatis
-window.R9 = { T, N, cek: cekStik, atur, medan, gabung, get kemudi() { return kemudi; }, get track() { return track; }, layarHidup, lampu, ukuran: () => [one.width, one.height, skala], step, rocks, state: () => ({ amount, shown: load.visible, cyc, night, inside, tags: tags.filter(t => !t.e.hidden).length }), setSun, setLoad, spill, lens, scene, sun, R, hoses, geo: () => hoseGeo, setPose, setView, setNight, setDims, pose, applyPose, sync, cam, orbit, draw, seek: s => { cyc = s; step(0); cyc = null; } };
+window.R9 = { T, N, CFG, get rantai() { return rantai; }, cek: cekStik, atur, medan, gabung, get kemudi() { return kemudi; }, get track() { return track; }, layarHidup, lampu, ukuran: () => [one.width, one.height, skala], step, rocks, state: () => ({ amount, shown: load.visible, cyc, night, inside, tags: tags.filter(t => !t.e.hidden).length }), setSun, setLoad, spill, lens, scene, sun, R, hoses, geo: () => hoseGeo, setPose, setView, setNight, setDims, pose, applyPose, sync, cam, orbit, draw, seek: s => { cyc = s; step(0); cyc = null; } };
 start().catch(e => { console.error(e); msg.textContent = 'Model gagal dimuat. Muat ulang halaman untuk mencoba lagi.'; });

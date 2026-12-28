@@ -1,9 +1,10 @@
 // Mode kemudi: stik PS5 (Gamepad API) atau papan ketik, hidrolik berinersia, track berjalan, bucket yang benar-benar menggali medan.
 import * as T from 'three';
+import { CFG } from './config.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), rad = d => d * Math.PI / 180, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), $ = i => document.getElementById(i);
 // batas pose dan kecepatan. Ayun 3,6 rpm dan jalan 2,6 km/jam = angka brosur; silinder diperkirakan dari waktu siklus kelas 800 ton.
-const BATAS = { boom: [-12, 34], stick: [-4, 66], bucket: [-8, 84] }, LAJU = { swing: 21.6, boom: 7.5, stick: 13, bucket: 25 }, PERCEPAT = { swing: 10, boom: 16, stick: 32, bucket: 75 }, JALAN = 2.6 / 3.6, LEBAR = 6.7, KAP = 47.5, MASSA = 86;
+const BATAS = CFG.limits, HID = CFG.hydraulics, LAJU = HID.speed, PERCEPAT = HID.accel, JALAN = 2.6 / 3.6, LEBAR = 6.7, KAP = 47.5, MASSA = 86;
 
 // ---------------------------------------------------------------- stik
 const TOMBOL = { silang: 0, bulat: 1, kotak: 2, segitiga: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, atas: 12, bawah: 13, kiri: 14, kanan: 15, ps: 16, pad: 17 };
@@ -112,6 +113,12 @@ export class Kemudi {
     for (let u = -4.3; u <= 4.3; u += .115) for (let w = -.78; w <= .78; w += .115) { p.set(u, 0, z0 + w).applyMatrix4(r); const q = M.sel(p.x, p.z); if (q < 0) continue; const k = ((u - f) % rit + rit) % rit / rit, rusuk = k < .16 ? .055 : 0, h = p.y - .012 + rusuk; M.H[q] = h; M.L[q] = Math.min(M.L[q], 0) * .5 - .5 + (rusuk ? .35 : 0); M.tandai(q, 1); q0 = q; }
     for (const b of M.batu) if (b.s && b.tekan < 1) { const dx = b.x - this.x.x, dz = b.z - this.x.z; if (dx * dx + dz * dz > 40) continue; const c = Math.cos(this.yaw), s = Math.sin(this.yaw), u = c * dx - s * dz, t = s * dx + c * dz; if (Math.abs(u) < 5 && Math.abs(Math.abs(t) - 3.35) < .95) { b.tekan = 1.1; } } return q0;
   }
+  // bucket: tuas dilunakkan, kecepatan piston tetap (sudutnya mengikuti linkage), lebih lambat saat mengangkat beban, bantalan di kedua ujung
+  lajuBucket(tuas, isi, alir, dt) {
+    this.tuasB = (this.tuasB || 0) + (tuas - (this.tuasB || 0)) * (1 - Math.exp(-HID.bucketJerk * dt)); if (!tuas && Math.abs(this.tuasB) < .01) this.tuasB = 0;
+    const p = this.c.pose, [a, b] = BATAS.bucket, s = this.tuasB > 0 ? b - p.bucket : p.bucket - a, u = clamp(s / HID.bucketSoftStop, 0, 1), henti = s <= 1e-3 ? 0 : HID.bucketCreep + (1 - HID.bucketCreep) * u * u * (3 - 2 * u);
+    return this.tuasB * Math.min(LAJU.bucket, HID.bucketCylinderSpeed / Math.max(this.c.rantai.laju(p), 1e-4)) * alir * henti * (this.tuasB < 0 ? 1 - HID.bucketLoadSlow * isi : 1);
+  }
   langkah(dt) {
     const c = this.c, { pose, medan: M, N } = c; if (!this.on) { if (this.debu.langkah(dt)) c.redraw(); if (this.antre.length || M.sisa > 0) this.tanahJatuh(dt); return; }
     const m = this.masukan(), v = this.v, isi = c.muatan(); if (this.sembunyi > 0 && (this.sembunyi -= dt) <= 0) $('panduan').hidden = true;
@@ -120,7 +127,8 @@ export class Kemudi {
     const lama = { ...pose };
     for (const k of ['swing', 'boom', 'stick', 'bucket']) {
       let t = m[k] * LAJU[k] * (k === 'swing' ? 1 - .3 * isi : bagiAlir * tahan); if (k === 'boom') t *= t > 0 ? 1 - berat : 1.15;
-      if (BATAS[k]) { const [a, b] = BATAS[k], s = t > 0 ? b - pose[k] : pose[k] - a; t *= clamp(s / 3.5, 0, 1); }
+      if (k === 'bucket') t = this.lajuBucket(m.bucket, isi, bagiAlir * tahan, dt);
+      else if (BATAS[k]) { const [a, b] = BATAS[k], s = t > 0 ? b - pose[k] : pose[k] - a; t *= clamp(s / 3.5, 0, 1); }
       const rem = Math.sign(t - v[k]) !== Math.sign(v[k]), A = PERCEPAT[k] * (rem ? 1.5 : 1) * dt; const s0 = v[k]; v[k] += clamp(t - v[k], -A, A); if (Math.abs(v[k]) < 1e-3 && !t) v[k] = 0;
       if (k !== 'swing' && Math.abs(s0) > LAJU[k] * .5 && !t && m[k] === 0) this.goyang = Math.max(this.goyang, .25);
       if (v[k]) { pose[k] += v[k] * dt; if (BATAS[k]) { const p = clamp(pose[k], ...BATAS[k]); if (p !== pose[k]) { v[k] = 0; pose[k] = p; } } else pose[k] = (pose[k] + 540) % 360 - 180; gerak = true; }

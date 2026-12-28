@@ -12,7 +12,7 @@ import numpy as np
 from . import hydraulics, rig
 from .attachment import BOOM_BOT, BOOM_TOP, CYL, cylinders
 from .profiles import P
-from .spec import BOOM_HW, STICK_HW
+from .spec import BOOM_HW, PV, STICK_HW
 
 R_MIN, STRETCH_MAX, PEN_MAX = .20, 1.0, .005
 NAMES = dict(katup="blok katup - pipa punggung", boomA="blok T - pangkal silinder boom", boomB="blok T - gland silinder boom", stick="palang klem - silinder stick",
@@ -39,7 +39,7 @@ def bend_radius(x):
     return np.linalg.norm(a - b, axis=1) * np.linalg.norm(b - c, axis=1) * np.linalg.norm(a - c, axis=1) / np.maximum(4 * A, 1e-9)
 
 
-RANGE = dict(boom=(-12, 34), stick=(-4, 66), bucket=(-8, 84))      # sama dengan batas penggeser di penampil
+RANGE = rig.limits()
 
 
 def check_cylinders():
@@ -63,11 +63,44 @@ def check_cylinders():
     return bad
 
 
+def check_clearance(tol=.03):
+    """Bucket, rocker, link, dan silinder tidak boleh menembus stick di seluruh rentang bucket (titik permukaan mesh, daerah pin diabaikan)."""
+    from . import attachment as at
+    from .bake import occluder_points
+    J, H = PV["bucket"], PV["rocker"]
+    solids = (("badan stick", P["stick"], 0, STICK_HW), ("kaki stick", at.FOOT, .44, .92), ("rusuk kaki", at.WEB, .02, .46))
+    barrel, rod = at.cylinders()["bucketcyl"]
+    parts = [(n, occluder_points(m.P, h).astype(float), k) for n, m, h, k in (("bucket", at.bucket(), .05, "bucket"), ("rocker", at.rocker(), .03, "rocker"), ("link", at.link(), .03, "link"),
+                                                                              ("tabung", barrel, .04, "bucketcyl_barrel_L"), ("batang", rod, .04, "bucketcyl_rod_L"))]
+    worst, bad = {}, 0
+    for k in np.linspace(*RANGE["bucket"], 40):
+        T = rig.solve(bucket=k)
+        for n, q, key in parts:
+            X = q @ T[key][0].T + T[key][1]
+            y = np.abs(X[:, 1])
+            far = (np.hypot(X[:, 0] - J[0], X[:, 2] - J[1]) > .62) & (np.hypot(X[:, 0] - H[0], X[:, 2] - H[1]) > .40)
+            for nm, poly, y0, y1 in solids:
+                f = far & (y > y0 + .01) & (y < y1 - .01)
+                if y0 == 0:
+                    f &= ~((X[:, 0] > 14.05) & (y > .44) & (y < .90))
+                Z = X[f][:, [0, 2]]
+                i = _inside(poly, Z) if len(Z) else np.zeros(0, bool)
+                d = _edge(poly, Z[i]).max() if i.any() else 0
+                if d > worst.get(n, (0,))[0]:
+                    worst[n] = (d, nm, k)
+    print(f"{'bagian':10s}{'tembus stick':>14s}   ({RANGE['bucket'][0]:.0f} s.d. {RANGE['bucket'][1]:.0f} derajat)")
+    for n, *_ in parts:
+        d = worst.get(n, (0, "", 0))
+        bad += d[0] > tol
+        print(f"{n:10s}{d[0] * 1000:11.0f} mm {'' if d[0] <= tol else f'  <-- gagal: {d[1]} pada {d[2]:.0f}'}")
+    return bad
+
+
 def main():
-    bc = check_cylinders()
+    bc = check_cylinders() + check_clearance()
     H = hydraulics.hoses()
     boom = np.concatenate([BOOM_TOP, BOOM_BOT[::-1]])
-    poses = list(rig.POSES.values()) + [dict(boom=b, stick=s, bucket=k) for b in (-12, 0, 16, 34) for s in (-4, 30, 66) for k in (-8, 40, 84)]
+    poses = list(rig.POSES.values()) + [dict(boom=b, stick=s, bucket=k) for b in (-12, 0, 16, 34) for s in (-4, 30, 66) for k in np.linspace(*RANGE["bucket"], 6)]
     res = collections.OrderedDict()
     for p in poses:
         M = rig.solve(**p)
@@ -94,7 +127,7 @@ def main():
         ok = r >= R_MIN and s <= STRETCH_MAX and d <= PEN_MAX
         bad += not ok
         print(f"{NAMES[k]:34s}{len(names):6d}{r:10.2f} m{s:11.0%}{max(d, 0) * 1000:6.0f} mm{'' if ok else '  <-- gagal'}")
-    print("SILINDER DAN SLANG LOLOS" if not bad + bc else f"{bad} kelompok slang dan {bc} silinder gagal")
+    print("SILINDER DAN SLANG LOLOS" if not bad + bc else f"{bad} kelompok slang dan {bc} bagian logam gagal")
     return bad + bc
 
 

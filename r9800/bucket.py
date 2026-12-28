@@ -142,17 +142,31 @@ def bucket():
         X[:, j, 0] += ld[0] * lipadv(y) * fall
         X[:, j, 2] += ld[1] * lipadv(y) * fall
     N3 = np.c_[nr[:, 0], np.zeros(n), nr[:, 1]]
+    # kantong engsel: di antara telinga, kulit naik ke garis dalam supaya batang link lewat di luar kulit
+    POCKET = np.array([(8.12, .53), (8.44, 1.30), (9.30, 1.32), (9.68, 1.50)])
+    lift = np.where(W0[:, 0] > 8.12, np.interp(W0[:, 0], POCKET[:, 0], POCKET[:, 1]) - W0[:, 1], 0) * (W0[:, 1] < 1.2)
+    for j, y in enumerate(ys):
+        X[:, j, 2] += np.maximum(lift, 0) * (abs(y) < 1.0)
     # lekuk dan penyok halus pada pelat
     dent = _vnoise(X, .9, 501) * .022 + _vnoise(X, 3.2, 502) * .007
     edge = np.clip((HW - np.abs(ys)) / .3, 0, 1)[None, :]
     Xo = X + N3[:, None] * (dent * edge)[..., None]
     UV = np.stack(np.meshgrid(ys, uu), -1)
     R = lambda N: np.repeat(N[:, None], len(ys), 1)
-    out.append(grid(Xo, R(N3), UV, "steel", 1.1))
-    out.append(grid(X - N3[:, None] * TH, R(-N3), UV * [-1, 1], "steel", 1.0))
+    # normal dari bentuk jadi hanya di sekitar kantong; bagian lain memakai normal lengkung semula
+    NN = R(N3).copy()
+    k0 = int(np.argmax(lift > 1e-6)) - 2
+    g = np.cross(np.gradient(Xo, axis=0), np.gradient(Xo, axis=1))
+    g = unit(g * np.sign((g * NN).sum(-1, keepdims=True) + 1e-12))
+    NN[k0:, 5:12] = g[k0:, 5:12]
+    out.append(grid(Xo, NN, UV, "steel", 1.1))
+    out.append(grid(X - N3[:, None] * TH, -NN, UV * [-1, 1], "steel", 1.0))
     # tabung torsi dan kotak pangkal
     out.append(cyl((9.62, -HW, 1.22), (9.62, HW, 1.22), .30, 40, "steel", .01))
-    out.append(prism(ccw(np.array([(9.05, .60), (9.70, .93), (9.95, 1.30), (9.90, 2.10), (9.80, 2.20), (9.70, 1.60), (9.40, 1.30), (9.0, .75)])), -HW, HW, "xz", .02, mat="steel", capdens=(.4, .4)))
+    hinge_box = ccw(np.array([(9.05, .60), (9.70, .93), (9.95, 1.30), (9.90, 2.10), (9.80, 2.20), (9.70, 1.60), (9.40, 1.30), (9.0, .75)]))
+    notch = ccw(np.array([(9.42, 1.22), (9.70, 1.10), (9.95, 1.30), (9.925, 1.60), (9.77, 1.80), (9.70, 1.60)]))      # rendah di tengah: tempat hidung stick saat bucket menggulung penuh
+    for a, b, q in ((-HW, -1.13, hinge_box), (-1.13, 1.13, notch), (1.13, HW, hinge_box)):
+        out.append(prism(q, a, b, "xz", .02, mat="steel", capdens=(.4, .4)))
     side = np.concatenate([WRAP, MOUTH])
     for s in (-1, 1):
         cd = (.6, 1.2) if s > 0 else (1.2, .6)

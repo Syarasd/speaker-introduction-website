@@ -18,6 +18,13 @@ def pinring(c, y, s, r, mat="pin", n=12, h=.03):
                cyl((c[0], s * (y + h), c[1]), (c[0], s * (y + h + .012), c[1]), r * .16, 12, mat, .004, .6))
 
 
+# kaki cor stick (bantalan bucket dan rocker) dan rusuk di dalamnya; dipakai juga oleh pemeriksa celah
+FOOT = np.array([(11.70, 2.60), (11.648, 2.437), (11.52, 2.13), (11.44, 1.80), (11.30, 1.66), (11.10, 1.64), (10.82, 1.62), (10.66, 1.56), (10.50, 1.44)]
+                + [(PV["bucket"][0] + .40 * np.cos(t), PV["bucket"][1] + .40 * np.sin(t)) for t in np.radians(np.linspace(215, 380, 14))]
+                + [(10.28, 1.80), (10.20, 1.95), (10.05, 2.20), (10.05, 2.50)])
+WEB = np.array([(11.68, 2.58), (11.52, 2.13), (11.44, 1.90), (10.9, 1.75), (10.3, 1.90), (10.1, 2.3), (10.2, 2.75)])
+
+
 # ---------------------------------------------------------------- boom
 # sisi atas dan bawah balok boom; di kaki mengikuti kontur gambar resmi, lengan mata pin dibuat terpisah
 BOOM_TOP = [(12.05, 6.545), (11.674, 6.765), (7.77, 8.926), (7.438, 9.083), (7.07, 9.228), (6.663, 9.35), (6.216, 9.437), (5.729, 9.48),
@@ -199,14 +206,11 @@ def stick():
             out.append(cyl((c[0], s * (W - .01), c[1]), (c[0], s * (W + .012), c[1]), .215, 32, "white", .006))
     # kaki cor stick: bantalan bucket dan rocker
     f = P["stick_foot"]
-    J, Hh = PV["bucket"], PV["rocker"]
-    a = np.radians(np.linspace(190, 395, 20))
-    foot = np.array([(11.70, 2.60), (11.648, 2.437), (11.52, 2.13), (11.44, 1.80), (11.30, 1.66), (11.10, 1.64), (10.82, 1.62), (10.66, 1.56), (10.50, 1.44)]
-                    + [(J[0] + .40 * np.cos(t), J[1] + .40 * np.sin(t)) for t in np.radians(np.linspace(215, 380, 14))][::1]
-                    + [(10.28, 1.80), (10.20, 1.95), (10.05, 2.20), (10.05, 2.50)])
+    Hh = PV["rocker"]
+    foot = FOOT
     for s in (-1, 1):
         out.append(prism(ccw(foot), s * .44, s * .92, "xz", .025, mat="steel"))
-        out.append(prism(ccw(np.array([(11.68, 2.58), (11.52, 2.13), (11.44, 1.90), (10.9, 1.75), (10.3, 1.90), (10.1, 2.3), (10.2, 2.75)])), s * .02, s * .46, "xz", .02, mat="steel"))
+        out.append(prism(ccw(WEB), s * .02, s * .46, "xz", .02, mat="steel"))
     out.append(cyl((Hh[0], -.98, Hh[1]), (Hh[0], .98, Hh[1]), .11, 20, "pin", .01, .7))
     # garis las besar dan nat pelat
     for s in (-1, 1):
@@ -270,7 +274,7 @@ def cylinder(rl, L, r, rod, gr, ports, eye=.24, ew=.30, n=40):
 CYL = dict(  # panjang pose gambar, panjang barrel, panjang batang piston, jari-jari barrel/rod/gland, y, jari-jari mata
     boomcyl=dict(a="boomcyl_up", b="boomcyl_lo", L=4.62, rl=4.45, r=.294, rod=.142, gr=.372, y=Y_BOOMCYL, eye=.31, ew=.40),
     stickcyl=dict(a="stickcyl_a", b="stickcyl_b", L=4.36, rl=4.60, r=.222, rod=.125, gr=.272, y=Y_CYL, eye=.22, ew=.36),
-    bucketcyl=dict(a="bucketcyl_a", b="bucketcyl_b", L=3.55, rl=3.95, r=.212, rod=.122, gr=.262, y=Y_CYL, eye=.21, ew=.36))
+    bucketcyl=dict(a="bucketcyl_a", b="bucketcyl_b", L=3.55, rl=3.80, r=.212, rod=.122, gr=.262, y=Y_CYL, eye=.21, ew=.36))
 
 
 def cylinders():

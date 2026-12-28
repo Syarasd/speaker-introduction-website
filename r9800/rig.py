@@ -11,8 +11,17 @@ POSES = {
     "dimensi": dict(swing=0, boom=0, stick=0, bucket=0),
     "gali": dict(swing=0, boom=12, stick=60, bucket=78),
     "angkat": dict(swing=0, boom=23, stick=21, bucket=-7),
-    "tuang": dict(swing=0, boom=28, stick=55, bucket=76),
+    "tuang": dict(swing=0, boom=28, stick=55, bucket=112),
 }
+
+
+def limits():
+    """Batas gerak sendi (derajat) dibaca dari web/config.js: satu-satunya tempat angka itu ditulis."""
+    import os
+    import re
+    s = open(os.path.join(os.path.dirname(__file__), "web", "config.js")).read()
+    s = s[s.index("limits: {"):]
+    return {k: tuple(float(v) for v in re.search(rf"\b{k}:\s*\[([^\]]+)\]", s).group(1).split(",")) for k in ("boom", "stick", "bucket")}
 
 
 def R3(deg):

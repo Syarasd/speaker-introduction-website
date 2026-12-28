@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arrow to the heart</title>
+<meta name="claude:search" content="An 80-second 8-bit animated explainer with chiptune music and captions. It shows what an arrow does to a human heart and how it is treated: first aid, ultrasound, surgery, stitches and recovery. Press start to watch, or jump between its six stages. Looks like a 16-bit era video game with a status bar for pulse and blood pressure.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Press+Start+2P&display=swap">
+<style>
+:root{color-scheme:dark;--k:#0a0812;--v:#38225e;--p:#6c3c92;--w:#fff;--l:#cdd6e6;--y:#ffe868;--r:#f04c4c;--pix:"Press Start 2P",ui-monospace,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--k);color:var(--w);font:17px/1.55 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+#stage{display:grid;justify-items:center;padding:12px 0 18px;background:var(--k)}
+#screen{position:relative;line-height:0}
+canvas{image-rendering:pixelated;cursor:pointer;display:block;touch-action:manipulation}
+#bar{width:min(100% - 24px,960px);margin-top:12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px 10px;align-items:center}
+button{font:12px/1.3 var(--pix);color:var(--w);background:var(--v);border:0;min-height:44px;padding:0 14px;cursor:pointer;box-shadow:inset 0 -4px #0006,inset 0 4px #ffffff22}
+button:hover{background:var(--p)}
+button:active{box-shadow:inset 0 4px #0006}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+#play{background:var(--r);color:var(--k);min-width:92px}
+#play:hover{background:#ff9880}
+input[type=range]{appearance:none;width:100%;height:44px;background:none;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:12px;background:linear-gradient(var(--r) 0 0) 0/var(--at,0%) 100% no-repeat,var(--v)}
+input[type=range]::-moz-range-track{height:12px;background:linear-gradient(var(--r) 0 0) 0/var(--at,0%) 100% no-repeat,var(--v)}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:16px;height:24px;margin-top:-6px;background:var(--w);box-shadow:inset -4px -4px var(--l)}
+input[type=range]::-moz-range-thumb{width:16px;height:24px;border:0;border-radius:0;background:var(--w)}
+#stages{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+#stages button{flex:1 1 auto;font-size:10px;padding:0 10px}
+#stages button[aria-current=true]{background:var(--y);color:var(--k)}
+#below{background:var(--v)}
+#below>div{max-width:1040px;margin:auto;padding:36px 20px 48px}
+h1{font:400 clamp(20px,4vw,34px)/1.3 var(--pix);margin:0 0 14px;color:var(--y);text-wrap:balance}
+p{margin:0;max-width:66ch}
+ul{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:26px 34px}
+li b{display:block;font-size:19px;line-height:1.3;margin-bottom:4px}
+a{color:var(--y)}
+details{margin-top:34px;border-top:4px solid var(--p);padding-top:14px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+summary::before{content:"+";font:16px var(--pix);color:var(--y);margin-inline-end:12px}
+details[open] summary::before{content:"-"}
+ol{list-style:none;margin:8px 0 0;padding:0}
+ol li{display:grid;grid-template-columns:4.2em minmax(0,1fr);padding:5px 0}
+ol span{color:var(--y);font-variant-numeric:tabular-nums}
+#stage:fullscreen{align-content:center;padding:0}#stage:fullscreen #stages{display:none}
+@media(max-width:520px){#bar{grid-template-columns:auto minmax(0,1fr) auto}#seek{grid-column:1/-1;grid-row:1}#play{grid-column:1}#mute{grid-column:2;justify-self:end}}
+</style>
+</head>
+<body>
+<main id="stage">
+  <div id="screen"><canvas id="film" width="320" height="180" role="img" aria-label="Pixel-art film: what an arrow does to a heart, and how it is treated. The full text is below."></canvas></div>
+  <div id="bar">
+    <button id="play">START</button>
+    <input id="seek" type="range" min="0" max="80" step="0.1" value="0" aria-label="Place in the film">
+    <button id="mute" aria-pressed="false">SOUND ON</button>
+    <button id="full">FULL</button>
+    <div id="stages"></div>
+  </div>
+</main>
+<section id="below"><div>
+  <h1>Arrow to the heart</h1>
+  <p>Eighty seconds inside Sam's chest, from the hit to week 8. Sam is made up. The medicine is not, and a real case ended the same way.</p>
+  <ul id="facts"></ul>
+  <details><summary>Read the captions</summary><ol id="script"></ol></details>
+  <p style="margin-top:26px;color:var(--l)">A cartoon for learning, not medical advice. In a real emergency, call your local number: 112, 911, 999 or 119. The video uses one bright flash, at 0:10. If your device asks for less motion, the flash and screen shake are turned off.</p>
+</div></section>
+<script src="engine.js"></script>
+<script src="timeline.js"></script>
+<script src="art.js"></script>
+<script src="people.js"></script>
+<script src="scenes.js"></script>
+<script src="film.js"></script>
+<script src="music.js"></script>
+<script>
+{
+  const $ = i => document.getElementById(i), cv = $('film'), cx = cv.getContext('2d'), img = cx.createImageData(W, H), buf = new Uint32Array(img.data.buffer);
+  const audio = new Audio(); audio.preload = 'auto';
+  let ready = false, wanted = false, playing = false, at = 0, mark = 0, lastA = -1, began = false;
+  calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const poster = .9, clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  const show = t => { drawFilm(t, buf); cx.putImageData(img, 0, 0); };
+
+  /* whole screen pixels only, so every film pixel is the same size (dense phone screens may fill the width) */
+  const fit = () => {
+    const d = devicePixelRatio || 1, full = document.fullscreenElement, w = document.documentElement.clientWidth, h = innerHeight - (full ? 74 : Math.min(190, innerHeight * .28));
+    const raw = Math.min(w * d / W, Math.max(h, 180) * d / H), k = Math.max(1, d >= 2 && raw < 6 ? raw : Math.floor(raw));
+    cv.style.width = W * k / d + 'px'; cv.style.height = H * k / d + 'px';
+  };
+  addEventListener('resize', fit); document.addEventListener('fullscreenchange', fit); fit();
+
+  const label = () => { $('play').textContent = playing ? 'PAUSE' : wanted ? 'WAIT' : at >= LENGTH - .05 ? 'AGAIN' : began ? 'PLAY' : 'START'; };
+  const paint = () => {
+    $('seek').value = at; $('seek').style.setProperty('--at', at / LENGTH * 100 + '%'); $('seek').setAttribute('aria-valuetext', clock(at) + ' of ' + clock(LENGTH));
+    const b = at / BAR; let on = -1; STAGE.forEach((s, i) => { if (b >= s[0]) on = i; }); [...$('stages').children].forEach((e, i) => e.setAttribute('aria-current', began && i === on));
+  };
+  const loop = now => {
+    if (!playing) return;
+    /* the sound is the clock; between its ticks the frame time fills in */
+    if (audio.currentTime !== lastA) { const want = audio.currentTime, est = at + (now - mark) / 1000; at = Math.abs(want - est) > .06 ? want : est + (want - est) * .1; lastA = want; }
+    else at += Math.min(.1, (now - mark) / 1000);
+    mark = now;
+    if (audio.ended || at >= LENGTH) { at = LENGTH; playing = false; label(); }
+    show(at); paint(); if (playing) requestAnimationFrame(loop);
+  };
+  const play = async () => {
+    if (!ready) { wanted = true; label(); return; }
+    if (at >= LENGTH - .05) at = 0;
+    try { audio.currentTime = at; await audio.play(); } catch { wanted = false; label(); return; }
+    wanted = false; began = true; playing = true; mark = performance.now(); lastA = -1; label(); requestAnimationFrame(loop);
+  };
+  const pause = () => { wanted = false; playing = false; audio.pause(); label(); };
+  const toggle = () => playing || wanted ? pause() : play();
+  const go = t => { at = clamp(t, 0, LENGTH); began = true; if (ready) audio.currentTime = at; mark = performance.now(); lastA = -1; show(at); paint(); label(); };
+  const mute = () => { audio.muted = !audio.muted; $('mute').textContent = audio.muted ? 'SOUND OFF' : 'SOUND ON'; $('mute').setAttribute('aria-pressed', audio.muted); };
+  const full = () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen?.().catch(() => {});
+  if (!document.fullscreenEnabled) $('full').hidden = true;
+  $('play').onclick = toggle; cv.onclick = toggle; $('mute').onclick = mute; $('full').onclick = full;
+  $('seek').oninput = e => go(+e.target.value);
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(), tag = e.target.tagName;
+    if (k === ' ' && !/BUTTON|SUMMARY|A/.test(tag)) { e.preventDefault(); toggle(); } else if (k === 'm') mute(); else if (k === 'f') full();
+    else if (k === 'arrowleft' && tag !== 'INPUT') go(at - 5); else if (k === 'arrowright' && tag !== 'INPUT') go(at + 5);
+  });
+  $('stages').innerHTML = STAGE.map(([b, n]) => `<button data-t="${b * BAR}">${n}</button>`).join('');
+  $('stages').onclick = e => { const b = e.target.closest('button'); if (b) { go(+b.dataset.t + .01); if (!playing) play(); } };
+
+  $('script').innerHTML = CAPTIONS.map(c => `<li><span>${clock(c[0] * BAR)}</span>${c[2]} ${c[3]}</li>`).join('');
+  $('facts').innerHTML = [
+    ['It happened, and they went home', "A 48-year-old arrived with a crossbow dart through the right ventricle, its tail visibly pulsating. Surgeons drew it out and stitched the beating heart, with a bypass machine standing in for ten minutes. Discharged on day 12.", 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6384372', "Cupid's arrow retained in the heart"],
+    ['The front chamber takes most hits', 'The right ventricle is the chamber injured in more than half of these wounds, because it lies at the front.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9451503', 'Canadian Journal of Surgery, 2022'],
+    ['150 mL is enough', 'When blood collects quickly around the heart, about a small cupful may be enough to stop it filling. That is tamponade.', 'https://www.merckmanuals.com/professional/injuries-poisoning/thoracic-trauma/cardiac-tamponade', 'Merck Manual'],
+    ['Leave it in', 'An object stuck in a wound helps plug the hole. Press around it, not on it, and get help.', 'https://www.redcross.org.uk/first-aid/learn-first-aid/bleeding-heavily', 'British Red Cross'],
+    ['Most do not make it to hospital', 'One surgical team puts deaths before hospital at 70 to 80 percent. Sam is one of the lucky ones.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC3845081/', 'Penetrating cardiac injury, 2013'],
+    ['Healing takes about eight weeks', 'That is the usual recovery after surgeons open the breastbone to reach the heart.', 'https://my.clevelandclinic.org/health/treatments/24016-sternotomy', 'Cleveland Clinic']
+  ].map(([h, t, u, s]) => `<li><b>${h}</b>${t} <a href="${u}">${s}</a></li>`).join('');
+
+  /* write the music in a worker; fall back to doing it here */
+  const got = wav => { audio.src = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' })); ready = true; if (wanted) play(); };
+  const here = () => setTimeout(() => got(toWav(renderSong())), 60);
+  try { const w = new Worker('music-worker.js'); w.onmessage = e => { got(e.data); w.terminate(); }; w.onerror = e => { e.preventDefault(); w.terminate(); if (!ready) here(); }; w.postMessage(0); } catch { here(); }
+
+  /* draw the big sprites ahead of time, a slice per idle moment */
+  show(poster); label();
+  let warm = 0, shape = 0; const spare = new Uint32Array(W * H), idle = window.requestIdleCallback || (f => setTimeout(() => f({ timeRemaining: () => 8 }), 30));
+  const ahead = d => { if (shape < 45) { heartSprite(shape % 5 / 4, Math.floor(shape / 5) / 8); shape++; idle(ahead); return; } do { drawFilm(warm, spare); warm += .11; } while (warm < LENGTH && d.timeRemaining() > 4); if (warm < LENGTH) idle(ahead); }; idle(ahead);
+  window.film = { show, go, play, pause, get state() { return { at, playing, ready, warm }; } };
+}
+</script>
+</body>
+</html>

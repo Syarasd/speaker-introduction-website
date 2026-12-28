@@ -1,7 +1,7 @@
 // What happens when parts break: pieces are cut from the shape the part had, stay tied by their surviving bars,
 // and break up further by the energy of each impact. Mixed into Simulation.
 import RAPIER from '@dimforge/rapier3d-compat';
-import { B as BD, STORIES, PER_FLOOR, NCOL, NPANEL, SLAB_T, BEAM_D, BEAM_B, FACADE, elemStory, isXBeam, beamInfo, panelInfo, panelLevel, beamId, colSize } from './building.js';
+import { B as BD, STORIES, PER_FLOOR, NCOL, NPANEL, SLAB_T, BEAM_D, BEAM_B, FACADE, PANELS_PER_FLOOR, elemStory, isXBeam, beamInfo, panelInfo, panelLevel, beamId, colSize } from './building.js';
 import { beamPose, beamHalf, panelPose } from './pose.js';
 import { KIND, MAT, slabParts } from './shapes.js';
 import { box, prism, clip, measure, points, moved, extent, shatter, pack } from './poly.js';
@@ -21,12 +21,12 @@ export const Fragments = {
    * One rigid piece. poly: its outline in the undamaged part; part: side of the crack; from: the piece it came off, or null;
    * motion(p): velocity of the part at a place; spin: its rotation.
    */
-  addPiece(root, mat, poly, mass, motion, spin, { part = 0, from = null, friction = 0.75 } = {}) {
+  addPiece(root, mat, poly, mass, motion, spin, { part = 0, from = null, friction = 0.6 } = {}) {
     if (this.bodies.length >= MAXB || !poly.length) { this.toFines(from ? this.bodyPos(from) : root.p0, mass); return -1; }
     const iq = conj(root.q0), o = [0, 0, 0], local = (p) => { root.at(p[0], p[1], p[2], part, o); return qRot(iq, [o[0] - root.p0[0], o[1] - root.p0[1], o[2] - root.p0[2]]); }, m = measure(poly), off = local(m.c), top = mat === MAT.BEAM ? BEAM_D / 2 - SLAB_T - 0.015 : 1e9, P = points(poly).map((p) => { const l = local(p[1] > top ? [p[0], top, p[2]] : p);/* the top of a beam is cast into the floor */ return [l[0] - off[0], l[1] - off[1], l[2] - off[2]]; });
     let p, q; if (from) { const i = from.id * 7, B = this.BP, r = [off[0] - from.off[0], off[1] - from.off[1], off[2] - from.off[2]]; q = [B[i + 3], B[i + 4], B[i + 5], B[i + 6]]; const w = qRot(q, r); p = [B[i] + w[0], B[i + 1] + w[1], B[i + 2] + w[2]]; } else { q = root.q0.slice(); const w = qRot(q, off); p = [root.p0[0] + w[0], root.p0[1] + w[1], root.p0[2] + w[2]]; }
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const v of P) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], v[k]); hi[k] = Math.max(hi[k], v[k]); }
-    const id = this.addBody({ kind: KIND.PIECE, p, q, size: hi.map((v, k) => Math.max(0.03, v - lo[k])), v: motion(p), w: spin, mass, friction, hull: P, extra: { root: root.id, off, part, mat, poly: pack(poly) } });
+    const id = this.addBody({ kind: KIND.PIECE, p, q, size: hi.map((v, k) => Math.max(0.03, v - lo[k])), v: motion(p), w: spin, mass, friction, hull: P, block: mat === MAT.SLAB ? null : hi.map((v, k) => v - lo[k]), fill: mat === MAT.SLAB ? 1 : m.v, extra: { root: root.id, off, part, mat, poly: pack(poly) } });
     if (id >= 0) Object.assign(this.bodies[id], { root, off, part, mat, poly, volume: m.v }); return id;
   },
   bodyPos(b) { const o = b.id * 7; return [this.BP[o], this.BP[o + 1], this.BP[o + 2]]; },
@@ -41,7 +41,7 @@ export const Fragments = {
   breakMember(e, loose = false) {
     const f = this.frame, a = f.EN[e * 6], b = f.EN[e * 6 + 1], src = this.memberSource(e), { h, b: wide, L } = shapeOf(e), h0 = this.det.health(e), ck = src.raw.ck, { p0, p1, Y0, Y1 } = src.pose; this.beginDebris();
     const ex = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], q0 = frameOf(ex, Y0.map((v, k) => v + Y1[k])), c0 = p0.map((v, k) => (v + p1[k]) / 2), root = this.addRoot(src, c0, q0);
-    let whole = box([0, -h / 2, -wide / 2], [L, h / 2, wide / 2]); const V0 = measure(whole).v, mass = this.model.elemMass[e] - (e < NCOL ? 0 : this.facadeLeft(e));
+    let whole = box([0, -h / 2, -wide / 2], [L, h / 2, wide / 2]); const V0 = measure(whole).v, mass = this.model.elemMass[e] - (e < NCOL ? 0 : this.facadeLeft(e)) - this.shed[e];
     const v0 = this.endVel(a, p0.map((v, k) => v - f.X[a * 3 + k]), [0, 0, 0]), v1 = this.endVel(b, p1.map((v, k) => v - f.X[b * 3 + k]), [0, 0, 0]), len = Math.max(0.3, len3(ex)), c = ex.map((v) => v / len), dv = v1.map((v, k) => v - v0[k]), W = f.W, tw = 0.5 * [0, 1, 2].reduce((s, k) => s + c[k] * (W[a * 3 + k] + W[b * 3 + k]), 0);
     const spin = [(c[1] * dv[2] - c[2] * dv[1]) / len + c[0] * tw, (c[2] * dv[0] - c[0] * dv[2]) / len + c[1] * tw, (c[0] * dv[1] - c[1] * dv[0]) / len + c[2] * tw], motion = (p) => { const r = p.map((v, k) => v - c0[k]); return [0, 1, 2].map((k) => (v0[k] + v1[k]) / 2 + spin[(k + 1) % 3] * r[(k + 2) % 3] - spin[(k + 2) % 3] * r[(k + 1) % 3]); };
     // core that has crumbled away at an end is gone from there
@@ -119,27 +119,26 @@ export const Fragments = {
       s.poly.forEach((a, k) => { if (s.raw[k] !== 1) return; const b = s.poly[(k + 1) % s.poly.length]; for (let j = 0; j < i; j++) { if (out[j] < 0 || this.bodies[out[j]].state !== 1) continue; const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], q = list[j]; let touch = false; q.poly.forEach((c, m) => { if (q.raw[m] !== 1) return; const d = q.poly[(m + 1) % q.poly.length], L = Math.hypot(d[0] - c[0], d[1] - c[1]) || 1, u = ((mid[0] - c[0]) * (d[0] - c[0]) + (mid[1] - c[1]) * (d[1] - c[1])) / L, h = Math.abs((mid[0] - c[0]) * (d[1] - c[1]) - (mid[1] - c[1]) * (d[0] - c[0])) / L; if (h < 0.05 && u > 0 && u < L) touch = true; }); if (touch) { root.at(mid[0], 0, mid[1], 0, o); this.tie(body, this.bodies[out[j]], o.slice(), Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.18, 0.01); break; } } });
     });
   },
+  panelBy(w) { const c = w.nodes[0] % PER_FLOOR, d = w.nodes[1] % PER_FLOOR; return Math.max(0, BD.panels.findIndex((q) => q.j.includes(c) && q.j.includes(d))); },
+  /** The ground floor's walls stand on the foundation; their weight is counted with the floor above. */
+  lobbyWalls(w) { const p = this.panelBy(w); if (this.panelState[p] === 2) return 0; const m = Math.max(0, this.left[p] - this.model.panelSlabMass[p]) * 0.5; this.left[p] -= m; return m; },
   /** A core wall comes apart along its two diagonal cracks into four wedges. */
   wallGone(w) {
-    const f = this.frame, X = f.X, V = f.V, [a, b, c, d] = w.nodes; if (w.nodes.some((n) => this.nodeGone[n])) return; this.beginDebris(); const mid = (k) => (X[a * 3 + k] + X[b * 3 + k] + X[c * 3 + k] + X[d * 3 + k]) / 4, ex = [0, 1, 2].map((k) => X[b * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[c * 3 + k]), ey = [0, 1, 2].map((k) => X[c * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[b * 3 + k]), p0 = [mid(0), mid(1) - SLAB_T / 2, mid(2)], q0 = frameOf(ex, ey), l = w.len - 0.7, h = Math.max(0.8, len3(ey) / 2 - SLAB_T - 0.06), v = [0, 1, 2].map((k) => (V[a * 3 + k] + V[b * 3 + k] + V[c * 3 + k] + V[d * 3 + k]) / 4), root = this.addRoot({ type: 'plain', wall: 1 }, p0, q0), all = box([-l / 2, -h / 2, -w.thick / 2], [l / 2, h / 2, w.thick / 2]), n1 = [h, -l, 0], n2 = [h, l, 0], L = Math.hypot(h, l), u1 = n1.map((q) => q / L), u2 = n2.map((q) => q / L), M = l * h * w.thick * DENSITY; this.coreOut += M;
+    const f = this.frame, X = f.X, V = f.V, [a, b, c, d] = w.nodes; if (w.nodes.some((n) => this.nodeGone[n])) return; this.beginDebris(); const mid = (k) => (X[a * 3 + k] + X[b * 3 + k] + X[c * 3 + k] + X[d * 3 + k]) / 4, ex = [0, 1, 2].map((k) => X[b * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[c * 3 + k]), ey = [0, 1, 2].map((k) => X[c * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[b * 3 + k]), p0 = [mid(0), mid(1) - SLAB_T / 2, mid(2)], q0 = frameOf(ex, ey), l = w.len - 0.7, h = Math.max(0.8, len3(ey) / 2 - SLAB_T - 0.06), v = [0, 1, 2].map((k) => (V[a * 3 + k] + V[b * 3 + k] + V[c * 3 + k] + V[d * 3 + k]) / 4), root = this.addRoot({ type: 'plain', wall: 1 }, p0, q0), all = box([-l / 2, -h / 2, -w.thick / 2], [l / 2, h / 2, w.thick / 2]), n1 = [h, -l, 0], n2 = [h, l, 0], L = Math.hypot(h, l), u1 = n1.map((q) => q / L), u2 = n2.map((q) => q / L), pn = w.story > 0 ? (w.story - 1) * PANELS_PER_FLOOR + this.panelBy(w) : -1, room = pn >= 0 && this.panelState[pn] !== 2 ? Math.max(0, this.left[pn] - this.model.panelSlabMass[pn]) : 0, M = Math.min(l * h * w.thick * DENSITY, pn < 0 ? this.lobbyWalls(w) : room); if (M < 50) return; if (pn >= 0) this.left[pn] -= M;
     for (const [s1, s2] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const poly = clip(clip(all, u1.map((q) => q * s1), 0.02 * this.random()), u2.map((q) => q * s2), 0.02 * this.random()); if (poly.length) this.addPiece(root, MAT.CORE, poly, M * measure(poly).v / (l * h * w.thick), () => v, [0, 0, 0]); }
   },
-  /** Everything that stood on a floor leaves with it. Returns the weight that stays on the slab. */
-  loseRoom(p) { return this.model.panelMass[p]; },
 
   // ---- breaking by impact -----------------------------------------------------------------------------
   /** dv: change of speed in the hit, m/s. */
   breakBody(b, dv = 5, force = false) {
-    if (b.state !== 1 || b.kind !== KIND.PIECE || (!force && this.time - b.born < 0.03)) return; const slab = b.mat === MAT.SLAB, V = b.volume, size = Math.cbrt(V), thin = Math.min(...b.size); if (V < 0.012) return;
+    if (b.state !== 1 || b.kind !== KIND.PIECE || b.mat === MAT.THING || (!force && this.time - b.born < 0.03)) return; const slab = b.mat === MAT.SLAB, V = b.volume, size = Math.cbrt(V), thin = Math.min(...b.size); if (V < 0.012) return;
     // energy per tonne against what it takes to make new faces: harder hits and bigger parts give more pieces
-    const hard = (dv / (slab ? 6.5 : 8)) ** 2 * Math.max(0.35, Math.min(2.2, Math.max(...b.size) / 2.2)), n = Math.min(6, Math.floor(1 + hard * (0.6 + 0.9 * this.random())) + (force ? 1 : 0)); if (n < 2 || (size < 0.42 && !force)) return;
+    const hard = (dv / (slab ? 9 : 10)) ** 2 * Math.max(0.35, Math.min(2.2, Math.max(...b.size) / 2.2)), n = Math.min(4, Math.floor(1 + hard * (0.6 + 0.9 * this.random())) + (force ? 1 : 0)); if (n < 2 || (size < 0.42 && !force)) return;
     const w0 = b.rb.angvel(), v0 = b.rb.linvel(), c = this.bodyPos(b), w = [w0.x, w0.y, w0.z], v = [v0.x, v0.y, v0.z], motion = (p) => { const r = [p[0] - c[0], p[1] - c[1], p[2] - c[2]]; return [0, 1, 2].map((k) => v[k] + w[(k + 1) % 3] * r[(k + 2) % 3] - w[(k + 2) % 3] * r[(k + 1) % 3]); };
-    const list = shatter(b.poly, n, this.random, 0.55), dust = Math.min(0.3, 0.05 * hard + 0.02), tot = list.reduce((s, f) => s + measure(f).v, 0); this.cutTies(b); this.removeBody(b); b.state = 0; this.emit('gone', c[0], c[1], c[2], 0, { id: b.id });
+    const list = shatter(b.poly, n, this.random, 0.55), dust = Math.min(0.34, 0.07 * hard + 0.04), tot = list.reduce((s, f) => s + measure(f).v, 0); this.cutTies(b); this.removeBody(b); b.state = 0; this.emit('gone', c[0], c[1], c[2], 0, { id: b.id });
     let fines = b.mass * dust; for (const f of list) { const m = b.mass * (1 - dust) * (measure(f).v / tot); if (measure(f).v < 0.006) { fines += m; continue; } this.addPiece(b.root, b.mat, f, m, motion, w, { part: b.part, from: b }); }
     this.BP[b.id * 7 + 1] = -50;                       // only now: the parts start from where the whole piece was
-    this.toFines(c, fines, v, Math.max(thin, 0.2)); this.emit('snap', c[0], c[1], c[2], 0.5 * b.mass * Math.min(dv, 12) ** 2 * 0.2);
+    this.toFines(c, fines, v, Math.max(thin, 0.2), 0.8 + 0.35 * Math.min(dv, 14)); this.emit('snap', c[0], c[1], c[2], 0.5 * b.mass * Math.min(dv, 12) ** 2 * 0.2);
   },
-  /** Small stuff. Stage by stage this becomes real grit; the weight is never lost. */
-  toFines(p, mass) { if (!(mass > 0)) return; this.fines += mass; this.addRubble(p[0], p[2], mass / DENSITY); },
 };
 void STORIES; void BEAM_D; void BEAM_B; void colSize; void NPANEL; void BD; void elemStory; void isXBeam; void moved; void extent; void expand; void beamPose; void beamHalf;

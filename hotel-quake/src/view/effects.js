@@ -15,7 +15,8 @@ function dustSprite() {
 }
 
 export class Effects {
-  constructor() {
+  constructor(dust) {
+    this.settled = dust;
     this.group = new THREE.Group(); this.bucket = new Map(); this.lost = new Set(); this.u = { uTime: { value: 0 }, uSun: { value: SUN_DIR.clone() }, uMap: { value: dustSprite() }, uGround: { value: new THREE.Vector3() }, uAmount: { value: 1 } };
     // dust
     const q = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.attributes.position = q.attributes.position; g.attributes.uv = q.attributes.uv; this.d = { n: 0, a: new Float32Array(MAX_DUST * 4), b: new Float32Array(MAX_DUST * 4), c: new Float32Array(MAX_DUST * 4) };
@@ -50,7 +51,7 @@ export class Effects {
     this.lost.add(level);
     for (const s of [this.shard, this.grit]) { const keep = []; for (const q of s.lying) { if (q.level !== level) { keep.push(q); continue; } if (s.n - q.n >= s.max) continue; const o = q.i * 4, th = s.b[o + 3], h = s.c[o + 1]; if (t < s.a[o + 3] + th) { s.c[o + 3] = 0.012; const vy = s.b[o + 1], y = s.a[o + 1]; s.b[o + 3] = (vy + Math.sqrt(vy * vy + 19.62 * y)) / 9.81; s.dirty = true; continue; } s.e[q.i] = t; const x = s.a[o] + s.b[o] * (th + 0.3 * h), z = s.a[o + 2] + s.b[o + 2] * (th + 0.3 * h), r = hash(q.i * 3.1); if (r < 0.6) this.throw(s, x, s.c[o + 3] + 0.05, z, (hash(q.i) - 0.5) * 2, 0, (hash(q.i + 9) - 0.5) * 2, t + r * 0.4, q.size); } s.lying = keep; s.dirty = true; }
   }
-  puff(x, y, z, vx, vy, vz, t, size0, size1, life, alpha) { const D = this.d, i = D.n % MAX_DUST; D.n++; D.a.set([x, y, z, t], i * 4); D.b.set([vx, vy, vz, size0], i * 4); D.c.set([life, size1, alpha, hash(D.n * 0.77)], i * 4); D.dirty = true; }
+  puff(x, y, z, vx, vy, vz, t, size0, size1, life, alpha) { const D = this.d, i = D.n % MAX_DUST; D.n++; D.a.set([x, y, z, t], i * 4); D.b.set([vx, vy, vz, size0], i * 4); D.c.set([life, size1, alpha, hash(D.n * 0.77)], i * 4); D.dirty = true; this.settled?.add(t, life, x + vx * 1.3, z + vz * 1.3, 2.5 + size1 * 1.25, alpha * 0.32); }
 
   /** Turns one solver event into visible effects. Amounts follow the energy the event released. */
   event(e, modules) {
@@ -66,10 +67,10 @@ export class Effects {
         for (let i = 0; i < n; i++) { const a = r(i + 1) * 6.28, w = big ? 0.8 : 0.25, v = (big ? 4.5 : 2) * (0.5 + r(i + 9) * 0.9); let dx = Math.cos(a) * 0.8 + ((e.x - (BD.x0 + BD.x1) / 2) / (BD.length / 2)) * w * 1.2, dz = Math.sin(a) * 0.8 + ((e.z - BD.depth / 2) / (BD.depth / 2)) * w * 1.7; const l = Math.hypot(dx, dz) || 1, s1 = first ? 5.5 + r(3) * 4 : 7.5 + r(i + 8) * 8;
           this.puff(e.x + (r(i + 3) - 0.5) * 5, Math.max(0.5, e.y + (r(i + 4) - 0.4) * 2), e.z + (r(i + 5) - 0.5) * 5, (dx / l) * v * 1.6, 0.8 + r(i + 6) * 2.4, (dz / l) * v * 1.6, e.t + r(i + 7) * 0.2, 1.4 + r(i + 2) * 1.6, s1, first ? 7 + r(i + 12) * 6 : 12 + r(i + 12) * 20, first ? 0.2 : 0.3 + r(i + 13) * 0.2); } }
       B.set(key, sum);
-      const m = Math.min(9, Math.floor(q * 3)); for (let i = 0; i < m; i++) { const a = r(i + 20) * 6.28, v = 1 + r(i + 40) * 4; this.throw(this.grit, e.x + (r(i + 30) - 0.5) * 1.4, Math.max(0.2, e.y + r(i + 50)), e.z + (r(i + 35) - 0.5) * 1.4, Math.cos(a) * v, r(i + 60) * 2.5, Math.sin(a) * v, e.t, 0.05 + r(i + 70) ** 3 * 0.32); }
-    } else if (e.k === 'shear') { for (let i = 0; i < 14; i++) { const a = r(i) * 6.28; this.throw(this.grit, e.x + Math.cos(a) * 0.45, e.y + (r(i + 9) - 0.3) * 1.5, e.z + Math.sin(a) * 0.45, Math.cos(a) * (0.6 + r(i + 3) * 1.6), r(i + 5), Math.sin(a) * (0.6 + r(i + 3) * 1.6), e.t + r(i + 8) * 0.2, 0.03 + r(i + 11) * 0.09, e.y - 1.5 + 0.02, Math.floor((e.id ?? 0) / PER_FLOOR)); } this.puff(e.x, e.y, e.z, 0, 0.2, 0, e.t, 0.6, 3, 6, 0.2); }
+      const m = 0; for (let i = 0; i < m; i++) { const a = r(i + 20) * 6.28, v = 1 + r(i + 40) * 4; this.throw(this.grit, e.x + (r(i + 30) - 0.5) * 1.4, Math.max(0.2, e.y + r(i + 50)), e.z + (r(i + 35) - 0.5) * 1.4, Math.cos(a) * v, r(i + 60) * 2.5, Math.sin(a) * v, e.t, 0.05 + r(i + 70) ** 3 * 0.32); }
+    } else if (e.k === 'shear') { for (let i = 0; i < 0; i++) { const a = r(i) * 6.28; this.throw(this.grit, e.x + Math.cos(a) * 0.45, e.y + (r(i + 9) - 0.3) * 1.5, e.z + Math.sin(a) * 0.45, Math.cos(a) * (0.6 + r(i + 3) * 1.6), r(i + 5), Math.sin(a) * (0.6 + r(i + 3) * 1.6), e.t + r(i + 8) * 0.2, 0.03 + r(i + 11) * 0.09, e.y - 1.5 + 0.02, Math.floor((e.id ?? 0) / PER_FLOOR)); } this.puff(e.x, e.y, e.z, 0, 0.2, 0, e.t, 0.6, 3, 6, 0.2); }
     else if (e.k === 'partition' || e.k === 'wallout') { if (r(1) < (e.k === 'wallout' ? 0.9 : 0.35)) this.puff(e.x, e.y, e.z, 0, 0.1, 0, e.t, 0.8, 3.4, 7, 0.1); }
-    else if (e.k === 'facade') { for (let i = 0; i < 2; i++) this.puff(e.x + r(i) - 0.5, e.y, e.z, 0, -0.4, 0, e.t, 1, 6, 8, 0.1); for (let i = 0; i < 8; i++) this.throw(this.grit, e.x + (r(i) - 0.5) * 3, e.y + r(i + 3) * 2, e.z, (r(i + 5) - 0.5) * 2, 0, (r(i + 6) - 0.5) * 2 + Math.sign(e.z - BD.depth / 2), e.t, 0.04 + r(i + 7) * 0.14); }
+    else if (e.k === 'facade') { for (let i = 0; i < 2; i++) this.puff(e.x + r(i) - 0.5, e.y, e.z, 0, -0.4, 0, e.t, 1, 6, 8, 0.1); for (let i = 0; i < 0; i++) this.throw(this.grit, e.x + (r(i) - 0.5) * 3, e.y + r(i + 3) * 2, e.z, (r(i + 5) - 0.5) * 2, 0, (r(i + 6) - 0.5) * 2 + Math.sign(e.z - BD.depth / 2), e.t, 0.04 + r(i + 7) * 0.14); }
     else if (e.k === 'glass') {
       const m = modules[e.id], big = m.kind === 'lobby' || m.kind === 'hall', n = big ? 44 : 30, side = m.side, w = big ? 3.4 : 2.6, h = big ? 3.4 : 2.1, out = side === 0 ? [0, -1] : side === 1 ? [0, 1] : side === 2 ? [-1, 0] : [1, 0];
       const base = side < 2 ? 0.32 : 0.45; for (let i = 0; i < n; i++) { const u = (r(i) - 0.5) * w, y = e.y + (r(i + 50) - 0.45) * h, vo = 0.2 + r(i + 90) ** 2 * 2.4, vl = (r(i + 130) - 0.5) * 1.1, V = e.v || [0, 0, 0]; const inner = r(i + 210) < 0.22, dir = inner ? -1 : 1, fl = m.kind === 'room' && r(i + 250) < 0.35 ? e.y - 1.42 : inner && m.story > 0 ? e.y - 1.42 : 0.012;

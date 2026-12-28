@@ -69,7 +69,12 @@ export const KIND = { SLAB: 0, BLOCK: 1, ROCK: 2, BALCONY: 3, WALL: 4, CAR: 5, S
 
 // ---- how a floor panel cracks ----
 /** What a loose piece is made of. */
-export const MAT = { COLUMN: 0, BEAM: 1, SLAB: 2, CORE: 3, PARTITION: 4, FACADE: 5, BALCONY: 6 };
+export const MAT = { COLUMN: 0, BEAM: 1, SLAB: 2, CORE: 3, PARTITION: 4, FACADE: 5, BALCONY: 6, THING: 7 };
+/** Loose objects from the rooms and the facade: size in m, weight in kg, friction. */
+export const THING = {
+  mattress: { size: [1.6, 0.2, 2.0], mass: 30, mu: 0.8 }, headboard: { size: [1.7, 0.95, 0.06], mass: 20, mu: 0.5 }, wardrobe: { size: [1.15, 2.0, 0.58], mass: 65, mu: 0.5 }, door: { size: [0.9, 2.05, 0.05], mass: 30, mu: 0.5 }, ac: { size: [0.86, 0.56, 0.32], mass: 40, mu: 0.45 }, curtain: { size: [1.7, 0.08, 1.9], mass: 5, mu: 0.9 }, pipe: { size: [2.8, 0.11, 0.11], mass: 14, mu: 0.4 }, panel: { size: [1.3, 0.09, 1.1], mass: 95, mu: 0.6 }, nightstand: { size: [0.48, 0.52, 0.42], mass: 15, mu: 0.45 },
+  frame: { size: [2.6, 2.2, 0.08], mass: 48, mu: 0.4 }, rail: { size: [3.6, 1.0, 0.07], mass: 42, mu: 0.4 }, sheet: { size: [1.0, 0.05, 2.6], mass: 14, mu: 0.4 },
+};
 const EDGE = 0.25;     // half a beam: that strip of floor stays on the beam
 const panelCuts = new Map(); onBuilding(() => panelCuts.clear());
 /** Convex outlines of the parts panel p comes apart into: its own yield lines, never the same twice. Coordinates from the panel's middle. */

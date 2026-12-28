@@ -1,5 +1,6 @@
 // Textures and the shared surface material.
 import * as THREE from 'three';
+import { dusty } from './dust.js';
 import concrete from '../../assets/concrete.webp'; import concreteOld from '../../assets/concrete_old.webp'; import concreteN from '../../assets/concrete_n.webp'; import aggregate from '../../assets/aggregate.webp'; import aggregateN from '../../assets/aggregate_n.webp';
 import asphalt from '../../assets/asphalt.webp'; import asphaltN from '../../assets/asphalt_n.webp'; import paving from '../../assets/paving.webp'; import pavingN from '../../assets/paving_n.webp'; import grass from '../../assets/grass.webp'; import bark from '../../assets/bark.webp'; import barkN from '../../assets/bark_n.webp';
 import carpet from '../../assets/carpet.webp'; import woodfloor from '../../assets/woodfloor.webp'; import wood from '../../assets/wood.webp'; import plaster from '../../assets/plaster.webp'; import fabric from '../../assets/fabric.webp'; import leaves from '../../assets/leaves.webp'; import cracks from '../../assets/cracks.webp'; import sky from '../../assets/sky.webp';
@@ -29,7 +30,7 @@ export const shared = { uCut: { value: 0 }, uTime: { value: 0 }, uDust: { value:
  * their surface when they deform or turn into debris.
  * damage: instances carry aDmg = (bending, shear, crushing, seed), 0-1, straight from the solver.
  */
-export function surfaceMaterial({ instanced = false, damage = false, old = false, transparent = false, opacity = 1, side = THREE.FrontSide, envMapIntensity = 1, sway = false } = {}) {
+export function surfaceMaterial({ instanced = false, damage = false, old = false, transparent = false, opacity = 1, side = THREE.FrontSide, envMapIntensity = 1, sway = false, most = 0.82 } = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, transparent, opacity, side, envMapIntensity });
   const U = { tConcrete: { value: old ? TEX.concreteOld : TEX.concrete }, tConcreteN: { value: TEX.concreteN }, tAgg: { value: TEX.aggregate }, tCrack: { value: TEX.cracks }, tWood: { value: TEX.wood }, tFabric: { value: TEX.fabric }, tCarpet: { value: TEX.carpet }, tPlaster: { value: TEX.plaster }, uCut: shared.uCut };
   m.defines = { ...(instanced ? { INST: 1 } : {}), ...(damage ? { DAMAGE: 1 } : {}), ...(sway ? { SWAY: 1 } : {}) };
@@ -92,7 +93,7 @@ export function surfaceMaterial({ instanced = false, damage = false, old = false
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * emit * 1.6;');
   };
   m.customProgramCacheKey = () => `surf-${instanced}-${damage}-${sway}`;
-  return m;
+  return transparent ? m : dusty(m, 0.22, most);
 }
 
 /** Depth material that follows the same bending as swaying things. */

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Kit, SURF as S } from './kit.js';
 import { TEX, surfaceMaterial, swayDepth } from './materials.js';
+import { dusty } from './dust.js';
 import { LAMPS, TREES } from '../physics/street.js';
 import { B as BD } from '../physics/building.js';
 import { rng } from '../physics/rng.js';
@@ -24,7 +25,7 @@ function groundMaterial(map, nrm, scale, { rough = 0.95, tint = '#ffffff', nScal
       diffuseColor.rgb *= mix(a, b, 0.32) * (1.0 - ${stain.toFixed(2)} * (0.6 * (1.0 - n1.b) + 0.5 * n2.g * n2.g));`)
       .replace('#include <normal_fragment_maps>', nrm ? `{ vec3 t = texture2D(tN, vG * ${scale.toFixed(4)}).xyz * 2.0 - 1.0; vec3 wn = normalize(vec3(t.x * ${nScale.toFixed(2)}, 1.0, -t.y * ${nScale.toFixed(2)})); normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }` : ''); };
   m.customProgramCacheKey = () => `ground-${scale}-${stain}-${!!nrm}-${nScale}`;
-  return m;
+  return dusty(m, 0.4, 0.8);
 }
 const rect = (x0, z0, x1, z1, y, mat, group) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m); return m; };
 
@@ -100,8 +101,9 @@ export class City {
     const wl = BD.x0, wr = BD.x1 - 52.5, back = BD.depth - 17; far.forEach((t) => { if (t.z > 40) t.z += back; }); side.forEach((t) => { t.x += t.x < 0 ? wl : wr; });
     this.treeList = [...TREES.map((t) => ({ ...t, x: t.x + (t.beside < 0 ? wl : t.beside > 0 ? wr : 0) })), ...far, ...side]; const n = this.treeList.length, V = 4;
     const leafMat = new THREE.MeshStandardMaterial({ map: TEX.leaves, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.85, color: '#d2cfb4' }); const sh = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSway;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float b = position.y; transformed.xz += aSway.xy * b * b / aSway.z; }').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>'); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 0.85; reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.10, 0.12, 0.03);'); }; leafMat.onBeforeCompile = sh;
-    const barkMat = surfaceMaterial({ sway: false }); void V; const dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: TEX.leaves, alphaTest: 0.42 }); dep.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSway;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float b = position.y; transformed.xz += aSway.xy * b * b / aSway.z; }'); };
+    const barkMat = surfaceMaterial({ sway: false }); this.leafMat = leafMat; void V; const dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: TEX.leaves, alphaTest: 0.42 }); dep.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSway;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float b = position.y; transformed.xz += aSway.xy * b * b / aSway.z; }'); };
     this.treeSets = [];
+    dusty(leafMat, 0.75);
     for (let v = 0; v < V; v++) { const list = this.treeList.map((t, i) => i).filter((i) => i % V === v), [tg, lg] = once('t' + v, () => treeGeometry(v * 17 + 3)).map((g) => g.clone()); const sw = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3); lg.setAttribute('aSway', sw); const L = new THREE.InstancedMesh(lg, leafMat, list.length), T = new THREE.InstancedMesh(tg, barkMat, list.length); L.customDepthMaterial = dep; const m = new THREE.Matrix4(), c = new THREE.Color();
       list.forEach((ti, i) => { const t = this.treeList[ti], ro = (t.seed * 1.7) % 6.28, wide = 0.95 + ((t.seed * 0.37) % 1) * 0.3; m.compose(new THREE.Vector3(t.x, 0, t.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3(t.h * wide, t.h, t.h * wide)); void ro; L.setMatrixAt(i, m); T.setMatrixAt(i, m); const q = (t.seed * 0.713) % 1; L.setColorAt(i, c.setRGB(0.95 + q * 0.35, 0.92 + q * 0.12, 0.95 + q * 0.2)); sw.array[i * 3 + 2] = t.h * wide; });
       L.castShadow = T.castShadow = true; L.receiveShadow = T.receiveShadow = true; L.frustumCulled = T.frustumCulled = false; this.group.add(L, T); this.treeSets.push({ list, sw, L, T }); }

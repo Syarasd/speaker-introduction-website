@@ -5,8 +5,8 @@ import { rng } from '../physics/rng.js';
 const TALUS = Math.tan((35 * Math.PI) / 180);
 
 /** Broken concrete has flat faces and sharp edges: a box cut by random planes. */
-export function chipGeometry(seed) {
-  const r = rng(seed), planes = []; const n = 7 + Math.floor(r() * 4); for (let i = 0; i < n; i++) { const z = r() * 2 - 1, a = r() * 6.283, s = Math.sqrt(1 - z * z); planes.push([s * Math.cos(a), z, s * Math.sin(a), 0.55 + 0.45 * r()]); } for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) planes.push([x, y, z, 1]);
+export function chipGeometry(seed, cuts = 0) {
+  const r = rng(seed), planes = []; const n = cuts || 7 + Math.floor(r() * 4); for (let i = 0; i < n; i++) { const z = r() * 2 - 1, a = r() * 6.283, s = Math.sqrt(1 - z * z); planes.push([s * Math.cos(a), z, s * Math.sin(a), 0.55 + 0.45 * r()]); } for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) planes.push([x, y, z, 1]);
   const pos = [], nor = []; for (const p of planes) { // clip a large square lying in this plane by all others
     const up = Math.abs(p[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]; let ux = up[1] * p[2] - up[2] * p[1], uy = up[2] * p[0] - up[0] * p[2], uz = up[0] * p[1] - up[1] * p[0]; const l = 1 / Math.hypot(ux, uy, uz); ux *= l; uy *= l; uz *= l; const v = [p[1] * uz - p[2] * uy, p[2] * ux - p[0] * uz, p[0] * uy - p[1] * ux];
     let poly = [[-4, -4], [4, -4], [4, 4], [-4, 4]].map(([a, b]) => [p[0] * p[3] + a * ux + b * v[0], p[1] * p[3] + a * uy + b * v[1], p[2] * p[3] + a * uz + b * v[2]]);

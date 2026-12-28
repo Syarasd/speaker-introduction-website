@@ -1,0 +1,69 @@
+// Broken-concrete shape library, shared by the physics worker (collision hulls) and the renderer.
+// Slabs break along irregular cells; beams and columns break into blocks with rough ends.
+import { rng } from './rng.js';
+import { SLAB_T } from './model.js';
+
+function clip(poly, nx, nz, c) { // keep points with nx*x + nz*z <= c
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], da = nx * a[0] + nz * a[1] - c, db = nx * b[0] + nz * b[1] - c;
+    if (da <= 0) out.push(a);
+    if (da * db < 0) { const t = da / (da - db); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+  }
+  return out;
+}
+const area = (p) => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
+const centroid = (p) => { let x = 0, z = 0, A = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], c = a[0] * b[1] - b[0] * a[1]; A += c; x += (a[0] + b[0]) * c; z += (a[1] + b[1]) * c; } return [x / (3 * A), z / (3 * A)]; };
+
+/** Irregular cells filling a w x d rectangle centred on the origin. */
+function cells(w, d, count, seed) {
+  const r = rng(seed), seeds = [];
+  let guard = 0;
+  while (seeds.length < count && guard++ < 4000) {
+    const p = [(r() - 0.5) * w, (r() - 0.5) * d];
+    if (seeds.every((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.62 * Math.sqrt((w * d) / count))) seeds.push(p);
+  }
+  return seeds.map((p) => {
+    let poly = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]];
+    for (const q of seeds) if (q !== p) {
+      const nx = q[0] - p[0], nz = q[1] - p[1];
+      poly = clip(poly, nx, nz, (q[0] ** 2 + q[1] ** 2 - p[0] ** 2 - p[1] ** 2) / 2);
+    }
+    if (area(poly) < 0) poly.reverse();
+    const c = centroid(poly);
+    return { center: c, poly: poly.map((a) => [a[0] - c[0], a[1] - c[1]]), area: Math.abs(area(poly)),
+      edges: { x0: poly.some((a) => a[0] < -w / 2 + 1e-6), x1: poly.some((a) => a[0] > w / 2 - 1e-6), z0: poly.some((a) => a[1] < -d / 2 + 1e-6), z1: poly.some((a) => a[1] > d / 2 - 1e-6) } };
+  });
+}
+
+// Slab panels are cut to the clear size between beams so that pieces never start inside each other.
+export const PANEL_SIZE = [[7.5, 7], [7.5, 3]];
+const PATTERNS = 3;
+export const slabShapes = [];          // every slab chunk: { panelType, pattern, poly, center, area, edges }
+export const slabPatterns = [[], []];  // [panelType][pattern] -> shape indices
+PANEL_SIZE.forEach(([w, d], type) => {
+  for (let p = 0; p < PATTERNS; p++) {
+    const list = cells(w, d, type === 0 ? 7 : 4, 101 + type * 31 + p * 7);
+    slabPatterns[type].push(list.map((c) => slabShapes.push({ panelType: type, pattern: p, ...c }) - 1));
+  }
+});
+/** Hull points of a slab chunk (slightly shrunk, so neighbours do not start in contact). */
+export function slabHull(shape, shrink = 0.985) {
+  const h = SLAB_T / 2 - 0.004, pts = [];
+  for (const [x, z] of shape.poly) pts.push(x * shrink, h, z * shrink, x * shrink, -h, z * shrink);
+  return new Float32Array(pts);
+}
+
+/** Irregular stones, unit size; scaled per piece. */
+export const ROCKS = 6;
+export const rockShapes = Array.from({ length: ROCKS }, (_, k) => {
+  const r = rng(900 + k), pts = [];
+  for (let i = 0; i < 14; i++) {
+    const y = 1 - (2 * (i + 0.5)) / 14, a = i * 2.39996, s = Math.sqrt(1 - y * y), m = 0.38 + 0.16 * r();
+    pts.push([Math.cos(a) * s * m * 1.15, y * m * 0.85, Math.sin(a) * s * m]);
+  }
+  return pts;
+});
+
+// Kinds of rigid body the simulation can create. The renderer draws each kind its own way.
+export const KIND = { SLAB: 0, BLOCK: 1, ROCK: 2, BALCONY: 3, WALL: 4, CAR: 5, SIGN: 6, CANOPY: 7, ROOFUNIT: 8, COLUMN: 9, BEAM: 10, PARAPET: 11, FURN: 12 };

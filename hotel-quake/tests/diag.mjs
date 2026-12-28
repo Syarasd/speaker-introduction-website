@@ -1,0 +1,16 @@
+import { Simulation, initPhysics, TICK } from '../src/physics/sim.js';
+import { makeRecord } from '../src/physics/ground.js';
+import { elemStory } from '../src/physics/pose.js';
+await initPhysics();
+const [era, M, R, soil, k, dir, seed, sec, dur] = process.argv.slice(2);
+const sim = new Simulation({ era });
+sim.motion.playRecord(makeRecord({ magnitude: +M, distance: +R, soil, directionDeg: +dir, intensity: +k, seed: +seed }));
+const why = []; const f = sim.frame;
+const bg = sim.beamGone.bind(sim), pg = sim.panelGone.bind(sim), cg = sim.columnGone.bind(sim), ho = sim.handover.bind(sim);
+const q = (e, n) => f.el(e, n).toFixed(2);
+sim.beamGone = (e) => { why.push(`${sim.time.toFixed(2)} beam L${elemStory(e)} pm ${q(e,'pmx0')} ${q(e,'pmn0')} ${q(e,'pmx1')} ${q(e,'pmn1')} y ${q(e,'pmx2')} ${q(e,'pmx3')} el ${q(e,'el')} sh ${q(e,'sh')}`); bg(e); };
+sim.panelGone = (p, h) => { if (sim.panelState[p] !== 2) why.push(`${sim.time.toFixed(2)} panel L${Math.floor(p/21)+1} crack ${sim.panelCrack[p]} gone ${sim.panelN[p].map(n=>sim.nodeGone[n]).join('')} dy ${sim.panelN[p].map(n=>(f.X[n*3+1]-f.restX[n*3+1]).toFixed(2)).join(' ')}`); pg(p, h); };
+sim.columnGone = (e) => { why.push(`${sim.time.toFixed(2)} column S${elemStory(e)} sh ${q(e,'sh')} drift ${q(e,'drift')} el ${q(e,'el')} fn ${q(e,'fn')} L0 ${q(e,'L0')}`); cg(e); };
+sim.handover = (r, F) => { why.push(`${sim.time.toFixed(2)} HANDOVER root ${r} L${Math.floor(r/32)}`); ho(r, F); };
+let t1 = null; sim.run(+sec, (s) => { if (why.length && t1 === null) t1 = s.time; return t1 === null || s.time < t1 + +dur; });
+console.log(why.slice(0, 70).join('\n')); console.log(why.length);

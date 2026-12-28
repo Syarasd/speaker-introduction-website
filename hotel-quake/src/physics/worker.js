@@ -1,0 +1,69 @@
+// Runs the simulation in a Web Worker and streams its state to the page.
+import { Simulation, initPhysics, TICK, DT, MAXB } from './sim.js';
+import { makeRecord } from './ground.js';
+import { packFrame } from './protocol.js';
+
+let sim = null, running = false, speed = 1, simClock = 0, wallClock = 0, lastPost = 0, rate = 1, meter = { wall: 0, sim: 0 }, dirty = true, pool = [];
+const timer = new MessageChannel();
+let scheduled = false;
+const schedule = (wait) => { if (scheduled) return; scheduled = true; if (wait) setTimeout(() => { scheduled = false; loop(); }, wait); else timer.port2.postMessage(0); };
+timer.port1.onmessage = () => { scheduled = false; loop(); };
+
+function post(force) {
+  if (!sim) return;
+  const now = performance.now();
+  if (!force && now - lastPost < 15.5) return;
+  lastPost = now;
+  const msg = packFrame(sim, pool.pop());
+  msg.type = 'frame'; msg.running = running; msg.rate = rate; msg.status = sim.status; msg.stats = { ...sim.stats }; msg.mode = sim.motion.mode;
+  msg.recordT = sim.motion.recordT; msg.collapsed = sim.collapsed; msg.events = sim.events; sim.events = [];
+  postMessage(msg, [msg.buffer]);
+  dirty = false;
+}
+
+function loop() {
+  if (!sim) return;
+  const now = performance.now();
+  if (running) {
+    const due = simClock + ((now - wallClock) / 1000) * speed;      // where the simulation should be by now
+    const t0 = now; let n = 0;
+    while (sim.time + TICK <= due + 1e-9 && performance.now() - t0 < 24) { sim.tick(); n++; }
+    // Fallen behind: carry on from here at the speed the solver can manage. The time step never grows.
+    if (due - sim.time > 0.05) { simClock = sim.time; wallClock = performance.now(); }
+    meter.sim += n * TICK;
+    const w = performance.now();
+    if (w - meter.wall > 400) { rate = meter.sim / ((w - meter.wall) / 1000); meter = { wall: w, sim: 0 }; }
+    if (n) dirty = true;
+    if (dirty) post(false);
+    schedule(sim.time + TICK <= simClock + ((performance.now() - wallClock) / 1000) * speed ? 0 : 3);
+  } else if (dirty) post(true);
+}
+const resync = () => { simClock = sim ? sim.time : 0; wallClock = performance.now(); meter = { wall: performance.now(), sim: 0 }; };
+
+function describe() {
+  postMessage({ type: 'ready', era: sim.era, period: sim.sway, modes: sim.modes, omegaMax: sim.omegaMax, dt: DT, weight: sim.model.weight, maxBodies: MAXB, members: sim.model.ne, fixtures: sim.fixtures.map((f) => ({ name: f.name, kind: f.kind, size: f.size, off: f.off })) });
+}
+async function build(era) {
+  await initPhysics();
+  if (!sim) sim = new Simulation({ era }); else sim.reset(era);
+  running = false; describe(); resync(); dirty = true; post(true);
+}
+
+const handlers = {
+  init: (m) => build(m.era), reset: (m) => build(m.era ?? sim.era),
+  recycle: (m) => { if (pool.length < 4) pool.push(m.buffer); },
+  play: () => { running = true; resync(); schedule(); },
+  pause: () => { running = false; dirty = true; post(true); },
+  speed: (m) => { speed = m.value; resync(); },
+  record: (m) => {
+    const r = makeRecord(m.params);
+    sim.motion.playRecord(r); running = true; resync(); schedule();
+    const k = 4, n = Math.ceil(r.n / k), ax = new Float32Array(n), ay = new Float32Array(n), az = new Float32Array(n);
+    for (let i = 0; i < n; i++) { ax[i] = r.ax[i * k]; ay[i] = r.ay[i * k]; az[i] = r.az[i * k]; }
+    postMessage({ type: 'record', start: sim.time, params: m.params, dt: r.dt * k, tP: r.tP, tS: r.tS, duration: r.duration, pga: r.pga, pgv: r.pgv, pgd: r.pgd, pgaVertical: r.pgaVertical, ax, ay, az });
+  },
+  table: (m) => { if (sim.motion.mode !== 'table') sim.motion.startTable(); Object.assign(sim.motion.table, m.command); if (!running) { running = true; resync(); } schedule(); },
+  stop: () => { sim.motion.stop(); },
+};
+self.onmessage = async ({ data }) => { try { await handlers[data.type]?.(data); if (data.type !== 'recycle') schedule(); } catch (e) { postMessage({ type: 'error', message: String(e && e.stack || e) }); } };
+self.onerror = (e) => postMessage({ type: 'error', message: String(e.message || e) });

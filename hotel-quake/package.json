@@ -1,0 +1,17 @@
+{
+  "name": "hotel-quake",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "wasm": "bash native/build.sh",
+    "build": "node build.mjs",
+    "test": "node tests/run-all.mjs"
+  },
+  "devDependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "@fontsource/barlow": "^5.0.0",
+    "@fontsource/barlow-semi-condensed": "^5.0.0",
+    "esbuild": "0.28.2",
+    "three": "0.188.0"
+  }
+}

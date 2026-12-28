@@ -149,6 +149,6 @@ class App {
     this.pipe.ao = q.ao; this.pipe.scale = name === 'high' ? 0.75 : 0.5;
     this.resize();
   }
-  resize() { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; const bare = document.body.classList.contains('bare'), dy = bare ? 0 : Math.round((document.getElementById('deck')?.offsetHeight || 0) / 2 - 14), dx = bare || w < 900 ? 0 : 34; if (dx || dy) this.camera.setViewOffset(w, h, -dx, dy, w, h); else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix(); this.pipe.setSize(w, h); this.ui?.resize(); }
+  resize() { this.ui?.resize(); const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; const bare = document.body.classList.contains('bare'), dy = bare ? 0 : Math.round((document.getElementById('deck')?.offsetHeight || 0) / 2 - 14), dx = bare || w < 900 ? 0 : 34; if (dx || dy) this.camera.setViewOffset(w, h, -dx, dy, w, h); else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix(); this.pipe.setSize(w, h); this.ui?.resize(); }
 }
 void shared; new App().start().catch((e) => { console.error(e); document.getElementById('loadtext').textContent = `This page needs WebGL 2 and Web Workers. ${e.message}`; });

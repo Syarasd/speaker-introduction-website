@@ -70,7 +70,7 @@ export class UI {
   toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(this.tt); this.tt = setTimeout(() => (t.hidden = true), 3600); }
   ready(d) {
     this.era = d.era; this.trace = []; this.rec = null; this.peaks = null; for (const b of $('era').children) b.classList.toggle('on', b.dataset.v === d.era); if (!this.waveSet) this.table.freq = 1 / d.period.x; this.showTable(); this.paused(true);
-    $('erafact').textContent = `${d.era === 'modern' ? 'Ductile frame, concrete core walls' : 'Weak columns, open lobby floor'}. Sways once every ${d.period.x.toFixed(1)} s.`; $('predict').textContent = '';
+    $('erafact').textContent = `${d.era === 'modern' ? 'Ductile frame, core walls' : 'Open lobby, weak columns'}. Sways every ${d.period.x.toFixed(1)}\u00a0s.`; $('predict').textContent = '';
   }
   record(r) { this.rec = r; this.recs = [...(this.recs || []), r]; $('predict').textContent = `This record peaks at ${r.pga.toFixed(2)} g and moves the ground ${(r.pgd * 100).toFixed(0)} cm. Strong waves arrive after ${r.tS.toFixed(1)} s, shaking lasts about ${Math.round(r.duration - r.tS)} s.`; }
   frame(v, d) {
@@ -78,7 +78,7 @@ export class UI {
     this.moving = d.mode === 'record' || d.mode === 'table'; const q = $('run'), on = d.mode === 'record'; q.textContent = on ? 'Stop earthquake' : 'Start earthquake'; q.classList.toggle('stop', on);
     if (!this.app.replay) { $('pause').textContent = d.running ? 'Pause' : 'Play'; $('status').textContent = d.status; const slow = d.running && d.rate < this.speed * 0.9; $('rate').textContent = d.running ? (slow ? `Solver at ${d.rate.toFixed(2)}x real time` : `${this.speed}x real time`) : 'Paused'; $('rate').classList.toggle('slow', slow); this.stats = d.stats; }
   }
-  resize() { this.sized = false; }
+  resize() { document.documentElement.style.setProperty('--deck', `${$('deck').offsetHeight}px`); }
   fit(c) { const r = c.getBoundingClientRect(), k = Math.min(2, devicePixelRatio || 1); if (!r.width) return null; if (c.width !== Math.round(r.width * k) || c.height !== Math.round(r.height * k)) { c.width = Math.round(r.width * k); c.height = Math.round(r.height * k); } const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, r.width, r.height); return [x, r.width, r.height]; }
   draw(s, t) {
     if ((this.n = (this.n || 0) + 1) % 3) return; const h = s.head, A = this.app;
@@ -101,7 +101,7 @@ export class UI {
     const cut = live ? Infinity : t; const line = (get, col, lw) => { x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); let on = false; for (const q of T) { if (q[0] < t0 || q[0] > t1 || q[0] > cut) continue; const px = X(q[0]), y = get(q); on ? x.lineTo(px, y) : x.moveTo(px, y); on = true; } x.stroke(); };
     if (!live) { const c2 = cut; void c2; x.globalAlpha = 0.3; x.strokeStyle = PEN; x.beginPath(); let on = false; for (const q of T) { const px = X(q[0]), y = Y((q[1] * main[0] + q[2] * main[1]) / 9.81); on ? x.lineTo(px, y) : x.moveTo(px, y); on = true; } x.stroke(); x.globalAlpha = 1; }
     line((q) => Y((q[1] * main[0] + q[2] * main[1]) / 9.81), PEN, 1.2); let rm = 0.05; for (const q of T) if (Math.abs(q[3]) < 4 && Math.abs(q[4]) < 4) rm = Math.max(rm, Math.hypot(q[3], q[4])); line((q) => mid - Math.max(-1, Math.min(1, (q[3] * main[0] + q[4] * main[1]) / rm)) * h * 0.4, RED, 1.2);
-    if (r) for (const [q, n] of [[r.tP, 'P-waves'], [r.tS, 'S-waves']]) { const a = X(r.start + q); if (a > 0 && a < w) { x.strokeStyle = SOFT; x.setLineDash([3, 3]); x.beginPath(); x.moveTo(a, 0); x.lineTo(a, h); x.stroke(); x.setLineDash([]); x.fillStyle = SOFT; x.textAlign = 'left'; x.fillText(n, a + 4, h - 6); } }
+    if (r) for (const [q, n] of [[r.tP, 'P-waves'], [r.tS, 'S-waves']]) { const a = X(r.start + q); if (a > 0 && a < w) { x.strokeStyle = SOFT; x.setLineDash([3, 3]); x.beginPath(); x.moveTo(a, 0); x.lineTo(a, h); x.stroke(); x.setLineDash([]); x.fillStyle = SOFT; const tight = n[0] === 'P' && X(r.start + r.tS) - a < 54; const ty = tight ? h - 19 : h - 6; x.textAlign = 'left'; x.fillStyle = 'rgba(248,250,247,.85)'; x.fillRect(a + 2, ty - 10, x.measureText(n).width + 4, 13); x.fillStyle = SOFT; x.fillText(n, a + 4, ty); } }
     const a = X(t); x.strokeStyle = INK; x.lineWidth = 1.5; x.beginPath(); x.moveTo(a, 0); x.lineTo(a, h); x.stroke(); x.textAlign = 'left'; const lab = (s, c, px) => { const tw = x.measureText(s).width; x.fillStyle = 'rgba(248,250,247,.85)'; x.fillRect(px - 3, 3, tw + 6, 15); x.fillStyle = c; x.fillText(s, px, 14.5); return px + tw + 16; }; lab(`Roof, full height ${rm.toFixed(2)} m`, RED, lab(`Ground, full height ${pk.toFixed(2)} g`, PEN, 7));
   }
 }

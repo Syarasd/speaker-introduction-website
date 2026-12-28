@@ -1,2 +1,0 @@
-import { Simulation, initPhysics } from '../src/physics/sim.js'; import { packFrame, viewFrame, H, FIXED_BYTES } from '../src/physics/protocol.js';
-await initPhysics(); const s = new Simulation({ era: 'modern' }); console.log('walls', s.model.walls.length); s.run(0.1); const v = viewFrame(packFrame(s).buffer); console.log(FIXED_BYTES, v.head[0], v.head[H.moved], v.X[0], v.X[600], v.fix.slice(0, 16));

@@ -40,7 +40,9 @@ npm install
 npm run wasm     # only after changing native/frame.c; needs clang and wasm-ld
 npm run build    # writes index.html
 npm test         # headless physics checks, about two minutes on four cores
-node tests/shot.mjs out '[{"shot":"start"}]'   # screenshots in a real browser (Playwright)
+node tests/ui.mjs    # clicks through the controls in a real browser (Playwright)
+node tests/shot.mjs out '[{"shot":"start"}]'   # screenshots
+node tests/scan.mjs 1970 7.4 12 soft 1 30 1       # era, magnitude, km, ground, intensity, direction, seed: how it fails
 ```
 
 `assets/make_assets.py` rebuilds the textures from the original scans, which it expects in `.cache/`.

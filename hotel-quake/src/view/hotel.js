@@ -136,6 +136,8 @@ export class Hotel {
     this.breaks = [0, 1, 2].map((v) => new Parts(this.structure, breakGeo(v + 3), this.matS, NCOL * 2, { damage: true }));
     this.beams = new Parts(this.structure, unitGeo('#b5afa2', S.CONCRETE), this.matS, NELEM - NCOL, { damage: true });
     const seeds = (p) => { for (let i = 0; i < p.dmg.count; i++) p.dmg.array[i * 4 + 3] = ((i * 0.618) % 1); }; [this.cols, this.beams, ...this.breaks].forEach(seeds);
+    this.coreWalls = this.model.walls.map((w, i) => ({ ...w, i })).filter((w) => w.kind === 'core');
+    if (this.coreWalls.length) { this.coreParts = new Parts(this.structure, unitGeo('#c9c3b6', S.CONCRETE), this.matS, this.coreWalls.length, { damage: true }); seeds(this.coreParts); }
     this.buildSlabs();
     this.pose = makePose(); this.panelNodes = Array.from({ length: NPANEL }, (_, p) => panelNodes(p));
 
@@ -250,6 +252,7 @@ export class Hotel {
     }
     this.beams.flush();
     this.updateSlabs(X, f.panel, f.crack);
+    if (this.coreParts) this.updateCore(X, f);
     if (this.skin.visible) this.updateFacade(X, f);
     if (this.inside.visible) this.updateInside(X, f);
   }
@@ -282,6 +285,18 @@ export class Hotel {
     [[0, 0, 0], [2, 0, 1]].forEach(([iz, w, j]) => { roof(this.parZ[w], j * 2, nodeId(R, 0, iz), nodeId(R, 0, iz + 1), 7); roof(this.parZ[w], j * 2 + 1, nodeId(R, 7, iz + 1), nodeId(R, 7, iz), 7); }); roof(this.parZ[1], 0, nodeId(R, 0, 1), nodeId(R, 0, 2), 3); roof(this.parZ[1], 1, nodeId(R, 7, 2), nodeId(R, 7, 1), 3);
     this.parX.flush(); this.parZ.forEach((p) => p.flush());
   }
+  /** Concrete core walls belong to the structure, so the damage cutaway shows them too. */
+  updateCore(X, f) {
+    const { ex, ey, ez } = this.pose, C = this.coreParts;
+    this.coreWalls.forEach((w, j) => {
+      const z = w.dir === 'z', a = nodeId(w.story, w.ix, w.iz), b = z ? nodeId(w.story, w.ix, w.iz + 1) : nodeId(w.story, w.ix + 1, w.iz), c = a + PER_FLOOR, d = b + PER_FLOOR, st = f.walls[w.i], len = z ? 7 : 7.5, h = STORY_H[w.story];
+      if (f.gone[a] || f.gone[b] || f.gone[c] || f.gone[d] || st >= 250) return C.hide(j);
+      for (let k = 0; k < 3; k++) { ex[k] = (X[b * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[c * 3 + k]) / (2 * len); ey[k] = (X[c * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[b * 3 + k]) / (2 * h); }
+      ez[0] = ex[1] * ey[2] - ex[2] * ey[1]; ez[1] = ex[2] * ey[0] - ex[0] * ey[2]; ez[2] = ex[0] * ey[1] - ex[1] * ey[0]; const l = 1 / (Math.hypot(...ez) || 1); for (let k = 0; k < 3; k++) ez[k] *= l;
+      const H = h - SLAB_T; C.set(j, ex, len - 0.7, ey, H, ez, 0.3, (X[a * 3] + X[b * 3]) / 2 + ey[0] * H / 2, (X[a * 3 + 1] + X[b * 3 + 1]) / 2 + ey[1] * H / 2, (X[a * 3 + 2] + X[b * 3 + 2]) / 2 + ey[2] * H / 2); C.damage(j, Math.min(1, st / 230), st / 300, 0);
+    });
+    C.flush();
+  }
   updateInside(X, f) {
     const P = this.pose;
     this.rooms.forEach((m, i) => { const s = f.module[m.id]; if (s >= 3 || m.nodes.some((n) => f.gone[n])) return this.roomParts.hide(i); this.moduleFrame(X, m, P); this.roomParts.set(i, P.ex, 1, P.ey, 1, P.ez, 1, P.p[0] - P.ez[0] * 0.3, P.p[1] - P.ez[1] * 0.3, P.p[2] - P.ez[2] * 0.3); }); this.roomParts.flush();
@@ -295,7 +310,7 @@ export class Hotel {
       this.wallParts.set(i, ex, len - trim, ey, H, ez, th, p[0], p[1], p[2]); this.wallParts.damage(i, Math.min(1, state / 200), state / 260, 0);
     };
     this.heaps.begin(); const id = nodeId; let i = 0;
-    for (const w of this.walls) { const z = w.dir === 'z', { story: s, ix, iz } = w; const len = z ? (iz === 1 ? 3 : 7) : 7.5; if (z) put(i, id(s, ix, iz), id(s, ix, iz + 1), id(s + 1, ix, iz), id(s + 1, ix, iz + 1), len, s, w.kind === 'core' ? 0.3 : 0.15, f.walls[i], 0.7); else put(i, id(s, ix, iz), id(s, ix + 1, iz), id(s + 1, ix, iz), id(s + 1, ix + 1, iz), len, s, w.kind === 'core' ? 0.3 : 0.12, f.walls[i], 0.7); i++; }
+    for (const w of this.walls) { if (w.kind === 'core') { this.wallParts.hide(i++); continue; } const z = w.dir === 'z', { story: s, ix, iz } = w; const len = z ? (iz === 1 ? 3 : 7) : 7.5; if (z) put(i, id(s, ix, iz), id(s, ix, iz + 1), id(s + 1, ix, iz), id(s + 1, ix, iz + 1), len, s, w.kind === 'core' ? 0.3 : 0.15, f.walls[i], 0.7); else put(i, id(s, ix, iz), id(s, ix + 1, iz), id(s + 1, ix, iz), id(s + 1, ix + 1, iz), len, s, w.kind === 'core' ? 0.3 : 0.12, f.walls[i], 0.7); i++; }
     for (const w of this.extraWalls) { // between two rooms of one bay: hangs between the middles of the beams
       const { story: s, ix, iz } = w, c = [id(s, ix, iz), id(s, ix, iz + 1), id(s + 1, ix, iz), id(s + 1, ix, iz + 1)], d = [id(s, ix + 1, iz), id(s, ix + 1, iz + 1), id(s + 1, ix + 1, iz), id(s + 1, ix + 1, iz + 1)];
       if ([...c, ...d].some((n) => f.gone[n]) || f.panel[(s - 1) * 21 + iz * 7 + ix] === 2 || f.panel[s * 21 + iz * 7 + ix] === 2) { this.wallParts.hide(i++); continue; }

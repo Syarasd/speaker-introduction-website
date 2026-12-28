@@ -8,6 +8,7 @@ import { Rubble } from './rubble.js';
 import { Support } from './support.js';
 import { Breaking } from './breaking.js';
 import { rawState, lookOf } from './memberstate.js';
+import { Blast } from './blast.js';
 import { box } from './poly.js';
 import { DETAIL, NTIE } from './rebar.js';
 import { modes, frequencyLimit } from './modal.js';
@@ -27,7 +28,7 @@ export { MAXB } from './limits.js';
 import { MAXB, MAXU } from './limits.js';
 const SMALL_PIECE = 2;                // a joint or two with what still hangs on them become rigid bodies; larger parts fall as the connected floors they are
 const CK = DETAIL.end(2) + NTIE + 1;
-const KEEP = new Set(['spawn', 'gone', 'root', 'tie', 'untie', 'detail', 'joint', 'cut', 'bend', 'grit', 'heap', 'drape', 'wires', 'crackline', 'squash']);   // the picture depends on these
+const KEEP = new Set(['spawn', 'gone', 'root', 'tie', 'untie', 'detail', 'joint', 'cut', 'bend', 'grit', 'heap', 'drape', 'wires', 'crackline', 'squash', 'blast', 'charge', 'chargegone', 'spill']);   // the picture depends on these
 
 // Height of the rubble layer on the ground, on a 1.5 m grid. It makes sure crushed material keeps its volume:
 // floors that come down later land on it instead of passing through.
@@ -83,7 +84,7 @@ export class Simulation {
     this.contactPanel = new Int32Array(f.nn).fill(-2); this.space = new Float64Array(f.nn).fill(BEAM_D + 1.35);
     this.contactFn = new Float64Array(f.nn); this.contactPen = new Float64Array(f.nn); this.restLoad = new Float64Array(f.nn * 3); this.restMean = new Float64Array(f.nn * 3);
     // loose pieces
-    this.bodies = []; this.startSupport(); this.startBreaking(); this.BP = this.R.P.subarray(0, MAXB * 7); this.crushed = new Uint8Array(MAXB); this.activeN = 0; this.sentFor = null;
+    this.bodies = []; this.startSupport(); this.startBreaking(); this.startBlasts(); this.BP = this.R.P.subarray(0, MAXB * 7); this.crushed = new Uint8Array(MAXB); this.activeN = 0; this.sentFor = null;
     this.ties = []; this.roots = []; this.moduleGone = new Uint8Array(MODULES.length); this.startRubble(); this.bodiesOf = new Map(); this.looks = new Int32Array(NELEM); this.jlooks = new Int32Array(f.nn); this.sent = new Float32Array(NELEM * 8); this.nowBend = new Float64Array(8); this.landings = []; this.hitCount = new Uint8Array(f.nn); this.splitSent = new Uint8Array(NELEM);
     const reach = 30 + BD.height * 0.35; RX = BD.x0 - reach; RZ = -reach; RW = Math.ceil((BD.length + 2 * reach) / RC); RD = Math.ceil((BD.depth + 2 * reach) / RC); this.rubble = new Float32Array(RW * RD);
     this.panelN = Array.from({ length: NPANEL }, (_, p) => panelNodes(p));
@@ -106,7 +107,7 @@ export class Simulation {
     const f = this.frame;
     this.motion.fill(f.AG, this.sub, this.dt);
     // A heap at rest on quiet ground has nothing left to solve; the solver wakes up with the next shaking, or when something under it gives way.
-    const still = this.motion.mode === 'rest';
+    this.stepBlasts(); const still = this.motion.mode === 'rest';
     if (this.resting && still) { this.quiet += TICK; this.time += TICK; this.ticks++; this.stepDebris(); this.stepSmall(); this.oscillate(); if (this.ticks % 25 === 0) this.checkBeds(); if (this.ticks % 12 === 0) this.updateStatus(); return; }
     this.resting = false; if (this.collapsed && !still && this.motion.mode !== 'settle' && this.wasQuiet) this.wakeHeap(); this.wasQuiet = still;
     f.x.step(this.sub, this.dt);
@@ -536,12 +537,12 @@ this.moduleGone[m.id] = 1;
     else if (s.wallsCracked > 6) t = 'Partition walls cracking';
     else t = 'No damage';
     const now = m.mode === 'record' && m.recordT < m.record.tS ? 'P-waves arriving. ' : '';
-    if (!this.collapsed && !crushing.length) { if (calm) t = t === 'No damage' ? 'Standing, no damage' : `At rest after shaking. ${({ 'Partition walls cracking': 'Partition walls cracked', 'Windows cracking': 'Windows cracked', 'Beams yielding, permanent damage': 'Beams permanently damaged' })[t] || t.replace('failing', 'failed').replace('cracking', 'cracked').replace('Glass falling, ', 'Damaged, ')}`; else if (t === 'No damage') t = 'Swaying, no damage'; }
+    if (!this.collapsed && !crushing.length) { if (calm) t = t === 'No damage' ? 'Standing, no damage' : `${this.motion.recordT || this.motion.wasPlayed || !this.blastSeen ? 'At rest after shaking' : 'At rest after the blasts'}. ${({ 'Partition walls cracking': 'Partition walls cracked', 'Windows cracking': 'Windows cracked', 'Beams yielding, permanent damage': 'Beams permanently damaged' })[t] || t.replace('failing', 'failed').replace('cracking', 'cracked').replace('Glass falling, ', 'Damaged, ')}`; else if (t === 'No damage') t = 'Swaying, no damage'; }
     this.status = now + t;
   }
 }
 
-Object.assign(Simulation.prototype, Fragments, Rubble, Support, Breaking);
+Object.assign(Simulation.prototype, Fragments, Rubble, Support, Breaking, Blast);
 
 // ---- small maths ----
 export function quatMul(a, b) { return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; }

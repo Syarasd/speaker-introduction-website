@@ -38,6 +38,7 @@ export const Fragments = {
     this.det.activate(e); this.reportBends(e); const f = this.frame, a = f.EN[e * 6], b = f.EN[e * 6 + 1], raw = rawState(this.det, f, e), J = this.det.J, JS = this.det.JS, G = this.twists ||= new Float32Array(f.nn * 2); for (const n of [a, b]) { G[n * 2] = J[n * JS]; G[n * 2 + 1] = J[n * JS + 1]; }
     return { type: 'rc', L: shapeOf(e).L, raw, split: !!raw.ck?.split, pose: posture(f.X, f.Q, G, e, a, b, raw, this.det.section(e).set.Lp) };
   },
+  frameFor(src) { const { p0, p1, Y0, Y1 } = src.pose; return frameOf([p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], Y0.map((v, k) => v + Y1[k])); },
   /** Cuts a member along its crack or lets it go whole, and ties the parts to the joints by the bars that are left. */
   breakMember(e, loose = false) {
     const f = this.frame, a = f.EN[e * 6], b = f.EN[e * 6 + 1], src = this.memberSource(e), { h, b: wide, L } = shapeOf(e), h0 = this.det.health(e), ck = src.raw.ck, { p0, p1, Y0, Y1 } = src.pose; this.beginDebris();
@@ -47,16 +48,19 @@ export const Fragments = {
     const spin = [(c[1] * dv[2] - c[2] * dv[1]) / len + c[0] * tw, (c[2] * dv[0] - c[0] * dv[2]) / len + c[1] * tw, (c[0] * dv[1] - c[1] * dv[0]) / len + c[2] * tw], motion = (p) => { const r = p.map((v, k) => v - c0[k]); return [0, 1, 2].map((k) => (v0[k] + v1[k]) / 2 + spin[(k + 1) % 3] * r[(k + 2) % 3] - spin[(k + 2) % 3] * r[(k + 1) % 3]); };
     // core that has crumbled away at an end is gone from there
     for (let s = 0; s < 2; s++) { const gone = Math.min(1, h0.core[s] / 10); if (gone > 0.3) { const cut = wide * (0.15 + 0.35 * gone); whole = clip(whole, [s ? 1 : -1, 0, 0], s ? L - cut : -cut); } }
-    const cuts = ck?.split ? [[-1, clip(whole, [1, ck.tan * ck.ny, ck.tan * ck.nz], ck.at * L)], [1, clip(whole, [-1, -ck.tan * ck.ny, -ck.tan * ck.nz], -ck.at * L)]] : [[0, whole]]; let used = 0; const ids = [];
-    for (const [part, poly] of cuts) { if (!poly.length) continue; const m = (mass * measure(poly).v) / V0; used += m; ids.push([part, this.addPiece(root, e < NCOL ? MAT.COLUMN : MAT.BEAM, poly, m, motion, spin, { part })]); }
+    const cuts = ck?.split ? [[-1, clip(whole, [1, ck.tan * ck.ny, ck.tan * ck.nz], ck.at * L)], [1, clip(whole, [-1, -ck.tan * ck.ny, -ck.tan * ck.nz], -ck.at * L)]] : [[0, whole]]; let used = 0, V1 = V0; const ids = [];
+    // where a blast has taken the concrete away there is nothing but bars between the two ends
+    for (const q of this.det.holes?.get(e) || []) { if (q.part < 0.55) continue; const lo = q.u * L - q.r, hi = q.u * L + q.r, next = []; for (const [part, poly] of cuts) { const x = poly.length ? extent(poly) : null; if (!x || x.hi[0] < lo || x.lo[0] > hi) { next.push([part, poly]); continue; } const A = clip(poly, [1, 0, 0], lo), B = clip(poly, [-1, 0, 0], -hi); if (A.length > 3 && lo > x.lo[0] + 0.1) next.push([part, A]); if (B.length > 3 && hi < x.hi[0] - 0.1) next.push([part, B]); } cuts.length = 0; cuts.push(...next); V1 = cuts.reduce((t, c) => t + (c[1].length ? measure(c[1]).v : 0), 0) || V0; }
+    for (const [part, poly] of cuts) { if (!poly.length) continue; const m = (mass * measure(poly).v) / V1; used += m; ids.push([part, this.addPiece(root, e < NCOL ? MAT.COLUMN : MAT.BEAM, poly, m, motion, spin, { part }), extent(poly)]); }
     if (mass - used > 1) this.toFines(c0, mass - used); this.bodiesOf.set(e, ids.map((q) => q[1]));
     if (loose) return ids.map((q) => q[1]);
     // which bars still hold? A sound end keeps its part standing; a hinge lets it swing; torn bars let go.
     for (const s of [0, 1]) {
-      const n = s ? b : a, hit = ids.find(([part]) => part === 0 || (part > 0) === (s === 1)); if (!hit || hit[1] < 0 || this.nodeGone[n]) continue; const torn = (h0.broken[s] + 0.5 * h0.pulled[s]) / h0.nb, j = n >= PER_FLOOR ? this.det.joint(n).ax : 1;
+      const n = s ? b : a, hit = ids.find(([, , x]) => (s ? x.hi[0] > L - 0.45 : x.lo[0] < 0.45)); if (!hit || hit[1] < 0 || this.nodeGone[n]) continue; const torn = (h0.broken[s] + 0.5 * h0.pulled[s]) / h0.nb, j = n >= PER_FLOOR ? this.det.joint(n).ax : 1;
       if (torn > 0.72) continue; const firm = torn < 0.2 && h0.core[s] < 3 && j > 0.6 && hit[0] !== 0, body = this.bodies[hit[1]], end = s ? p1 : p0;
       if (firm && body.state === 1) this.plant(body, n); else this.tie(body, n, end, h0.nb * (1 - torn), this.det.section(e).bars[0].d);
     }
+    if (V1 !== V0) for (let i = 1; i < ids.length; i++) { const A = this.bodies[ids[i - 1][1]], B = this.bodies[ids[i][1]], o = [0, 0, 0]; if (!A || !B || B.state !== 1) continue; root.at((ids[i - 1][2].hi[0] + ids[i][2].lo[0]) / 2, 0, 0, 0, o); const from = A.state === 1 ? [A, B] : [B, A.state === 4 ? A.attach.node : A]; this.tie(from[0], from[1], o, h0.nb * 0.8, this.det.section(e).bars[0].d, { most: 2.4 }); }
     return ids.map((q) => q[1]);
   },
   /** Facade weight that still hangs on an edge beam. */
@@ -88,9 +92,9 @@ export const Fragments = {
   /** The ground floor's walls stand on the foundation; their weight is counted with the floor above. */
   lobbyWalls(w) { const p = this.panelBy(w); if (this.panelState[p] === 2) return 0; const m = Math.max(0, this.left[p] - this.model.panelSlabMass[p]) * 0.5; this.left[p] -= m; return m; },
   /** A core wall comes apart along its two diagonal cracks into four wedges. */
-  wallGone(w) {
+  wallGone(w, mat = MAT.CORE) {
     const f = this.frame, X = f.X, V = f.V, [a, b, c, d] = w.nodes; if (w.nodes.some((n) => this.nodeGone[n])) return; this.beginDebris(); const mid = (k) => (X[a * 3 + k] + X[b * 3 + k] + X[c * 3 + k] + X[d * 3 + k]) / 4, ex = [0, 1, 2].map((k) => X[b * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[c * 3 + k]), ey = [0, 1, 2].map((k) => X[c * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[b * 3 + k]), p0 = [mid(0), mid(1) - SLAB_T / 2, mid(2)], q0 = frameOf(ex, ey), l = w.len - 0.7, h = Math.max(0.8, len3(ey) / 2 - SLAB_T - 0.06), v = [0, 1, 2].map((k) => (V[a * 3 + k] + V[b * 3 + k] + V[c * 3 + k] + V[d * 3 + k]) / 4), root = this.addRoot({ type: 'plain', wall: 1 }, p0, q0), all = box([-l / 2, -h / 2, -w.thick / 2], [l / 2, h / 2, w.thick / 2]), n1 = [h, -l, 0], n2 = [h, l, 0], L = Math.hypot(h, l), u1 = n1.map((q) => q / L), u2 = n2.map((q) => q / L), pn = w.story > 0 ? (w.story - 1) * PANELS_PER_FLOOR + this.panelBy(w) : -1, room = pn >= 0 && this.panelState[pn] !== 2 ? Math.max(0, this.left[pn] - this.model.panelSlabMass[pn]) : 0, M = Math.min(l * h * w.thick * DENSITY, pn < 0 ? this.lobbyWalls(w) : room); if (M < 50) return; if (pn >= 0) this.left[pn] -= M;
-    for (const [s1, s2] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const poly = clip(clip(all, u1.map((q) => q * s1), 0.02 * this.random()), u2.map((q) => q * s2), 0.02 * this.random()); if (poly.length) this.addPiece(root, MAT.CORE, poly, M * measure(poly).v / (l * h * w.thick), () => v, [0, 0, 0]); }
+    for (const [s1, s2] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const poly = clip(clip(all, u1.map((q) => q * s1), 0.02 * this.random()), u2.map((q) => q * s2), 0.02 * this.random()); if (poly.length) this.addPiece(root, mat, poly, M * measure(poly).v / (l * h * w.thick), () => v, [0, 0, 0]); }
   },
 
   /** Breaks a piece at once, as by a blow of this change of speed. */

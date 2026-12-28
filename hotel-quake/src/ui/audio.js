@@ -5,12 +5,20 @@ export class Sound {
   start() {
     if (this.ctx) { this.ctx.resume(); return; }
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = (this.ctx = new C());
-    const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 7; comp.attack.value = 0.004; comp.release.value = 0.25; this.out = c.createGain(); this.out.gain.value = this.on ? 0.85 : 0; this.out.connect(comp); comp.connect(c.destination);
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 7; comp.attack.value = 0.004; comp.release.value = 0.25; this.out = c.createGain(); this.out.gain.value = this.on ? 0.85 : 0; this.ear = c.createBiquadFilter(); this.ear.type = 'lowpass'; this.ear.frequency.value = 19000; this.out.connect(this.ear); this.ear.connect(comp); comp.connect(c.destination);
     const n = c.sampleRate * 4, white = c.createBuffer(1, n, c.sampleRate), brown = c.createBuffer(1, n, c.sampleRate), w = white.getChannelData(0), b = brown.getChannelData(0); let s = 0; for (let i = 0; i < n; i++) { w[i] = Math.random() * 2 - 1; s = (s + 0.02 * w[i]) / 1.02; b[i] = s * 3.4; } const f = 4000; for (let i = 0; i < f; i++) b[i] = b[i] * (i / f) + b[n - f + i] * (1 - i / f);
     this.white = white; this.brown = brown;
     const loop = (buf, type, freq, q) => { const src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.loopEnd = (n - f) / c.sampleRate; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = freq; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; src.connect(fl); fl.connect(g); g.connect(this.out); src.start(); return { g, fl }; };
     this.rumble = loop(brown, 'lowpass', 70, 0.7); this.rattle = loop(white, 'bandpass', 1900, 1.4); this.roar = loop(brown, 'lowpass', 420, 0.4);
   }
+  /** A blast d metres away: the sound comes when it has travelled here, and one close by leaves the ears muffled for a while. */
+  boom(d, reach) {
+    if (!this.ctx || !this.on || this.busy > 7) return; this.busy = (this.busy || 0) + 1; setTimeout(() => { this.busy--; }, 900); const t = this.ctx.currentTime + d / 343, g = Math.min(1.7, (6 + 14 * reach) / (6 + d)); this.burst(this.white, 0.16, 'lowpass', 5200, 0.6, 1.5 * g, t, 500); this.burst(this.brown, 1.5, 'lowpass', 900, 0.5, 2.1 * g, t, 60); this.tone(85, 24, 0.9, 1.1 * g, t); this.burst(this.brown, 2.8, 'lowpass', 260, 0.4, 0.7 * g, t + 0.25, 50);
+    if (d < 16) { const f = this.ear.frequency, now = Math.max(t, this.ctx.currentTime); f.cancelScheduledValues(now); f.setValueAtTime(19000, now); f.exponentialRampToValueAtTime(330 + d * 60, now + 0.05); f.setValueAtTime(330 + d * 60, now + 0.7); f.exponentialRampToValueAtTime(19000, now + 3.4 - d * 0.1); this.tone(3900, 3850, 2.2, 0.035 * (1 - d / 16), now + 0.05); }
+  }
+  launch(k) { if (!this.ctx || !this.on) return; const t = this.ctx.currentTime; this.burst(this.white, 0.35, 'bandpass', 900 * k, 0.7, 0.8, t, 260); this.burst(this.brown, 0.7, 'lowpass', 600, 0.5, 0.9, t, 90); }
+  click() { if (!this.ctx || !this.on) return; const t = this.ctx.currentTime; this.burst(this.white, 0.03, 'bandpass', 2400, 3, 0.35, t); this.burst(this.white, 0.02, 'bandpass', 1500, 3, 0.2, t + 0.06); }
+  step(k) { if (!this.ctx || !this.on) return; const t = this.ctx.currentTime; this.burst(this.brown, 0.09, 'lowpass', 480 + Math.random() * 200, 0.7, 0.32 * k, t, 120); }
   setOn(v) { this.on = v; if (this.ctx) this.out.gain.setTargetAtTime(v ? 0.85 : 0, this.ctx.currentTime, 0.05); }
   /** Continuous layers: ground speed (m/s), storey drift rate (1/s), kinetic energy of falling parts (J), closeness 0-1. */
   update(groundSpeed, driftRate, drift, falling, near) {

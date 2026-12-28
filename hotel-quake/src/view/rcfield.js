@@ -57,6 +57,8 @@ export class MemberField {
         if (deep > 0.004) { const w = Math.min(1, deep / 0.03); v = Math.min(v, dist - deep - w * (0.016 * nB + (deep > COVER * 1.2 ? 0.045 : 0.018) * nA)); }
       }
     }
+    // where a blast has crushed the concrete: a bite out of the side it was on, or the whole section
+    if (D.bl) for (const q of D.bl) { const du = u - q.u * this.L, R = q.r; if (Math.abs(du) > R * 1.5 + 0.1) continue; const nA = coarse(u * 0.9 + ox + 5, y + oy, z + oz), nB = fine(u + ox, y + oy + 1, z + oz); if (q.part > 0.93) { v = Math.min(v, Math.abs(du) - R * (0.86 + 0.24 * nA) - 0.03 * nB - 0.16 * R * (Math.min(dy, dz) < 0.12 ? 1 - Math.min(dy, dz) / 0.12 : 0)); continue; } const a = Math.hypot(du / R, (y - q.dir[0] * hy) / Math.max(0.1, this.h * q.part), (z - q.dir[1] * hz) / Math.max(0.1, this.b * q.part)); v = Math.min(v, (a - 1) * Math.min(R, this.b * q.part) + 0.075 * nA + 0.022 * nB); }
     const k = D.ck;
     if (k) {
       const c = 1 / Math.sqrt(1 + k.tan * k.tan); let pd = (u - this.plane(y, z)) * c;

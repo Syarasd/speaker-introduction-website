@@ -8,6 +8,7 @@ import { Kit, SURF as S } from './kit.js';
 import { surfaceMaterial, TEX, shared } from './materials.js';
 import { Members } from './members.js';
 import { Floors } from './pieces.js';
+import { STAIR } from '../physics/stairs.js';
 
 const LOOK = {
   1970: { wall: '#cfc8b8', trim: '#b9b1a0', accent: '#b07a3c', panel: '#8d8a80', frame: '#6d6a63', rail: '#d3cdbf', core: '#c4bba8', gable: '#cbc3b1', solid: true },
@@ -197,11 +198,18 @@ this.members = new Members(this.structure, this.model, L.solid);
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('surf', new THREE.BufferAttribute(sf, 1)); g.setAttribute('aDmg', new THREE.BufferAttribute(this.sd, 4).setUsage(THREE.DynamicDrawUsage));
     this.slabMat = surfaceMaterial({ damage: true }); this.slabs = new THREE.Mesh(g, this.slabMat); this.slabs.frustumCulled = false; this.slabs.castShadow = this.slabs.receiveShadow = true; this.structure.add(this.slabs);
   }
+  /** The floor around the stairs, in four strips. */
+  wellStrips(X, p, gone) {
+    if (!this.well) { this.well = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#8d8374', roughness: 0.9, map: TEX.concrete }), STORIES * 4); this.well.count = STORIES * 4; this.well.frustumCulled = false; this.well.castShadow = this.well.receiveShadow = true; this.structure.add(this.well); this.wm = new THREE.Matrix4(); }
+    const i0 = (panelLevel(p) - 1) * 4, q = panelInfo(p), n = this.panelNodes[p], at = (i, k) => X[n[i] * 3 + k], x0 = B.gx[q.ix], z0 = B.gz[q.iz], a = [STAIR.x0 - x0, STAIR.x1 - x0, STAIR.zs - z0, STAIR.ze - z0], R = [[0, q.w, 0, a[2]], [0, a[0], a[2], a[3]], [a[1], q.w, a[2], a[3]], [0, q.w, a[3], q.d]]; const ux = [0, 1, 2].map((k) => (at(1, k) - at(0, k) + at(3, k) - at(2, k)) / 2 / q.w), uz = [0, 1, 2].map((k) => (at(2, k) - at(0, k) + at(3, k) - at(1, k)) / 2 / q.d), up = [uz[1] * ux[2] - uz[2] * ux[1], uz[2] * ux[0] - uz[0] * ux[2], uz[0] * ux[1] - uz[1] * ux[0]];
+    R.forEach(([u0, u1, v0, v1], i) => { const w = u1 - u0, d = v1 - v0, m = this.wm; if (gone || w < 0.02 || d < 0.02) m.makeScale(0, 0, 0); else { const u = (u0 + u1) / 2, v = (v0 + v1) / 2, c = [0, 1, 2].map((k) => at(0, k) + ux[k] * u + uz[k] * v - up[k] * SLAB_T / 2); m.set(ux[0] * w, up[0] * SLAB_T, uz[0] * d, c[0], ux[1] * w, up[1] * SLAB_T, uz[1] * d, c[1], ux[2] * w, up[2] * SLAB_T, uz[2] * d, c[2], 0, 0, 0, 1); } this.well.setMatrixAt(i0 + i, m); }); this.well.instanceMatrix.needsUpdate = true;
+  }
   updateSlabs(X, panel, crack) {
     const P = this.sp, N = this.sn, D = this.sd, per = 36, c = [];
     for (let p = 0; p < NPANEL; p++) {
       const o = p * per * 3;
-      if (panel[p] === 2 || this.floors.near.has(p)) { if (P[o] !== 0 || P[o + 3] !== 0) P.fill(0, o, o + per * 3); continue; }
+      const well = STAIR && p % PANELS_PER_FLOOR === STAIR.panel; if (well) this.wellStrips(X, p, panel[p] === 2);
+      if (panel[p] === 2 || well || this.floors.near.has(p)) { if (P[o] !== 0 || P[o + 3] !== 0) P.fill(0, o, o + per * 3); continue; }
       const q = this.panelNodes[p], [a, b, d, e] = q; // a (x0,z0) b (x1,z0) d (x0,z1) e (x1,z1)
       let ux = X[b * 3] - X[a * 3] + X[e * 3] - X[d * 3], uy = X[b * 3 + 1] - X[a * 3 + 1] + X[e * 3 + 1] - X[d * 3 + 1], uz = X[b * 3 + 2] - X[a * 3 + 2] + X[e * 3 + 2] - X[d * 3 + 2];
       let vx = X[d * 3] - X[a * 3] + X[e * 3] - X[b * 3], vy = X[d * 3 + 1] - X[a * 3 + 1] + X[e * 3 + 1] - X[b * 3 + 1], vz = X[d * 3 + 2] - X[a * 3 + 2] + X[e * 3 + 2] - X[b * 3 + 2];
@@ -256,7 +264,7 @@ void P; void gone; void EI; this.members.wallState = f.walls; this.members.updat
   updateCore(X, f) {
     const { ex, ey, ez } = this.pose, C = this.coreParts;
     this.coreWalls.forEach((w, j) => {
-      const [a, b, c, d] = w.nodes, st = f.walls[w.i], len = w.len, h = STORY_H[w.story];
+      const [a, b, c, d] = w.nodes, st = f.walls[w.i], len = w.len, h = STORY_H[w.story]; if (this.skip?.has(w.i)) return C.hide(j);
       if (f.gone[a] || f.gone[b] || f.gone[c] || f.gone[d] || st >= 250) return C.hide(j);
       for (let k = 0; k < 3; k++) { ex[k] = (X[b * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[c * 3 + k]) / (2 * len); ey[k] = (X[c * 3 + k] - X[a * 3 + k] + X[d * 3 + k] - X[b * 3 + k]) / (2 * h); }
       ez[0] = ex[1] * ey[2] - ex[2] * ey[1]; ez[1] = ex[2] * ey[0] - ex[0] * ey[2]; ez[2] = ex[0] * ey[1] - ex[1] * ey[0]; const l = 1 / (Math.hypot(...ez) || 1); for (let k = 0; k < 3; k++) ez[k] *= l;
@@ -266,8 +274,9 @@ void P; void gone; void EI; this.members.wallState = f.walls; this.members.updat
   }
   updateInside(X, f) {
     const P = this.pose;
-    for (const { list, parts } of this.rooms) { list.forEach((m, i) => { const s = f.module[m.id]; if (s >= 3 || m.nodes.some((n) => f.gone[n])) return parts.hide(i); this.moduleFrame(X, m, P); parts.set(i, P.ex, 1, P.ey, 1, P.ez, 1, P.p[0] - P.ez[0] * 0.3, P.p[1] - P.ez[1] * 0.3, P.p[2] - P.ez[2] * 0.3); }); parts.flush(); }
+    for (const { list, parts } of this.rooms) { list.forEach((m, i) => { const s = f.module[m.id]; if (s >= 3 || this.skipStory?.has(m.story) || m.nodes.some((n) => f.gone[n])) return parts.hide(i); this.moduleFrame(X, m, P); parts.set(i, P.ex, 1, P.ey, 1, P.ez, 1, P.p[0] - P.ez[0] * 0.3, P.p[1] - P.ez[1] * 0.3, P.p[2] - P.ez[2] * 0.3); }); parts.flush(); }
     const put = (i, n00, n10, n01, n11, len, story, t, state, trim) => {
+      if (this.skip?.has(i)) return this.wallParts.hide(i);
       if (f.gone[n00] || f.gone[n10] || f.gone[n01] || f.gone[n11]) return this.wallParts.hide(i);
       const { ex, ey, ez, p } = P, h = STORY_H[story], A = n00 * 3, B = n10 * 3, Cc = n01 * 3, D = n11 * 3, out = state >= 250;
       for (let k = 0; k < 3; k++) { ex[k] = (X[B + k] - X[A + k] + X[D + k] - X[Cc + k]) / (2 * len); ey[k] = (X[Cc + k] - X[A + k] + X[D + k] - X[B + k]) / (2 * h); }
@@ -279,7 +288,7 @@ void P; void gone; void EI; this.members.wallState = f.walls; this.members.updat
     this.heaps.begin(); let i = 0;
     for (const w of this.walls) { if (w.kind === 'core') { this.wallParts.hide(i++); continue; } put(i, ...w.nodes, w.len, w.story, w.dir === 'z' ? 0.15 : 0.12, f.walls[i], 0.7); i++; }
     for (const w of this.extraWalls) { // between two rooms of one bay: hangs between the middles of the beams
-      const { story: s, c, d, cell } = w;
+      const { story: s, c, d, cell } = w; if (this.skip?.has('x' + this.extraWalls.indexOf(w))) { this.wallParts.hide(i++); continue; }
       if ([...c, ...d].some((n) => f.gone[n]) || f.panel[(s - 1) * PANELS_PER_FLOOR + cell] === 2 || f.panel[s * PANELS_PER_FLOOR + cell] === 2) { this.wallParts.hide(i++); continue; }
       const m = this.mid ||= new Float32Array(12); for (let q = 0; q < 4; q++) for (let k = 0; k < 3; k++) m[q * 3 + k] = (X[c[q] * 3 + k] + X[d[q] * 3 + k]) / 2;
       const { ex, ey, ez, p } = P; for (let k = 0; k < 3; k++) { ex[k] = (m[3 + k] - m[k] + m[9 + k] - m[6 + k]) / (2 * w.len); ey[k] = (m[6 + k] - m[k] + m[9 + k] - m[3 + k]) / (2 * STORY_H[s]); }

@@ -13,7 +13,7 @@ const halfOf = (e) => colSize(Math.min(elemStory(e), STORIES - 1)) / 2;
 /** Compact state that is sent and recorded. */
 export function rawState(det, f, e) {
   const D = det.view(e), sec = det.section(e), nb = sec.bars.length, o0 = e * f.ES, E = f.E, L0 = E[o0 + EF.L0], col = e < NCOL, nt = Math.max(1, Math.min(NTIE, Math.floor(L0 / (col ? det.props.tieSpacing : beamTies(det.props)))));
-  const r = { e, loss: new Float32Array(72), bars: new Float32Array(nb * 8), ties: new Float32Array(nt), ck: null, p: [E[o0 + EF.pz1], E[o0 + EF.pz2], E[o0 + EF.py1], E[o0 + EF.py2]], g: [E[o0 + EF.gz], E[o0 + EF.gy]], sink: [0, 0] };
+  const r = { e, loss: new Float32Array(72), bars: new Float32Array(nb * 8), ties: new Float32Array(nt), ck: null, p: [E[o0 + EF.pz1], E[o0 + EF.pz2], E[o0 + EF.py1], E[o0 + EF.py2]], g: [E[o0 + EF.gz], E[o0 + EF.gy]], sink: [0, 0], bl: det.holes?.get(e) || null };
   if (col) { const a = f.EN[e * 6], b = f.EN[e * 6 + 1]; r.sink[0] = a >= PER_FLOOR ? det.joint(a).sink : 0; r.sink[1] = det.joint(b).sink; }
   if (!D) return r; const S = sec.set;
   for (let s = 0; s < 2; s++) { const o = DETAIL.end(s), c = o + DETAIL.cells;
@@ -28,11 +28,11 @@ export function rawState(det, f, e) {
 }
 /** A number that changes when the member looks different. */
 export function lookOf(r) {
-  let h = 17; const add = (v) => { h = (Math.imul(h, 31) + Math.round(v)) | 0; }; for (const v of r.loss) add(v * 5); for (let i = 0; i < r.bars.length; i += 4) { add(r.bars[i] & 6); add(Math.sqrt(r.bars[i + 1]) * 25); add(Math.min(0.02, r.bars[i + 2]) * 400); } for (const v of r.ties) add(v * 4); for (const v of r.p) add(v * 400); for (const v of r.g) add(v * 400); for (const v of r.sink) add(v * 60); if (r.ck) { add(r.ck.w * 300); add(r.ck.crush * 40); add(r.ck.spall * 20); add(r.ck.split ? 7 : 3); add(r.ck.second * 4); } return h;
+  let h = 17; const add = (v) => { h = (Math.imul(h, 31) + Math.round(v)) | 0; }; for (const v of r.loss) add(v * 5); for (let i = 0; i < r.bars.length; i += 4) { add(r.bars[i] & 6); add(Math.sqrt(r.bars[i + 1]) * 25); add(Math.min(0.02, r.bars[i + 2]) * 400); } for (const v of r.ties) add(v * 4); for (const v of r.p) add(v * 400); for (const v of r.g) add(v * 400); for (const v of r.sink) add(v * 60); if (r.ck) { add(r.ck.w * 300); add(r.ck.crush * 40); add(r.ck.spall * 20); add(r.ck.split ? 7 : 3); add(r.ck.second * 4); } if (r.bl) for (const q of r.bl) { add(q.u * 100); add(q.r * 100); add(q.part * 50); } return h;
 }
 /** Everything the member mesh wants, from the compact state. */
 export function expand(r, sec, props) {
-  const nb = sec.bars.length, col = r.e < NCOL, S = sec.set, out = { loss: [r.loss.subarray(0, 36), r.loss.subarray(36, 72)], strain: [], bars: [], ties: Array.from(r.ties), ck: r.ck, Lb: S.Lb, Lp: S.Lp, esu: S.esu, openLen: props.tieSpacing * (1 + 1.2 * r.ties.reduce((s, v) => s + (v > 0.4 ? 1 : 0), 0)), sink: col ? r.sink : null, block: BEAM_D };
+  const nb = sec.bars.length, col = r.e < NCOL, S = sec.set, out = { loss: [r.loss.subarray(0, 36), r.loss.subarray(36, 72)], strain: [], bars: [], ties: Array.from(r.ties), ck: r.ck, bl: r.bl, Lb: S.Lb, Lp: S.Lp, esu: S.esu, openLen: props.tieSpacing * (1 + 1.2 * r.ties.reduce((s, v) => s + (v > 0.4 ? 1 : 0), 0)), sink: col ? r.sink : null, block: BEAM_D };
   for (let s = 0; s < 2; s++) { const st = [0, 0, 0, 0], q = []; for (let k = 0; k < nb; k++) { const o = (s * nb + k) * 4, z = sec.bars[k], B = { flag: r.bars[o], bow: r.bars[o + 1], emax: r.bars[o + 2], open: r.bars[o + 3] }; q.push(B); if (z.y < -0.3 * sec.h) st[0] = Math.max(st[0], B.emax); if (z.y > 0.3 * sec.h) st[1] = Math.max(st[1], B.emax); if (z.z < -0.3 * sec.b) st[2] = Math.max(st[2], B.emax); if (z.z > 0.3 * sec.b) st[3] = Math.max(st[3], B.emax); } out.strain.push(st); out.bars.push(q); }
   return out;
 }

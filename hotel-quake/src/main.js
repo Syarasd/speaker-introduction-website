@@ -21,6 +21,8 @@ import { Recorder } from './ui/recorder.js';
 import { Sound } from './ui/audio.js';
 import { UI } from './ui/ui.js';
 import { Stress } from './ui/stress.js';
+import { STAIR } from './physics/stairs.js';
+import { FirstPerson } from './player/firstperson.js';
 
 const MARKS = new Set(['grit', 'heap', 'drape', 'wires', 'detail', 'bend', 'joint', 'cut', 'tie', 'untie', 'crackline', 'squash']);
 const QUALITY = {
@@ -45,10 +47,10 @@ class App {
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.12, 1600); this.pipe = new Pipeline(R, S, this.camera); this.orbit = new OrbitControls(this.camera, canvas); this.orbit.enableDamping = true; this.orbit.dampingFactor = 0.09; this.orbit.maxDistance = 480; this.orbit.minDistance = 4; this.orbit.maxPolarAngle = Math.PI * 0.53;
     this.look = { yaw: 0, pitch: 0 }; this.cam = 'orbit'; this.shake = new THREE.Vector3(); this.saved = {};
     this.snaps = []; this.shown = 0; this.rate = 1; this.events = []; this.rec = new Recorder(MAXU); this.replay = null; this.frameNo = 0; this.fps = 60; this.info = null; this.lastDrift = 0;
-    this.stress = new Stress(this); this.sound = new Sound(); this.ui = new UI(this); this.setQuality('medium'); this.setCamera('orbit'); this.dragLook(canvas);
+    this.stress = new Stress(this); this.sound = new Sound(); this.fp = new FirstPerson(this); this.ui = new UI(this); this.setQuality('medium'); this.setCamera('orbit'); this.dragLook(canvas);
     addEventListener('resize', () => this.resize()); this.resize();
     this.clock = performance.now(); this.renderer.setAnimationLoop(() => this.tick());
-    window.__app = this; Object.defineProperty(window, '__per', { configurable: true, get: () => PER_FLOOR });
+    window.__app = this; Object.defineProperty(window, '__per', { configurable: true, get: () => PER_FLOOR }); Object.defineProperty(window, '__stair', { get: () => STAIR }); Object.defineProperty(window, '__bd', { get: () => B });
   }
 
   // ---- worker ----------------------------------------------------------------------------------
@@ -62,12 +64,12 @@ class App {
   receive(d) {
     if (d.type === 'error') return this.fail(d.message);
     if (d.type === 'ready') {
-      this.info = d; const moved = JSON.stringify(d.params) !== JSON.stringify(B.params); setBuilding(d.params); if (moved) { this.site(); this.saved = {}; this.setCamera(this.cam); } this.Xi = new Float32Array(NN * 3); this.Qi = new Float32Array(NN * 4); this.preview.hide(); this.marks = []; this.markAt = 0; this.markT = -1; this.buildHotel(d); this.snaps = []; this.events = []; this.marks = []; this.markAt = 0; this.markT = -1; this.shown = 0; this.rec.clear(); this.fx.reset(); this.leaveReplay(); this.ui.ready(d); if (this.stress.wait) this.stress.begin(); return;
+      this.info = d; const moved = JSON.stringify(d.params) !== JSON.stringify(B.params); setBuilding(d.params); if (moved) { this.site(); this.saved = {}; this.setCamera(this.cam); } this.Xi = new Float32Array(NN * 3); this.Qi = new Float32Array(NN * 4); this.preview.hide(); this.marks = []; this.markAt = 0; this.markT = -1; this.shownTime = 0; this.buildHotel(d); this.lastFrame = null; this.fpNew = true; this.snaps = []; this.events = []; this.marks = []; this.markAt = 0; this.markT = -1; this.shown = 0; this.rec.clear(); this.fx.reset(); this.leaveReplay(); this.ui.ready(d); if (this.stress.wait) this.stress.begin(); return;
     }
     if (d.type === 'record') return this.ui.record(d); if (d.type === 'where') return this.where?.(d);
     if (d.type !== 'frame' || !this.hotel) return;
     const v = viewFrame(d.buffer); v.msg = d;
-    const loud = []; for (const e of d.events) { if (e.k === 'root') this.bodies.pieces.root(e); else if (e.k === 'spawn') this.bodies.spawn(e); else if (e.k === 'gone') { this.bodies.death.set(e.id, e.t); this.bodies.live.add(e.id); } else if (MARKS.has(e.k)) this.marks.push(e); else { loud.push(e); this.events.push(e); this.fx.event(e, MODULES); } }
+    const loud = []; for (const e of d.events) { if (e.k === 'root') this.bodies.pieces.root(e); else if (e.k === 'spawn') this.bodies.spawn(e); else if (e.k === 'gone') { this.bodies.death.set(e.id, e.t); this.bodies.live.add(e.id); } else if (MARKS.has(e.k)) this.marks.push(e); else if (e.k === 'charge' || e.k === 'chargegone') this.fp.event(e); else { loud.push(e); this.events.push(e); this.fx.event(e, MODULES); } }
     this.fx.flush(); this.rec.add(v, loud, !d.running);
     this.snaps.push(v); this.rate = d.rate; this.running = d.running; this.ui.frame(v, d);
     if (this.snaps.length === 1) { v.applied = true; this.bodies.advance(v.moved); this.bodies.advance(v.moved); document.getElementById('loading').hidden = true; document.getElementById('loading').style.display = 'none'; }
@@ -91,7 +93,8 @@ class App {
 
   // ---- cameras ---------------------------------------------------------------------------------
   setCamera(name) {
-    if (this.cam === 'orbit' || this.cam === 'cutaway') this.saved.orbit = { p: this.camera.position.clone(), t: this.orbit.target.clone() };
+    if (name === 'fp') { this.saveOrbit(); this.cam = 'fp'; this.orbit.enabled = false; this.hotel?.setCutaway(false); this.city.showTrees(true); this.camera.near = 0.04; this.camera.fov = 68; this.camera.updateProjectionMatrix(); this.renderer.toneMappingExposure = 0.98; if (this.hotel) this.hotel.glassMat.opacity = 0.3; this.rooms.setLights(false, false); this.sunFocus(); this.ui?.camera(name); this.fp.enter(); this.needShadow = true; return; } if (this.fp?.on) this.fp.leave(null);
+    this.saveOrbit();
     const first = !this.saved.orbit?.used; this.cam = name; this.hotel?.setCutaway(name === 'cutaway'); this.city.showTrees(name !== 'cutaway'); this.orbit.enabled = name === 'orbit' || name === 'cutaway';
     const C = this.camera; this.look = { yaw: 0, pitch: 0 }; C.up.set(0, 1, 0);
     if (this.orbit.enabled) { const s = this.saved.orbit; if (first) { const k = this.scale, y = B.height * 0.474; this.orbit.target.set(this.centre[0] + 0.75, y, B.depth * 0.35); C.position.set(this.orbit.target.x - 83 * k, Math.max(3, y, k > 1.03 ? Math.min(75, 38 + 60 * (k - 1)) : 0), this.orbit.target.z - 93 * k); } else { C.position.copy(s.p); this.orbit.target.copy(s.t); } if (this.saved.orbit) this.saved.orbit.used = true; else this.saved.orbit = { used: true, p: C.position.clone(), t: this.orbit.target.clone() }; Object.assign(this.saved.orbit, { used: true }); C.fov = 47; this.orbit.update(); }
@@ -99,17 +102,18 @@ class App {
     if (name === 'street') this.look = { yaw: 0.16, pitch: Math.max(0.12, Math.min(0.62, 0.36 * B.height / 61.2)) }; if (name === 'room') this.look = { yaw: -0.18, pitch: -0.13 }; if (name === 'lobby') this.look = { yaw: 0.62, pitch: 0.0 }; if (name === 'drone') { this.look = { yaw: -2.25, pitch: 0.42 }; this.zoom = 124 * this.scale; }
     const inside = name === 'room' || name === 'lobby'; this.rooms.setLights(name === 'room', name === 'lobby'); this.renderer.toneMappingExposure = inside ? 1.25 : 0.92; if (this.hotel) this.hotel.glassMat.opacity = inside ? 0.12 : 0.5; C.near = inside ? 0.05 : 0.3; C.updateProjectionMatrix(); this.sunFocus(); this.ui?.camera(name); this.needShadow = true;
   }
+  saveOrbit() { if (this.cam === 'orbit' || this.cam === 'cutaway') this.saved.orbit = { used: this.saved.orbit?.used, p: this.camera.position.clone(), t: this.orbit.target.clone() }; }
   /** Street and overview need the whole block in the shadow map; rooms want it sharp. */
   sunFocus() { const c = this.sun.shadow.camera, room = this.cam === 'room', lobby = this.cam === 'lobby', k = Math.max(0.6, this.scale), t = room ? [ROOM.x0 + ROOM.w / 2, B.levelY[ROOM.level] + 1.5, 3] : lobby ? [B.entranceX, 3, 6] : [this.centre[0] - 2, 14 * k, B.depth / 2 - 12.5], h = room ? 9 : lobby ? 30 : 0; this.sunTarget.set(...t); c.left = h ? -h : -72 * k; c.right = h ? h : 72 * k; c.top = h ? h : 62 * k; c.bottom = h ? -h : -58 * k; c.far = 170 + 160 * k; c.updateProjectionMatrix(); this.sun.position.copy(this.sunTarget).addScaledVector(SUN_DIR, 160 * Math.max(1, k)); this.sun.target.position.copy(this.sunTarget); this.sun.target.updateMatrixWorld(); }
   dragLook(el) {
-    let on = null; el.addEventListener('pointerdown', (e) => { this.sound.start(); if (this.orbit.enabled) return; on = [e.clientX, e.clientY]; el.setPointerCapture(e.pointerId); });
+    let on = null; el.addEventListener('pointerdown', (e) => { this.sound.start(); if (this.orbit.enabled || this.cam === 'fp') return; on = [e.clientX, e.clientY]; el.setPointerCapture(e.pointerId); });
     el.addEventListener('pointermove', (e) => { if (!on) return; const k = this.cam === 'drone' ? 0.005 : 0.0032; this.look.yaw += (e.clientX - on[0]) * k * (this.cam === 'drone' ? 1 : 1); this.look.pitch += (e.clientY - on[1]) * k; const lim = this.cam === 'drone' ? [0.04, 1.4] : [-1.3, 1.35]; this.look.pitch = Math.max(lim[0], Math.min(lim[1], this.look.pitch)); on = [e.clientX, e.clientY]; });
     const end = () => { on = null; }; el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
     el.addEventListener('wheel', (e) => { if (this.orbit.enabled) return; e.preventDefault(); if (this.cam === 'drone') this.zoom = Math.max(20, Math.min(420, this.zoom * (1 + e.deltaY * 0.001))); else { this.camera.fov = Math.max(18, Math.min(85, this.camera.fov * (1 + e.deltaY * 0.0008))); this.camera.updateProjectionMatrix(); } }, { passive: false });
   }
   placeCamera(dt, head) {
     const C = this.camera, d = [head[H.d], head[H.d + 1], head[H.d + 2]], L = this.look, moving = this.cam === 'orbit' || this.cam === 'cutaway';
-    if (moving) { this.orbit.update(); return; }
+    if (this.cam === 'fp') { this.fp.place(C); return; } if (moving) { this.orbit.update(); return; }
     const aim = (yaw, pitch) => new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     if (this.cam === 'drone') { L.yaw += dt * 0.022 * (this.paused() ? 0 : 1); const y = Math.max(0, Math.min(1, 1 + head[H.roof + 1] / (B.height * 0.9))), t = new THREE.Vector3(this.centre[0], 4 + (0.05 + y * 0.35) * B.height, this.centre[1] - 1.5), v = aim(L.yaw, L.pitch); C.position.copy(t).addScaledVector(v, this.zoom); C.position.y = Math.max(3, C.position.y); C.lookAt(t); return; }
     // hand-held feel: the operator's body lags behind sudden ground or floor motion
@@ -136,7 +140,7 @@ class App {
     return { s: B, f, t: r.t };
   }
   mix(xa, xb, qa, qb, f, qs = 1) { const X = this.Xi, Q = this.Qi; for (let i = 0; i < X.length; i++) X[i] = xa[i] + (xb[i] - xa[i]) * f; for (let i = 0; i < Q.length; i++) Q[i] = (qa[i] + (qb[i] - qa[i]) * f) * qs; }
-  play(e) { this.sound.event(e, this.earPosition(), this.near()); if (e.k === 'roomlost' && this.cam === 'room') { this.setCamera('drone'); this.ui.toast('The room has been destroyed. Switched to the drone.'); } }
+  play(e) { if (e.k === 'blast' || e.k === 'spill') this.fp.event(e); else this.sound.event(e, this.earPosition(), this.near()); if (e.k === 'roomlost' && this.cam === 'room') { this.setCamera('drone'); this.ui.toast('The room has been destroyed. Switched to the drone.'); } }
   earPosition() { return this.camera.position; }
   near() { return this.cam === 'room' || this.cam === 'lobby' ? 1 : this.cam === 'street' ? 0.4 : 0.15; }
 
@@ -158,7 +162,7 @@ class App {
     barPixel.value = (0.75 * Math.tan((this.camera.fov * Math.PI) / 360)) / Math.max(200, innerHeight * this.renderer.getPixelRatio()) * 2 * 0.62; this.marksTo(t); const pair = this.replay ? [this.rec.frames[this.replay.i].t, s.t] : [this.snaps[0].head[0], s.head[0]]; this.bodies.t0 = pair[0]; this.bodies.t1 = pair[1]; this.bodies.draw(f, s.cars, t, head[H.car], head[H.car + 1]); this.bodies.pieces.update(this.camera, innerHeight * this.renderer.getPixelRatio(), this.q.pieces, this.allNow); this.hotel.update(this.Xi, this.Qi, s, this.camera, (id) => this.bodies.at(id)); this.city.update(s.lamp, s.tree); this.fx.setTime(t); this.rubble.update(t); this.dust.to(t);
     this.fixtures.forEach((m, i) => { const o = i * 8, F = s.fix; m.visible = F[o] > 0.5; m.position.set(F[o + 1], F[o + 2], F[o + 3]); m.quaternion.set(F[o + 4], F[o + 5], F[o + 6], F[o + 7]); });
     const roomSeen = s.head[H.roomAlive] > 0 && this.cam !== 'cutaway' && !s.gone[ROOM.level * PER_FLOOR + B.panels[ROOM.panel].j[0]]; this.rooms.update(this.Xi, s.room, roomSeen, dt); this.rooms.pendant.rotation.set(-head[H.pend + 1], 0, head[H.pend]); this.rooms.lobbyMesh.visible = this.cam !== 'cutaway';
-    this.placeCamera(dt, head);
+    this.shownTime = t; if (this.fpNew && this.hotel) { this.fpNew = false; this.lastFrame = s; this.fp.built(); } this.fp.update(dt, s); this.placeCamera(dt, head);
     let md = 0; for (const q of s.drift) if (q > md && q < 0.2) md = q; const rate = this.paused() ? 0 : Math.abs(md - this.lastDrift) / Math.max(dt, 0.004); this.lastDrift = md; const still = this.paused();
     this.sound.update(still ? 0 : Math.hypot(head[H.v], head[H.v + 1], head[H.v + 2]), still ? 0 : rate, md, still ? 0 : (head[H.roof + 1] < -0.4 ? head[H.kinetic] : 0), this.near());
     this.ui.draw(s, t); if (this.frameNo % this.q.every === 0 || this.needShadow) { this.renderer.shadowMap.needsUpdate = true; this.needShadow = false; }

@@ -39,7 +39,7 @@ $('era').onclick = (e) => { const v = e.target.dataset.v; if (v) this.setBuildin
     $('perfopen').onclick = () => { const on = $('perf').hidden; $('perf').hidden = !on; $('perfopen').setAttribute('aria-expanded', on); }; $('showfps').onchange = () => { $('fps').hidden = !$('showfps').checked; };
     $('stress').onclick = () => { if (A.stress.on || A.stress.wait) { A.stress.stop('Stress test stopped'); this.stressing(false); } else { this.stressing(true); A.stress.start(); } }; $('stresscopy').onclick = async () => { const t = $('stressout').textContent; try { await navigator.clipboard.writeText(t); this.toast('Results copied'); } catch { const r = document.createRange(); r.selectNodeContents($('stressout')); getSelection().removeAllRanges(); getSelection().addRange(r); this.toast('Results selected. Copy them with your keyboard.'); } };
     $('cams').onclick = (e) => { if (e.target.dataset.c) A.setCamera(e.target.dataset.c); };
-    addEventListener('keydown', (e) => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') return; if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('pause').click(); } const n = +e.key; if (n >= 1 && n <= 6) $('cams').children[n - 1].click(); });
+    addEventListener('keydown', (e) => { if (A.fp?.on) return; if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') return; if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('pause').click(); } const n = +e.key; if (n >= 1 && n <= 6) $('cams').children[n - 1].click(); });
     addEventListener('pointerdown', () => A.sound.start(), { once: true }); this.showQuake(); this.resize();
   }
   setMode(m) { this.mode = m; for (const [k, id] of [['quake', 'quake'], ['table', 'table'], ['build', 'build']]) { $('tab-' + id).setAttribute('aria-selected', m === k); $('pane-' + id).hidden = m !== k; } if (this.tableOn && m === 'quake') this.stop(); this.showTable(); }
@@ -69,6 +69,7 @@ $('era').onclick = (e) => { const v = e.target.dataset.v; if (v) this.setBuildin
   }
   /** PS5 (or any standard) controller, read every frame. */
   poll(dt) {
+    if (this.app.fp?.on) return;
     const g = navigator.getGamepads ? [...navigator.getGamepads()].find((q) => q && q.connected && q.axes.length >= 4) : null; if (!g) { if (this.gp) { this.gp = null; $('padstate').textContent = 'Controller disconnected.'; } return; }
     if (!this.gp) { this.gp = { b: [] }; $('padstate').textContent = 'Controller connected. Left stick shoves the ground, right stick sets amplitude (up, down) and frequency (left, right). Cross starts or stops, circle pauses, triangle changes camera.'; this.toast('Controller connected'); }
     const dz = (v) => (Math.abs(v) < 0.1 ? 0 : (v - Math.sign(v) * 0.1) / 0.9), [lx, ly, rx, ry] = g.axes.map(dz); const press = (i) => { const p = g.buttons[i]?.pressed, was = this.gp.b[i]; this.gp.b[i] = p; return p && !was; };

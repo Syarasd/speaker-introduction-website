@@ -75,6 +75,10 @@ const handlers = {
   table: (m) => { if (sim.motion.mode !== 'table') sim.motion.startTable(); Object.assign(sim.motion.table, m.command); if (!running) { running = true; resync(); } schedule(); },
   scene: () => { scene = 1; running = true; resync(); schedule(); },
   stop: () => { sim.motion.stop(); },
+  // first person: the page says what was hit, planted or set off
+  blast: (m) => { if (!sim) return; sim.explode(m.at, m.kind, m.power, m.dir, m.token); dirty = true; if (!running) { running = true; resync(); } schedule(); },
+  prepare: (m) => { sim?.prepareBlast?.(m.at); },
+  stick: (m) => { sim.stick(m.c); }, unstick: (m) => { sim.unstick(m.ids); }, detonate: (m) => { sim.detonate(m.ids, m.delay); dirty = true; },
   // for tests/drawn.mjs: where the solver has every piece and joint right now
   where: () => { const n = sim.uids, P = new Float32Array(n * 7), state = new Uint8Array(n); for (const b of sim.bodies) if (b.kind === 13 && b.state) { state[b.uid] = 1; P.set(sim.BP.subarray(b.id * 7, b.id * 7 + 7), b.uid * 7); } postMessage({ type: 'where', time: sim.time, P, state, X: Float32Array.from(sim.frame.X) }); },
   remove: (m) => { for (const e of m.elements) if (!sim.frame.dead(e)) sim.columnGone(e); },

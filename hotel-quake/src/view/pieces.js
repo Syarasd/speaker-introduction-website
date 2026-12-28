@@ -5,7 +5,8 @@ import { unpack, clip, extent, measure } from '../physics/poly.js';
 import { placer } from '../physics/place.js';
 import { MAT, slabParts } from '../physics/shapes.js';
 import { prism } from '../physics/poly.js';
-import { panelInfo } from '../physics/building.js';
+import { panelInfo, PANELS_PER_FLOOR } from '../physics/building.js';
+import { STAIR } from '../physics/stairs.js';
 import { coarse, fine } from './rcfield.js';
 import { rng } from '../physics/rng.js';
 import { TEX, surfaceMaterial } from './materials.js';
@@ -103,7 +104,7 @@ const slabLook = (id) => ({ seed: id % 97, slab: true, amp: 0.075, edge: 0.2, to
 export class Floors {
   constructor(group, material) { this.group = new THREE.Group(); group.add(this.group); this.mat = material; this.near = new Map(); this.shape = new Map(); this.n = 0; }
   update(X, f, camera, nodes) {
-    if (this.n++ % 8 === 0) { const c = camera.position, list = []; for (let p = 0; p < f.panel.length; p++) if (f.crack[p] > 30 && f.panel[p] !== 2) { const a = nodes[p][0] * 3, d = (X[a] - c.x) ** 2 + (X[a + 1] - c.y) ** 2 + (X[a + 2] - c.z) ** 2; if (d < 2500) list.push([d, p]); } list.sort((a, b) => a[0] - b[0]); const keep = new Set(list.slice(0, 36).map((q) => q[1])); for (const [p, m] of this.near) if (!keep.has(p)) { this.group.remove(m); m.geometry.dispose(); this.near.delete(p); } for (const p of keep) if (!this.near.has(p)) this.make(p); }
+    if (this.n++ % 8 === 0) { const c = camera.position, list = []; for (let p = 0; p < f.panel.length; p++) if (f.crack[p] > 30 && f.panel[p] !== 2 && !(STAIR && p % PANELS_PER_FLOOR === STAIR.panel)) { const a = nodes[p][0] * 3, d = (X[a] - c.x) ** 2 + (X[a + 1] - c.y) ** 2 + (X[a + 2] - c.z) ** 2; if (d < 2500) list.push([d, p]); } list.sort((a, b) => a[0] - b[0]); const keep = new Set(list.slice(0, 36).map((q) => q[1])); for (const [p, m] of this.near) if (!keep.has(p)) { this.group.remove(m); m.geometry.dispose(); this.near.delete(p); } for (const p of keep) if (!this.near.has(p)) this.make(p); }
     const o = [0, 0, 0], q = [0, 0, 0]; for (const [p, m] of this.near) {
       const S = this.shape.get(p), { w, d } = panelInfo(p), c = []; for (const n of nodes[p]) c.push(X[n * 3], X[n * 3 + 1], X[n * 3 + 2]); const at = placer({ type: 'slab', c, w, d, sag: 0.16 * (f.crack[p] / 240) ** 2 }), P = m.geometry.attributes.position.array, N = m.geometry.attributes.normal.array;
       for (let i = 0; i < S.p.length; i += 3) { at(S.p[i], S.p[i + 1], S.p[i + 2], 0, o); at(S.p[i] + S.n[i] * 0.02, S.p[i + 1] + S.n[i + 1] * 0.02, S.p[i + 2] + S.n[i + 2] * 0.02, 0, q); for (let k = 0; k < 3; k++) { P[i + k] = o[k]; N[i + k] = (q[k] - o[k]) * 50; } } m.geometry.attributes.position.needsUpdate = m.geometry.attributes.normal.needsUpdate = true;

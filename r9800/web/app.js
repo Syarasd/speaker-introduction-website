@@ -167,7 +167,7 @@ function isiBak(f) { dunia.isiPenuh(wantLoad ? f : 0); bangun = 30; }
 let root, worker;
 const got = {}, bar = $('bar'), msg = $('msg');
 const tick = n => e => { got[n] = e.loaded; const mb = Object.values(got).reduce((a, b) => a + b, 0) / 1e6; msg.textContent = `Memuat model, ${mb.toFixed(0)} dari sekitar ${TOTAL_MB} MB`; bar.style.width = Math.min(98, mb / TOTAL_MB * 100) + '%'; };
-const TOTAL_MB = 85, medan = new Medan(R, CFG); let kemudi, track, tuas = {};
+const TOTAL_MB = 78, medan = new Medan(R, CFG); let kemudi, track, tuas = {};
 const loader = new GLTFLoader();
 
 const atlas = new Set();

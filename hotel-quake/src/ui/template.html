@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hotel Paloma earthquake simulator</title>
+<style>/*FONTS*//*CSS*/</style>
+</head>
+<body>
+<canvas id="view" aria-label="3D view of the hotel. Drag to look around, scroll to zoom."></canvas>
+<div id="loading"><p>Hotel Paloma</p><div class="bar"><i id="loadbar"></i></div><span id="loadtext">Loading textures</span></div>
+
+<aside id="controls" class="panel" aria-label="Controls">
+  <div class="seg" role="tablist" aria-label="Mode"><button role="tab" id="tab-quake" aria-selected="true" aria-controls="pane-quake">Earthquake</button><button role="tab" id="tab-table" aria-selected="false" aria-controls="pane-table">Shake table</button></div>
+  <div class="scroll">
+  <section id="pane-quake" role="tabpanel" aria-labelledby="tab-quake">
+    <div class="presets" id="presets"></div>
+    <label class="slide"><span>Magnitude</span><output id="o-mag"></output><input type="range" id="mag" min="4.5" max="8.5" step="0.1"></label>
+    <label class="slide"><span>Distance to fault</span><output id="o-dist"></output><input type="range" id="dist" min="0" max="1" step="0.005"></label>
+    <fieldset><legend>Ground</legend><div class="seg small" id="soil"><button data-v="rock">Rock</button><button data-v="stiff">Stiff soil</button><button data-v="soft">Soft soil</button></div></fieldset>
+    <label class="slide"><span>Shaking direction</span><output id="o-dir"></output><input type="range" id="dir" min="0" max="180" step="5"></label>
+    <label class="slide"><span>Intensity</span><output id="o-int"></output><input type="range" id="int" min="1" max="3" step="0.1"></label>
+    <p class="note" id="int-note" hidden>Beyond the predicted shaking</p>
+    <label class="check"><input type="checkbox" id="vert" checked><span>Vertical shaking</span></label>
+    <button class="primary" id="run">Start earthquake</button>
+    <button id="new">New earthquake, same settings</button>
+    <p class="fact" id="predict"></p>
+  </section>
+  <section id="pane-table" role="tabpanel" aria-labelledby="tab-table" hidden>
+    <label class="slide"><span>Amplitude</span><output id="o-amp"></output><input type="range" id="amp" min="0" max="1.5" step="0.01" value="0.05"></label>
+    <label class="slide marked"><span>Frequency</span><output id="o-freq"></output><input type="range" id="freq" min="0" max="1" step="0.001"><span class="marks" id="marks"></span></label>
+    <button class="link" id="tune">Set to the hotel's own frequency</button>
+    <label class="slide"><span>Direction</span><output id="o-tdir"></output><input type="range" id="tdir" min="0" max="180" step="5" value="0"></label>
+    <label class="check"><input type="checkbox" id="tvert"><span>Vertical shaking</span></label>
+    <button class="primary" id="tstart">Start table</button>
+    <div class="padwrap"><div id="pad" role="application" aria-label="Drag to push the ground by hand" tabindex="0"><i id="knob"></i><b>Drag to shove the ground</b></div><p class="fact" id="padinfo">Up to 0.6 m each way</p></div>
+    <p class="fact" id="padstate">A PS5 controller works too: left stick shoves the ground, right stick sets amplitude and frequency.</p>
+  </section>
+  <section class="hotel">
+    <fieldset><legend>Hotel built as</legend><div class="seg small" id="era"><button data-v="1970">1970s concrete</button><button data-v="modern">Modern code</button></div></fieldset>
+    <p class="fact" id="erafact"></p>
+  </section>
+  </div>
+</aside>
+
+<aside id="readout" class="panel" aria-label="Building response">
+  <h2>Drift by floor</h2>
+  <canvas id="drift" width="10" height="10" aria-label="Sideways drift of each floor against its damage limits"></canvas>
+  <dl>
+    <div><dt>Roof moved</dt><dd id="r-roof">0.00 m</dd></div><div><dt>Furthest</dt><dd id="r-peak">0.00 m</dd></div>
+    <div><dt>Ground now</dt><dd id="r-ground">0.00 g</dd></div><div><dt>Windows out</dt><dd id="r-glass">0</dd></div><div><dt>Columns failed</dt><dd id="r-cols">0</dd></div>
+  </dl>
+</aside>
+
+<div id="cams" class="panel" role="group" aria-label="Camera"><button data-c="orbit">Orbit</button><button data-c="street">Street</button><button data-c="drone">Drone</button><button data-c="room">Room, 15th floor</button><button data-c="lobby">Lobby</button><button data-c="cutaway">Damage cutaway</button></div>
+
+<footer id="deck" class="panel">
+  <div class="transport">
+    <button id="stop" title="Stop the ground. The building rings down.">Stop</button><button id="pause">Pause</button><button id="reset">Reset</button><button id="after" title="A smaller quake on the hotel as it is now">Aftershock</button><button id="replay">Replay</button>
+    <label class="speed"><span>Speed</span><select id="speed"><option value="1">1x</option><option value="0.5">0.5x</option><option value="0.25">0.25x</option><option value="0.1">0.1x</option><option value="0.05">0.05x</option></select></label>
+    <span id="rate" class="rate" title="Speed the solver really reaches"></span>
+    <p id="status" aria-live="polite">Preparing the hotel</p>
+    <button id="sound" aria-pressed="true">Sound on</button><label class="speed"><span>Quality</span><select id="quality"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label><button id="hide">Hide panels</button>
+  </div>
+  <div class="trace"><canvas id="trace" aria-label="Ground motion trace"></canvas><input type="range" id="scrub" min="0" max="1" step="0.0005" value="1" hidden aria-label="Replay position"></div>
+  <p class="disclaimer">A simulation for learning, not for engineering decisions.</p>
+</footer>
+<div id="toast" role="status" hidden></div>
+<script>/*APP*/</script>
+</body>
+</html>

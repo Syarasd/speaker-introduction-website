@@ -13,7 +13,8 @@ import { FURNITURE, LOBBY_ITEMS } from './furniture.js';
 import { rng } from './rng.js';
 
 export const DT = 0.0005, SUB = 16, TICK = DT * SUB;
-export const MAXB = 4096;             // rigid-body slots
+export { MAXB } from './limits.js';
+import { MAXB } from './limits.js';
 const ACTIVE_LIMIT = 1150;            // moving bodies; beyond this, pieces stay whole or stay on their floor
 const SMALL_PIECE = 12;               // structural fragments up to this many joints become rigid bodies
 const RUBBLE = 0.25;                  // thickness of crushed material caught between two floors
@@ -23,7 +24,7 @@ const S_FACADE = 850 * 3.75;
 
 // Height of the rubble layer on the ground, on a 1.5 m grid. It makes sure crushed material keeps its volume:
 // floors that come down later land on it instead of passing through.
-const RC = 1.5, RX = -30, RZ = -30, RW = 76, RD = 52, BULK = 1.45;
+const RC = 1.5, RX = -30, RZ = -30, RW = 76, RD = 52, BULK = 1.35;
 
 export const MODULE_OK = 0, MODULE_CRACKED = 1, MODULE_FALLEN = 2, MODULE_OFF = 3, MODULE_CRUSHED = 4;
 
@@ -60,7 +61,7 @@ export class Simulation {
     this.moduleState = new Uint8Array(MODULES.length); this.moduleDrift = new Float32Array(MODULES.length);
     this.drift = new Float32Array(STORIES); this.peakDrift = new Float32Array(STORIES);
     this.roof = [0, 0, 0]; this.peakRoof = 0;
-    this.nodeGone = new Uint8Array(f.nn);
+    this.nodeGone = new Uint8Array(f.nn); this.floorLost = new Uint8Array(STORIES + 1);
     this.failing = false; this.debrisActive = false; this.topoDirty = false; this.collapsed = false; this.firstFailure = null; this.firstCollapse = null;
     this.contactPanel = new Int32Array(f.nn).fill(-2);
     this.contactFn = new Float64Array(f.nn);
@@ -138,7 +139,7 @@ export class Simulation {
         if (fn < 0.85) {
           if (!this.failing) { this.failing = true; if (this.firstCollapse === null) this.firstCollapse = this.time; }
           const dE = E[o + EF.Ep] - this.elemEp[e];
-          if (dE > 6e4) { this.elemEp[e] = E[o + EF.Ep]; const a = EN[e * 6] * 3; this.emit('crush', X[a], X[a + 1] + 1.2, X[a + 2], dE, { id: e }); }
+          if (dE > 2.2e5) { this.elemEp[e] = E[o + EF.Ep]; const a = EN[e * 6] * 3; this.emit('crush', X[a], X[a + 1] + 1.2, X[a + 2], dE, { id: e }); }
         } else this.elemEp[e] = E[o + EF.Ep];
         flex = Math.max(flex, 1 - fs, 1 - fn);
         const L0 = E[o + EF.L0];
@@ -248,6 +249,11 @@ export class Simulation {
     for (let c = 0; c < PER_FLOOR; c++) { const i = STORIES * PER_FLOOR + c; if (gone[i]) continue; x += X[i * 3] - X0[i * 3]; y += X[i * 3 + 1] - X0[i * 3 + 1]; z += X[i * 3 + 2] - X0[i * 3 + 2]; n++; }
     if (n) { this.roof[0] = x / n; this.roof[1] = y / n; this.roof[2] = z / n; }
     const r = Math.hypot(this.roof[0], this.roof[2]); if (r > this.peakRoof) this.peakRoof = r;
+    if (this.failing && this.ticks % 5 === 0) for (let l = 1; l <= STORIES; l++) {
+      if (this.floorLost[l]) continue; let low = 0, n2 = 0;
+      for (let c = 0; c < PER_FLOOR; c++) { const i = l * PER_FLOOR + c; if (gone[i]) { low++; continue; } n2++; if (X[i * 3 + 1] - X0[i * 3 + 1] < -0.3) low++; }
+      if (low > 3) { this.floorLost[l] = 1; this.emit('floor', 26, X0[(l * PER_FLOOR) * 3 + 1], 8.5, 0, { id: l }); }
+    }
     if (!this.collapsed && (this.roof[1] < -1.6 || this.drift.some((d) => d > 0.3))) this.collapsed = true;
   }
 
@@ -279,7 +285,7 @@ export class Simulation {
     const P = columnPose(f.X, f.Q, a, b, this.pose), b0 = colSize(elemStory(e)), mo = this.memberMotion(P, a, b, P.ey);
     const L = P.len; this.beginDebris();
     if (P.ey[1] > 0.3 || L > 1.2) {
-      const many = this.activeCount() < ACTIVE_LIMIT * 0.6, n = many ? 3 : 1, r = this.random;
+      const many = this.activeCount() < ACTIVE_LIMIT * 0.6 && this.bodies.length < MAXB * 0.6 && !this.trappedAt(P.p[0], P.p[1], P.p[2], 0.4), n = many ? 3 : 1, r = this.random;
       for (let i = 0; i < n; i++) {
         const t = ((i + 0.5) / n - 0.5) * L * 0.8, len = Math.min(L * 0.8 / n, 1.1) * (0.75 + 0.2 * r());
         const j = [(r() - 0.5) * 0.1, (r() - 0.5) * 0.1];
@@ -342,7 +348,7 @@ export class Simulation {
     this.emit('slab', P.p[0], P.p[1], P.p[2], 2e5, { id: p });
     if (act > ACTIVE_LIMIT) return;
     const extra = this.model.panelMass[p] / this.model.panelSlabMass[p];
-    if (act > ACTIVE_LIMIT * 0.7) {
+    if (act > ACTIVE_LIMIT * 0.7 || this.trappedAt(P.p[0], P.p[1], P.p[2], 0.15)) {
       const [w, d] = PANEL_SIZE[type];
       this.addBody({ kind: KIND.SLAB, shape: -1, p: P.p, q: P.q, size: [w - 0.1, SLAB_T, d - 0.1], v: mo.v, w: mo.w, mass: this.model.panelSlabMass[p] * extra });
       return;
@@ -504,7 +510,7 @@ export class Simulation {
       .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(mass * 90);
     const col = this.world.createCollider(c, rb);
     this.colliderMap.set(col.handle, { body: id });
-    this.bodies.push({ id, rb, col, kind, shape, size, mass, state: 1, small, vel: v.slice(), born: this.time, hit: 0, attach: null });
+    this.bodies.push({ id, rb, col, kind, shape, size, mass, state: 1, small, vel: v.slice(), free: Math.min(16, Math.hypot(v[0], v[2]) + 2), born: this.time, hit: 0, attach: null });
     const loose = kind !== KIND.CAR && kind !== KIND.FURN; this.bodies[id].counted = loose; if (loose) this.activeN = (this.activeN || 0) + 1;
     this.writePose(id, p, q);
     if (this.failing && this.boxes && kind !== KIND.CAR && this.trapped(this.bodies[id])) this.embed(this.bodies[id], this.trapPanel);
@@ -578,11 +584,21 @@ export class Simulation {
         if (b.rb.isSleeping()) continue;
         const t = b.rb.translation(), q = b.rb.rotation(), o = b.id * 7, P = this.BP;
         P[o] = t.x; P[o + 1] = t.y; P[o + 2] = t.z; P[o + 3] = q.x; P[o + 4] = q.y; P[o + 5] = q.z; P[o + 6] = q.w;
-        if (this.debrisActive) { const v = b.rb.linvel(); const sp = Math.hypot(v.x, v.y, v.z); if (sp > 36) { const k = 36 / sp; v.x *= k; v.y *= k; v.z *= k; b.rb.setLinvel(v, true); } b.vel[0] = v.x; b.vel[1] = v.y; b.vel[2] = v.z; }
+        if (this.debrisActive) this.tameRebound(b);
         if (t.y < -3 || Math.abs(t.x) > 280 || Math.abs(t.z) > 280) { this.removeBody(b); b.state = 0; P[o + 1] = -50; }
       } else if (b.state === 2 && b.attach.panel >= 0) this.followPanel(b);
     }
     if (this.debrisActive && this.failing && this.ticks % 2 === 0) this.embedSqueezed();
+  }
+  /** Concrete does not bounce. When the rigid-body solver pushes overlapping pieces apart it can add energy
+      that no real impact gave them, so rebound speed is held to what a near-plastic impact allows. */
+  tameRebound(b) {
+    const v = b.rb.linvel(); let hit = false;
+    const h = Math.hypot(v.x, v.z), most = Math.max(b.free, 8);
+    if (v.y > 2.5) { v.y = 2.5; hit = true; } else if (v.y < -34) { v.y = -34; hit = true; }
+    if (h > most) { v.x *= most / h; v.z *= most / h; hit = true; }
+    if (hit) { b.rb.setLinvel(v, true); const w = b.rb.angvel(), s = Math.hypot(w.x, w.y, w.z); if (s > 5) b.rb.setAngvel({ x: (w.x * 5) / s, y: (w.y * 5) / s, z: (w.z * 5) / s }, true); }
+    b.vel[0] = v.x; b.vel[1] = v.y; b.vel[2] = v.z;
   }
   /** Contact force on a slab or column goes to its corner joints. */
   pushStructure(tag, body, F, mag) {
@@ -635,10 +651,10 @@ export class Simulation {
       free body and moves with the floor it lies on, instead of being squeezed out by two rigid plates. */
   embedSqueezed() { if (this.boxes) for (const b of this.bodies) if (b.state === 1 && b.kind !== KIND.CAR && this.trapped(b)) this.embed(b, this.trapPanel); }
   /** Is this piece about to be caught between a coming-down floor and what lies below it? */
-  trapped(b) {
+  trapped(b) { const o = b.id * 7; return this.trappedAt(this.BP[o], this.BP[o + 1], this.BP[o + 2], b.kind === KIND.SLAB ? 0.15 : 0.35 * Math.max(...b.size) + 0.15 * Math.min(...b.size)); }
+  trappedAt(x, y, z, half) {
+    if (!this.boxes) return false;
     const f = this.frame, X = f.X, V = f.V, box = this.boxes, w = TMP_W;
-    const o = b.id * 7, x = this.BP[o], y = this.BP[o + 1], z = this.BP[o + 2];
-    const half = b.kind === KIND.SLAB ? 0.15 : 0.35 * Math.max(...b.size) + 0.15 * Math.min(...b.size);
     let below = 0, bp = -1, above = 1e9, vUp = 0, vLow = 0;
     for (let p = 0; p < NPANEL; p++) {
       const k = p * 4; if (x < box[k] - 0.4 || x > box[k + 1] + 0.4 || z < box[k + 2] - 0.4 || z > box[k + 3] + 0.4) continue;
@@ -648,6 +664,8 @@ export class Simulation {
       if (s <= y + 0.05) { if (s > below) { below = s; bp = p; vLow = v; } } else if (s < above) { above = s; vUp = v; }
     }
     if (above > 1e8) return false;
+    if (bp < 0) below = this.rubbleAt(x, z);
+    if (y - below > 1.3 + half) return false;           // still falling: it has to land on something first
     const closing = Math.max(0, vLow - vUp), gap = above - below - SLAB_T;
     this.trapPanel = bp;
     // compacted storey, or a floor that reaches the piece within the next few ticks
@@ -665,7 +683,7 @@ export class Simulation {
   embed(b, panel) {
     if (panel < 0) { // lies on the ground: stays as a fixed obstacle and adds to the rubble layer
       const o = b.id * 7; b.state = 3; b.attach = { panel }; b.rb.setBodyType(RAPIER.RigidBodyType.Fixed, false); if (b.counted) this.activeN--;
-      this.addRubble(this.BP[o], this.BP[o + 2], b.mass / 2400); return;
+      this.addRubble(this.BP[o], this.BP[o + 2], Math.min(b.mass / 3200, 6)); return;
     }
     const o = b.id * 7, p = [this.BP[o], this.BP[o + 1], this.BP[o + 2]], q = [this.BP[o + 3], this.BP[o + 4], this.BP[o + 5], this.BP[o + 6]];
     this.removeBody(b); b.state = 2; b.attach = { panel };
@@ -675,7 +693,7 @@ export class Simulation {
     }
   }
   followPanel(b) {
-    const p = b.attach.panel; if (this.panelState[p] === 2) { b.attach.panel = -1; this.addRubble(this.BP[b.id * 7], this.BP[b.id * 7 + 2], b.mass / 2400); return; }
+    const p = b.attach.panel; if (this.panelState[p] === 2) { b.attach.panel = -1; this.addRubble(this.BP[b.id * 7], this.BP[b.id * 7 + 2], b.mass / 3200); return; }
     const P = panelPose(this.frame.X, ...this.panelN[p], this.pose), r = qRot(P.q, b.attach.off);
     this.writePose(b.id, [P.p[0] + r[0], P.p[1] + r[1], P.p[2] + r[2]], quatMul(P.q, b.attach.q));
   }

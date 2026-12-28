@@ -20,7 +20,7 @@ export const CANOPY = { x: 26.25, z: -3.4, y: 3.75, size: [9.6, 0.34, 6.0] };
 /** Roof items: x, z relative to the hotel, size, mass. */
 export const ROOF_UNITS = [
   { x: 8, z: 12, size: [2.6, 1.7, 1.6], mass: 900 }, { x: 13, z: 12.2, size: [2.6, 1.7, 1.6], mass: 900 }, { x: 40, z: 12, size: [2.6, 1.7, 1.6], mass: 900 },
-  { x: 45.5, z: 5.5, size: [3.4, 2.4, 2.2], mass: 5200 }, { x: 18, z: 5.2, size: [1.6, 1.2, 1.2], mass: 450 },
+  { x: 45.2, z: 4.2, size: [3.4, 2.4, 2.2], mass: 5200 }, { x: 26.25, z: 12.8, size: [6.6, 3.1, 5.4], mass: 42000 }, { x: 18, z: 5.2, size: [1.6, 1.2, 1.2], mass: 450 },
 ];
 export const SIGN = { x: 26.25, z: 1.6, size: [19, 3.4, 0.5], mass: 2600 };
 /** Free vibration of slender street furniture: natural frequency (Hz) and damping ratio. */

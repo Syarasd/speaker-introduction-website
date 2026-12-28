@@ -12,7 +12,7 @@ for (const [k, n] of floats) { LAYOUT[k] = { off, n, f: true }; off += n * 4; }
 for (const [k, n] of bytes) { LAYOUT[k] = { off, n }; off += n; }
 export const FIXED_BYTES = Math.ceil(off / 4) * 4;
 /** Header slots. */
-export const H = { time: 0, a: 1, v: 4, d: 7, roof: 10, react: 13, peakRoof: 16, bodies: 17, moved: 18, active: 19, kinetic: 20, roomAlive: 21, plastic: 22 };
+export const H = { time: 0, a: 1, v: 4, d: 7, roof: 10, react: 13, peakRoof: 16, bodies: 17, moved: 18, active: 19, kinetic: 20, roomAlive: 21, plastic: 22, pend: 23, hinges: 25 };
 
 export function viewFrame(buffer) {
   const o = { buffer };
@@ -35,7 +35,7 @@ export function packFrame(sim, reuse) {
   new Float32Array(buffer, 0, HEAD)[H.moved] = moved;
   const v = viewFrame(buffer), h = v.head, m = sim.motion;
   h[0] = sim.time; h.set(m.a, H.a); h.set(m.v, H.v); h.set(m.d, H.d); h.set(sim.roof, H.roof); h.set(f.react, H.react);
-  h[H.peakRoof] = sim.peakRoof; h[H.bodies] = sim.bodies.length; h[H.active] = sim.activeCount(); h[H.kinetic] = f.x.kinetic(); h[H.roomAlive] = sim.interior?.alive ? 1 : 0; h[H.plastic] = f.energy[3];
+  h[H.peakRoof] = sim.peakRoof; h[H.bodies] = sim.bodies.length; h[H.active] = sim.activeCount(); h[H.kinetic] = f.x.kinetic(); h[H.roomAlive] = sim.interior?.alive ? 1 : 0; h[H.plastic] = f.energy[3]; if (sim.interior) { h[H.pend] = sim.interior.pend[0]; h[H.pend + 1] = sim.interior.pend[1]; }
   v.drift.set(sim.drift); v.peak.set(sim.peakDrift); v.X.set(f.X); v.Q.set(f.Q);
   if (sim.interior) v.room.set(sim.interior.P);
   sim.oscLamp.forEach((o, i) => { v.lamp[i * 2] = o.x; v.lamp[i * 2 + 1] = o.z; });

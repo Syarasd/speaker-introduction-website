@@ -27,6 +27,7 @@ export class Interior {
     this.P = new Float32Array(this.items.length * 7);
     this.pose = makePose(); this.panel = panelId(ROOM.level, ROOM.bay, 0);
     this.a = [0, 0, 0]; this.lastV = null; this.alive = true; this.loud = 0;
+    this.pend = [0, 0]; this.pv = [0, 0];
     this.write();
   }
   step(sim) {
@@ -39,6 +40,8 @@ export class Interior {
     const f = [-this.a[0], -G0 - this.a[1], -this.a[2]], dot = (e) => f[0] * e[0] + f[1] * e[1] + f[2] * e[2];
     const G = { x: dot(P.ex), y: dot(P.ey), z: dot(P.ez) }, side = Math.hypot(G.x, G.z);
     if (side > 0.4 || Math.abs(G.y + G0) > 1) for (const i of this.items) if (i.rb.isSleeping()) i.rb.wakeUp();
+    // hanging lamp: pendulum of 1 m, small-angle form with the floor's own acceleration
+    for (let n = 0; n < 2; n++) for (let k = 0; k < 2; k++) { const g2 = k ? G.z : G.x; this.pv[k] += 0.004 * (g2 * Math.cos(this.pend[k]) + Math.min(0, G.y) * Math.sin(this.pend[k]) - 0.12 * this.pv[k]); this.pend[k] = Math.max(-1.5, Math.min(1.5, this.pend[k] + 0.004 * this.pv[k])); }
     this.world.gravity = G; this.world.step();
     for (const i of this.items) { const v = i.rb.linvel(), s = Math.hypot(v.x, v.y, v.z); if (i.s > 1.1 && s < i.s * 0.45 && sim.time - this.loud > 0.07) { this.loud = sim.time; sim.emit('thud', P.p[0], P.p[1], P.p[2], 0.5 * FURNITURE[i.type].mass * i.s * i.s, { room: true, type: i.type }); } i.s = s; }
     this.write();

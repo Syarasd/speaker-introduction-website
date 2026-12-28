@@ -1,0 +1,5 @@
+(() => { const a = __app, out = {}; const add = (n, o) => { let c = 0; o.traverse((m) => { if (!m.isMesh || !m.visible) return; const g = m.geometry, n1 = (g.index ? g.index.count : g.attributes.position.count) / 3, k = m.isInstancedMesh ? m.count : g.isInstancedBufferGeometry ? g.instanceCount : 1; c += n1 * k; }); out[n] = Math.round(c / 1000); };
+add('structure', a.hotel.structure); add('skin', a.hotel.skin); add('inside', a.hotel.inside); add('bodies', a.bodies.group); add('city', a.city.group); add('fx', a.fx.group); add('rooms', a.rooms.group);
+const t = {}, time = (n, f) => { const s = performance.now(); for (let i = 0; i < 20; i++) f(); t[n] = +((performance.now() - s) / 20).toFixed(2); }; const s = a.snaps[a.snaps.length - 1];
+time('hotel', () => a.hotel.update(a.Xi, a.Qi, s)); time('bodies', () => a.bodies.draw(1, s.cars, a.shown)); time('city', () => a.city.update(s.lamp, s.tree)); time('ui', () => { a.ui.n = 2; a.ui.draw(s, a.shown); });
+return { ktris: out, ms: t, load: a.pipe.load, memMB: Math.round(a.rec.memory / 1e6), frames: a.rec.frames.length }; })()

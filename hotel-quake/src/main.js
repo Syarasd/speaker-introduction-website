@@ -1,0 +1,154 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Pipeline } from './view/pipeline.js';
+import workerSource from 'worker-source';
+import { viewFrame, H, NN } from './physics/protocol.js';
+import { MODULES } from './physics/facade.js';
+import { MAXB } from './physics/limits.js';
+import { ROOM } from './physics/furniture.js';
+import { loadTextures, skyEnvironment, surfaceMaterial, shared } from './view/materials.js';
+import { City, makeSky, SUN_DIR } from './view/city.js';
+import { Hotel } from './view/hotel.js';
+import { Bodies, fixtureGeometry } from './view/debris.js';
+import { Effects } from './view/effects.js';
+import { Rooms } from './view/rooms.js';
+import { Recorder } from './ui/recorder.js';
+import { Sound } from './ui/audio.js';
+import { UI } from './ui/ui.js';
+
+const QUALITY = {
+  low: { ratio: 0.8, shadow: 1024, every: 6, dust: 0.45, ao: false }, medium: { ratio: 1.25, shadow: 2048, every: 2, dust: 0.8, ao: true }, high: { ratio: 2, shadow: 4096, every: 1, dust: 1, ao: true },
+};
+
+class App {
+  async start() {
+    const canvas = document.getElementById('view'), bar = document.getElementById('loadbar'), text = document.getElementById('loadtext');
+    const R = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false }));
+    R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.shadowMap.autoUpdate = false; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 0.92; R.outputColorSpace = THREE.SRGBColorSpace;
+    await loadTextures((p) => { bar.style.width = `${p * 45}%`; });
+    text.textContent = 'Building the hotel and letting it settle under its own weight';
+    this.startWorker();
+    const S = (this.scene = new THREE.Scene()); S.environment = skyEnvironment(R); S.environmentIntensity = 0.8; S.fog = new THREE.Fog('#93a4b5', 90, 640);
+    this.sky = makeSky(); S.add(this.sky);
+    const sun = (this.sun = new THREE.DirectionalLight('#fff0db', 4.3)); this.sunTarget = new THREE.Vector3(24, 14, -4); sun.position.copy(this.sunTarget).addScaledVector(SUN_DIR, 160); sun.target.position.copy(this.sunTarget); sun.castShadow = true;
+    const c = sun.shadow.camera; c.left = -72; c.right = 72; c.top = 62; c.bottom = -58; c.near = 20; c.far = 330; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06; S.add(sun, sun.target);
+    this.world = new THREE.Group(); S.add(this.world); // moves with the ground
+    this.city = new City(); this.world.add(this.city.group); this.fx = new Effects(); this.world.add(this.fx.group); this.rooms = new Rooms(); this.world.add(this.rooms.group);
+    this.carMat = surfaceMaterial({ envMapIntensity: 1.25 }); this.fixMat = surfaceMaterial({});
+    this.camera = new THREE.PerspectiveCamera(42, 1, 0.12, 1600); this.pipe = new Pipeline(R, S, this.camera); this.orbit = new OrbitControls(this.camera, canvas); this.orbit.enableDamping = true; this.orbit.dampingFactor = 0.09; this.orbit.maxDistance = 260; this.orbit.minDistance = 4; this.orbit.maxPolarAngle = Math.PI * 0.53;
+    this.look = { yaw: 0, pitch: 0 }; this.cam = 'orbit'; this.shake = new THREE.Vector3(); this.saved = {};
+    this.Xi = new Float32Array(NN * 3); this.Qi = new Float32Array(NN * 4); this.snaps = []; this.shown = 0; this.rate = 1; this.events = []; this.rec = new Recorder(MAXB); this.replay = null; this.frameNo = 0; this.fps = 60; this.info = null; this.lastDrift = 0;
+    this.sound = new Sound(); this.ui = new UI(this); this.setQuality('medium'); this.setCamera('orbit'); this.dragLook(canvas);
+    addEventListener('resize', () => this.resize()); this.resize();
+    this.clock = performance.now(); this.renderer.setAnimationLoop(() => this.tick());
+    window.__app = this;
+  }
+
+  // ---- worker ----------------------------------------------------------------------------------
+  startWorker() {
+    const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' })); this.worker = new Worker(url);
+    this.worker.onmessage = ({ data }) => this.receive(data); this.worker.onerror = (e) => this.fail(e.message || 'The physics worker could not start.');
+    this.send('init', { era: '1970' });
+  }
+  send(type, data = {}, transfer = []) { this.worker.postMessage({ type, ...data }, transfer); }
+  fail(m) { console.error(m); document.getElementById('loadtext').textContent = `The simulation stopped: ${m}`; this.ui?.toast(`The simulation stopped. Press Reset to start again. (${String(m).split('\n')[0]})`); }
+  receive(d) {
+    if (d.type === 'error') return this.fail(d.message);
+    if (d.type === 'ready') {
+      this.info = d; this.buildHotel(d); this.snaps = []; this.events = []; this.shown = 0; this.rec.clear(); this.fx.reset(); this.leaveReplay(); this.ui.ready(d); return;
+    }
+    if (d.type === 'record') return this.ui.record(d);
+    if (d.type !== 'frame' || !this.hotel) return;
+    const v = viewFrame(d.buffer); v.msg = d;
+    for (const e of d.events) { if (e.k === 'spawn') this.bodies.spawn(e); else { this.events.push(e); this.fx.event(e, MODULES); } }
+    this.fx.flush(); this.rec.add(v, d.events.filter((e) => e.k !== 'spawn'));
+    this.snaps.push(v); this.rate = d.rate; this.running = d.running; this.ui.frame(v, d);
+    if (this.snaps.length === 1) { v.applied = true; this.bodies.advance(v.moved); this.bodies.advance(v.moved); document.getElementById('loading').hidden = true; document.getElementById('loading').style.display = 'none'; }
+  }
+  buildHotel(d) {
+    if (this.hotel) { this.world.remove(this.hotel.group, this.bodies.group, this.fixGroup); this.hotel.dispose(); }
+    this.hotel = new Hotel(d.era); this.world.add(this.hotel.group); this.bodies = new Bodies(this.hotel.look, this.carMat); this.world.add(this.bodies.group);
+    this.fixGroup = new THREE.Group(); this.fixtures = d.fixtures.map((f) => { const m = new THREE.Mesh(fixtureGeometry(f.kind, f.size), this.fixMat); m.castShadow = m.receiveShadow = true; this.fixGroup.add(m); return m; }); this.world.add(this.fixGroup); if (this.cam === 'cutaway') this.hotel.setCutaway(true); if (this.cam === 'room' || this.cam === 'lobby') this.hotel.glassMat.opacity = 0.12;
+  }
+
+  // ---- cameras ---------------------------------------------------------------------------------
+  setCamera(name) {
+    if (this.cam === 'orbit' || this.cam === 'cutaway') this.saved.orbit = { p: this.camera.position.clone(), t: this.orbit.target.clone() };
+    const first = !this.saved.orbit?.used; this.cam = name; this.hotel?.setCutaway(name === 'cutaway'); this.city.showTrees(name !== 'cutaway'); this.orbit.enabled = name === 'orbit' || name === 'cutaway';
+    const C = this.camera; this.look = { yaw: 0, pitch: 0 }; C.up.set(0, 1, 0);
+    if (this.orbit.enabled) { const s = this.saved.orbit; if (first) { C.position.set(-54, 27, -86); this.orbit.target.set(27, 27, 6); } else { C.position.copy(s.p); this.orbit.target.copy(s.t); } if (this.saved.orbit) this.saved.orbit.used = true; else this.saved.orbit = { used: true, p: C.position.clone(), t: this.orbit.target.clone() }; Object.assign(this.saved.orbit, { used: true }); C.fov = 42; this.orbit.update(); }
+    else C.fov = { street: 60, drone: 44, room: 72, lobby: 68 }[name];
+    if (name === 'street') this.look = { yaw: 0.16, pitch: 0.36 }; if (name === 'room') this.look = { yaw: -0.18, pitch: -0.13 }; if (name === 'lobby') this.look = { yaw: 0.62, pitch: 0.0 }; if (name === 'drone') { this.look = { yaw: -2.25, pitch: 0.42 }; this.zoom = 124; }
+    const inside = name === 'room' || name === 'lobby'; this.rooms.setLights(name === 'room', name === 'lobby'); this.renderer.toneMappingExposure = inside ? 1.25 : 0.92; if (this.hotel) this.hotel.glassMat.opacity = inside ? 0.12 : 0.5; C.near = inside ? 0.05 : 0.3; C.updateProjectionMatrix(); this.sunFocus(); this.ui?.camera(name); this.needShadow = true;
+  }
+  /** Street and overview need the whole block in the shadow map; rooms want it sharp. */
+  sunFocus() { const c = this.sun.shadow.camera, room = this.cam === 'room', lobby = this.cam === 'lobby', t = room ? [32, 48, 3] : lobby ? [26, 3, 6] : [24, 14, -4], h = room ? 9 : lobby ? 30 : 0; this.sunTarget.set(...t); c.left = h ? -h : -72; c.right = h ? h : 72; c.top = h ? h : 62; c.bottom = h ? -h : -58; c.updateProjectionMatrix(); this.sun.position.copy(this.sunTarget).addScaledVector(SUN_DIR, 160); this.sun.target.position.copy(this.sunTarget); this.sun.target.updateMatrixWorld(); }
+  dragLook(el) {
+    let on = null; el.addEventListener('pointerdown', (e) => { this.sound.start(); if (this.orbit.enabled) return; on = [e.clientX, e.clientY]; el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointermove', (e) => { if (!on) return; const k = this.cam === 'drone' ? 0.005 : 0.0032; this.look.yaw += (e.clientX - on[0]) * k * (this.cam === 'drone' ? 1 : 1); this.look.pitch += (e.clientY - on[1]) * k; const lim = this.cam === 'drone' ? [0.04, 1.4] : [-1.3, 1.35]; this.look.pitch = Math.max(lim[0], Math.min(lim[1], this.look.pitch)); on = [e.clientX, e.clientY]; });
+    const end = () => { on = null; }; el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+    el.addEventListener('wheel', (e) => { if (this.orbit.enabled) return; e.preventDefault(); if (this.cam === 'drone') this.zoom = Math.max(30, Math.min(220, this.zoom * (1 + e.deltaY * 0.001))); else { this.camera.fov = Math.max(18, Math.min(85, this.camera.fov * (1 + e.deltaY * 0.0008))); this.camera.updateProjectionMatrix(); } }, { passive: false });
+  }
+  placeCamera(dt, head) {
+    const C = this.camera, d = [head[H.d], head[H.d + 1], head[H.d + 2]], L = this.look, moving = this.cam === 'orbit' || this.cam === 'cutaway';
+    if (moving) { this.orbit.update(); return; }
+    const aim = (yaw, pitch) => new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    if (this.cam === 'drone') { L.yaw += dt * 0.022 * (this.paused() ? 0 : 1); const y = Math.max(0, Math.min(1, (head[H.roof + 1] + 55) / 55)), t = new THREE.Vector3(26, 7 + y * 21, 7), v = aim(L.yaw, L.pitch); C.position.copy(t).addScaledVector(v, this.zoom); C.position.y = Math.max(3, C.position.y); C.lookAt(t); return; }
+    // hand-held feel: the operator's body lags behind sudden ground or floor motion
+    const a = [head[H.a], head[H.a + 1], head[H.a + 2]]; for (let k = 0; k < 3; k++) this.shake.setComponent(k, this.shake.getComponent(k) * Math.exp(-dt * 7) - a[k] * dt * 0.018);
+    if (this.cam === 'street') { C.position.set(-9 + d[0], 1.66 + d[1], -28.7 + d[2]).add(this.shake); C.lookAt(C.position.clone().add(aim(L.yaw * -1 + 0.62, L.pitch))); return; }
+    if (this.cam === 'lobby') { C.position.set(9.5 + d[0], 1.62 + d[1], 13.2 + d[2]).add(this.shake); const v = aim(Math.PI - 0.95 - L.yaw * -0.3, L.pitch); C.lookAt(C.position.clone().add(v)); return; }
+    const m = this.rooms.room.matrix, p = new THREE.Vector3(2.5, 1.58, 4.74).applyMatrix4(m); p.x += d[0]; p.y += d[1]; p.z += d[2]; C.position.copy(p); const v = aim(Math.PI + 0.12 - L.yaw, L.pitch); v.transformDirection(m); C.up.set(m.elements[4], m.elements[5], m.elements[6]); C.lookAt(p.clone().add(v));
+  }
+  paused() { return this.replay ? !this.replay.playing : !this.running; }
+
+  // ---- replay ----------------------------------------------------------------------------------
+  enterReplay() { if (this.rec.frames.length < 3) return; if (this.running) { this.send('pause'); this.ui.paused(true); } this.replay = { t: this.rec.start, playing: true, i: -1 }; this.cursor = 0; this.ui.replaying(true); }
+  leaveReplay() { if (!this.replay) return; this.replay = null; const v = this.snaps[this.snaps.length - 1]; if (v && this.bodies && this.rec.frames.length) { this.bodies.cur.set(this.rec.full); this.bodies.prev.set(this.rec.full); for (let i = 0; i < this.bodies.count; i++) this.bodies.live.add(i); } this.ui.replaying(false); }
+  seek(t) { if (this.replay) { this.replay.t = Math.max(this.rec.start, Math.min(this.rec.end, t)); this.cursor = this.rec.events.findIndex((e) => e.t > this.replay.t); if (this.cursor < 0) this.cursor = this.rec.events.length; } }
+  replayState(dt) {
+    const r = this.replay, F = this.rec.frames; if (r.playing) { r.t += dt * this.ui.speed; if (r.t >= this.rec.end) { r.t = this.rec.end; r.playing = false; this.ui.replayEnded(); } }
+    let i = Math.min(F.length - 2, this.rec.index(r.t)); const A = F[i], B = F[i + 1], b = this.bodies;
+    if (r.i !== i) { if (r.i === i - 1 && r.i >= 0) { b.prev.set(b.cur); this.rec.apply(i + 1, b.cur); } else { this.rec.bodies(i, b.prev); b.cur.set(b.prev); this.rec.apply(i + 1, b.cur); }
+      for (let k = 0; k < b.count; k++) { b.live.add(k); if (b.birth[k] > A.t) b.prev.set(b.cur.subarray(k * 7, k * 7 + 7), k * 7); } r.i = i; }
+    const f = Math.min(1, Math.max(0, (r.t - A.t) / (B.t - A.t))); this.mix(A.X, B.X, A.Q, B.Q, f, 1 / 32767);
+    const E = this.rec.events; if (r.playing) while (this.cursor < E.length && E[this.cursor].t <= r.t) this.play(E[this.cursor++]);
+    return { s: B, f, t: r.t };
+  }
+  mix(xa, xb, qa, qb, f, qs = 1) { const X = this.Xi, Q = this.Qi; for (let i = 0; i < X.length; i++) X[i] = xa[i] + (xb[i] - xa[i]) * f; for (let i = 0; i < Q.length; i++) Q[i] = (qa[i] + (qb[i] - qa[i]) * f) * qs; }
+  play(e) { this.sound.event(e, this.earPosition(), this.near()); if (e.k === 'roomlost' && this.cam === 'room') { this.setCamera('drone'); this.ui.toast('The room has been destroyed. Switched to the drone.'); } }
+  earPosition() { return this.camera.position; }
+  near() { return this.cam === 'room' || this.cam === 'lobby' ? 1 : this.cam === 'street' ? 0.4 : 0.15; }
+
+  // ---- frame -----------------------------------------------------------------------------------
+  liveState(dt) {
+    const S = this.snaps; while (S.length > 2 && S[1].head[0] <= this.shown) { const old = S.shift(); this.send('recycle', { buffer: old.buffer }, [old.buffer]); if (!S[1].applied) { S[1].applied = true; this.bodies.advance(S[1].moved); } }
+    if (S.length === 1) { const v = S[0]; this.mix(v.X, v.X, v.Q, v.Q, 0); this.shown = v.head[0]; return { s: v, f: 1, t: this.shown }; }
+    if (!S[1].applied) { S[1].applied = true; this.bodies.advance(S[1].moved); }
+    const newest = S[S.length - 1].head[0], gap = (newest - S[0].head[0]) / (S.length - 1), lag = newest - this.shown - gap * 1.3; this.shown += dt * Math.max(0.02, this.rate) * (1 + Math.max(-0.6, Math.min(2.5, lag / (gap + 0.004)))); if (lag > 0.7) this.shown = newest - gap * 1.3; if (this.shown > newest || (!this.running && lag > -gap)) this.shown = Math.min(newest, this.running ? newest : this.shown + Math.max(dt, 0.02) * 1); if (!this.running && dt > 0.3) this.shown = newest; if (this.shown < S[0].head[0]) this.shown = S[0].head[0];
+    while (S.length > 2 && S[1].head[0] <= this.shown) { const old = S.shift(); this.send('recycle', { buffer: old.buffer }, [old.buffer]); if (!S[1].applied) { S[1].applied = true; this.bodies.advance(S[1].moved); } }
+    const A = S[0], B = S[1], f = Math.min(1, Math.max(0, (this.shown - A.head[0]) / Math.max(1e-6, B.head[0] - A.head[0]))); this.mix(A.X, B.X, A.Q, B.Q, f);
+    while (this.events.length && this.events[0].t <= this.shown) this.play(this.events.shift());
+    return { s: B, f, t: this.shown };
+  }
+  tick() {
+    const now = performance.now(), dt = Math.min(0.1, (now - this.clock) / 1000); this.clock = now; this.frameNo++; this.fps += (1 / Math.max(dt, 0.001) - this.fps) * 0.05; if (!this.hotel || !this.snaps.length) return;
+    this.ui.poll(dt); const { s, f, t } = this.replay ? this.replayState(dt) : this.liveState(dt), head = s.head;
+    this.world.position.set(head[H.d], head[H.d + 1], head[H.d + 2]);
+    this.hotel.update(this.Xi, this.Qi, s); this.bodies.draw(f, s.cars, t); this.city.update(s.lamp, s.tree); this.fx.setTime(t);
+    this.fixtures.forEach((m, i) => { const o = i * 8, F = s.fix; m.visible = F[o] > 0.5; m.position.set(F[o + 1], F[o + 2], F[o + 3]); m.quaternion.set(F[o + 4], F[o + 5], F[o + 6], F[o + 7]); });
+    const roomSeen = s.head[H.roomAlive] > 0 && this.cam !== 'cutaway' && !s.gone[(ROOM.level) * 32 + ROOM.bay]; this.rooms.update(this.Xi, s.room, roomSeen, dt); this.rooms.pendant.rotation.set(-head[H.pend + 1], 0, head[H.pend]); this.rooms.lobbyMesh.visible = this.cam !== 'cutaway';
+    this.placeCamera(dt, head);
+    let md = 0; for (const q of s.drift) if (q > md && q < 0.2) md = q; const rate = this.paused() ? 0 : Math.abs(md - this.lastDrift) / Math.max(dt, 0.004); this.lastDrift = md; const still = this.paused();
+    this.sound.update(still ? 0 : Math.hypot(head[H.v], head[H.v + 1], head[H.v + 2]), still ? 0 : rate, md, still ? 0 : (head[H.roof + 1] < -0.4 ? head[H.kinetic] : 0), this.near());
+    this.ui.draw(s, t); if (this.frameNo % this.q.every === 0 || this.needShadow) { this.renderer.shadowMap.needsUpdate = true; this.needShadow = false; }
+    this.pipe.render();
+  }
+  setQuality(name) {
+    const q = (this.q = QUALITY[name]); this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.ratio)); this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.fx.u.uAmount.value = q.dust; this.needShadow = true;
+    this.pipe.ao = q.ao; this.pipe.scale = name === 'high' ? 0.75 : 0.5;
+    this.resize();
+  }
+  resize() { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; const bare = document.body.classList.contains('bare'), dy = bare ? 0 : Math.round((document.getElementById('deck')?.offsetHeight || 0) / 2 - 14), dx = bare || w < 900 ? 0 : 34; if (dx || dy) this.camera.setViewOffset(w, h, -dx, dy, w, h); else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix(); this.pipe.setSize(w, h); this.ui?.resize(); }
+}
+void shared; new App().start().catch((e) => { console.error(e); document.getElementById('loadtext').textContent = `This page needs WebGL 2 and Web Workers. ${e.message}`; });

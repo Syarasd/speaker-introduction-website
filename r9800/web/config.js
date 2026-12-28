@@ -37,6 +37,7 @@ export const CFG = {
     packed: 0.02,               // swell left after the tracks have compacted loose gravel
     settleRate: 0.22,           // 0..0.25, share of the excess slope that moves per pass (higher = faster slumping)
     settlePasses: 2,            // slumping passes per physics step
+    maxChunks: 64,              // most 4 x 4 m patches that slump in one physics step; bigger landslides simply take longer
     dryTime: 260,               // s for dark, freshly dug gravel to dry to the surface colour
     slab: [0.25, 0.7],          // m, thickness of the slabs that break off a face that has stood too steep for too long
     // Layers from the original surface downwards. `to` = depth of the lower edge in m (varies +-35 % from place to place).
@@ -44,8 +45,8 @@ export const CFG = {
     layers: [
       { name: 'loose dry gravel', to: 1.3, cut: 38, stand: 43, long: 37, hold: 3 },
       { name: 'damp gravel', to: 5, cut: 72, stand: 60, long: 43, hold: 25 },
-      { name: 'compacted gravel with clay', to: 17, cut: 115, stand: 75, long: 54, hold: 120 },
-      { name: 'hard rocky ground', to: Infinity, cut: 175, stand: 81, long: 68, hold: 900 },
+      { name: 'compacted gravel with clay', to: 17, cut: 100, stand: 75, long: 54, hold: 120 },
+      { name: 'hard rocky ground', to: Infinity, cut: 125, stand: 81, long: 68, hold: 900 },
     ],
     looseCut: 18,               // kPa, cutting resistance of already loosened gravel
     pushFactor: 2.0,            // the back and sides of the bucket meet this many times the resistance of the teeth
@@ -101,6 +102,8 @@ export const CFG = {
   },
 
   // ---------------------------------------------------------------- look of the ground (sRGB colours, shared by terrain, stones and bucket load)
+  dust: 0.75,                   // overall strength of dust from digging, dumping and the tracks (0 = none)
+
   look: {
     // dry loose gravel, damp gravel, gravel with clay, then three rock tones that alternate with height
     layers: ['#968c80', '#7b7065', '#8d6f55', '#8f877d', '#786a5d', '#a08a71'],
@@ -110,10 +113,11 @@ export const CFG = {
     minSky: 0.10,               // share of sky light that always remains, even at the bottom of a very deep pit
   },
 
-  // ---------------------------------------------------------------- quality presets. gridCell m x gridCells = finest mesh around the working point
+  // ---------------------------------------------------------------- quality presets. gridCell m x gridCells = finest mesh around the working point,
+  // shadow = shadow map size in pixels, pixelRatio = most pixels per CSS pixel, samples = antialiasing, shadowEvery = frames between shadow updates
   quality: {
-    low: { gridCell: 0.25, gridCells: 96, pebbles: 48, pebbleGap: 0.42, shadow: 2048, pixelRatio: 1, samples: 2, stones: 'low' },
-    medium: { gridCell: 0.125, gridCells: 128, pebbles: 84, pebbleGap: 0.36, shadow: 2048, pixelRatio: 1.25, samples: 4, stones: 'medium' },
-    high: { gridCell: 0.125, gridCells: 192, pebbles: 128, pebbleGap: 0.32, shadow: 4096, pixelRatio: 2, samples: 4, stones: 'high' },
+    low: { gridCell: 0.25, gridCells: 96, pebbles: 48, pebbleGap: 0.42, shadow: 2048, pixelRatio: 1, samples: 2, stones: 'low', shadowEvery: 2, hideCab: true },
+    medium: { gridCell: 0.125, gridCells: 128, pebbles: 84, pebbleGap: 0.36, shadow: 2048, pixelRatio: 1.25, samples: 4, stones: 'medium', shadowEvery: 1, hideCab: true },
+    high: { gridCell: 0.125, gridCells: 192, pebbles: 128, pebbleGap: 0.32, shadow: 4096, pixelRatio: 2, samples: 4, stones: 'high', shadowEvery: 1, hideCab: false },
   },
 };

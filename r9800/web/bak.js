@@ -69,6 +69,7 @@ export class Bak {
     const X = M[0] * g[0] + M[4] * g[1] + M[8] * g[2], Y = M[1] * g[0] + M[5] * g[1] + M[9] * g[2], Z = M[2] * g[0] + M[6] * g[1] + M[10] * g[2]; this.ut = -(X * this.t[0] + Y * this.t[1]) / l; this.un = -(X * this.n[0] + Y * this.n[1]) / l; this.uw = -Z / l;
   }
   langkah(dt, M, bumi) {
+    if (this.beku) { this.vp = null; this.gerak = false; this.debit = 0; this.un ??= 1; return 0; }
     this.gravitasi(M, dt); const { T, D, du, dw, dA, k, isiB, isiA, asal, keluarB, tepiS, ut, un, uw } = this, L = this.cfg.load, tan = Math.tan(rad(L.repose)), tanS = Math.tan(rad(L.repose + L.slip)), o = [0, 0, 0]; keluarB.fill(0);
     // tanah yang masuk mendesak yang sudah ada: mengisi dari bibir ke dalam, sisanya menggunung di mulut
     let masuk = 0; const taruh = (q, e, a) => { asal[q] = (asal[q] * T[q] + a * e) / (T[q] + e); T[q] += e; }; for (let j = 0; j < NW; j++) { let v = 0, a = 0; for (let i = 0; i < NU; i++) { const q = i * NW + j; v += isiB[q]; a += isiA[q]; isiB[q] = isiA[q] = 0; } if (v <= 0) continue; masuk += v; a /= v; v *= k / dA; for (let i = NU - 1; i >= 0 && v > 0; i--) { const q = i * NW + j, e = Math.min(v, Math.max(0, D[i] - T[q])); if (e > 0) { taruh(q, e, a); v -= e; } } if (v > 0) for (let i = NU - 1; i >= 0; i--) taruh(i * NW + j, v / NU, a); }

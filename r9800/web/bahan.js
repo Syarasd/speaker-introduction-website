@@ -97,8 +97,8 @@ export function tanah(m, jenis, opt = {}) {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, G, bagi, { uRt: { value: RT } }, opt); let v = s.vertexShader, f = s.fragmentShader, tambahV = 'varying vec3 vWP; varying vec3 vWN; varying vec4 vT;', isiV = '';
     if (jenis === 'medan') {
-      tambahV += AMBIL + 'uniform vec2 uPusat; attribute vec2 tepi; uniform float uSisa;';
-      v = v.replace('#include <beginnormal_vertex>', 'vec2 gp = position.xz + uPusat; float gh = tanahA(gp).r; if (tepi.x + tepi.y > 0.) gh = .5 * (tanahA(gp + tepi).r + tanahA(gp - tepi).r); vec4 gb = tanahB(gp, 0.); vec3 objectNormal = normalize(vec3(-gb.x, 1., -gb.y));').replace('#include <begin_vertex>', 'vec3 transformed = vec3(gp.x, gh - position.y, gp.y); vWP = transformed; vWN = objectNormal; vT = vec4(0.);');
+      tambahV += AMBIL + 'uniform vec2 uPusat; attribute vec2 tepi; uniform float uSisa; uniform vec3 uDekat;';
+      v = v.replace('#include <beginnormal_vertex>', 'vec2 gp = position.xz + uPusat; float gh = tanahA(gp).r; if (tepi.x + tepi.y > 0.) gh = .5 * (tanahA(gp + tepi).r + tanahA(gp - tepi).r); vec4 gb = tanahB(gp, 0.); vec3 objectNormal = normalize(vec3(-gb.x, 1., -gb.y));').replace('#include <begin_vertex>', 'if (uSisa > 0.) { vec2 sd = abs(gp - uDekat.xy); gh -= 3. * (1. - smoothstep(-9., 3., max(sd.x, sd.y) - uDekat.z)); } vec3 transformed = vec3(gp.x, gh - position.y, gp.y); vWP = transformed; vWN = objectNormal; vT = vec4(0.);');
     } else if (jenis === 'batu') {
       tambahV += 'attribute vec4 iP, iQ, iT; varying mat3 vIM; vec3 qr(vec4 q, vec3 a) { return a + 2. * cross(q.xyz, cross(q.xyz, a) + q.w * a); }';
       v = v.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = qr(iQ, normal);').replace('#include <begin_vertex>', 'vec3 sk = vec3(1. + .30 * sin(iT.z * 37.), .74 + .22 * sin(iT.z * 91.), 1.); vec3 transformed = iP.xyz + qr(iQ, position * iP.w * sk); vWP = position * iP.w * sk + iT.z * 7.3; vWN = normal; vIM = mat3(qr(iQ, vec3(1., 0., 0.)), qr(iQ, vec3(0., 1., 0.)), qr(iQ, vec3(0., 0., 1.))); vT = vec4(iT.xy, iP.y, iP.w); vPos = iP.xyz;'); tambahV += 'varying vec3 vPos;';
@@ -110,7 +110,7 @@ export function tanah(m, jenis, opt = {}) {
     } else v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWP = position; vWN = normal; vT = vec4(sifat, 0., 0.); vPos = (modelMatrix * vec4(position, 1.)).xyz;').replace('#include <common>', '#include <common>\nattribute vec2 sifat; varying vec3 vPos;');
     s.vertexShader = v.replace('#include <common>', '#include <common>\n' + tambahV);
     const isi = {
-      medan: `vec2 xz = vWP.xz; float jm = distance(cameraPosition, vWP), lod = smoothstep(55., 150., jm); if (uSisa > 0.) { vec2 sd = abs(xz - uDekat.xy); if (max(sd.x, sd.y) < uDekat.z - 1.) discard; }
+      medan: `vec2 xz = vWP.xz; float jm = distance(cameraPosition, vWP), lod = smoothstep(55., 150., jm); if (uSisa > 0.) { vec2 sd = abs(xz - uDekat.xy); if (max(sd.x, sd.y) < uDekat.z - 16.) discard; }          // jaring jauh menyelinap di bawah tepi jaring dekat, jadi tak ada celah
         vec4 gb = tanahB(xz, lod); float lap = tanahA(xz).g; vec3 nn = normalize(vec3(-gb.x, 1., -gb.y)); tN = nn; float lepas = max(gb.z, 0.), padat = max(-gb.z, 0.), segar = gb.w;
         vec3 tBesar = vec3(0.); float n1 = texture2D(gN0, xz / 47.).b, n2 = texture2D(gN0, xz.yx / 19. + .3).b, n3 = texture2D(gN1, xz / 83. + .6).b; vec3 a, b, ga, gd; float ha, hb;
         // kerikil: dua pindaian pada skala nyata, masing-masing dua putaran, dipadu menurut tinggi butir

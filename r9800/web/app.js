@@ -334,7 +334,9 @@ function carryCamera(pose) {  // kamera di dalam kabin ikut berayun bersama mesi
   if (inside && !kemudi?.on && pose.swing !== swing0) { const a = rad(pose.swing - swing0), y = v().set(0, 1, 0); for (const q of [cam.position, orbit.target]) root.localToWorld(root.worldToLocal(q).applyAxisAngle(y, a)); }
   swing0 = pose.swing;
 }
-function lens(on, fov) { inside = on; orbit.maxDistance = on ? .8 : 85; orbit.minDistance = on ? .05 : .3; orbit.maxPolarAngle = on ? 3.0 : 1.62; orbit.enablePan = !on; orbit.rotateSpeed = on ? -.35 : 1; cam.fov = fov || 34; cam.updateProjectionMatrix(); if (worker) worker.visible = !on && wantWorker; }
+// isi kabin (150 ribu segitiga) tak terlihat dari kamera luar saat mengemudi
+function isiKabin() { const k = N.kabin; if (!k) return; const luar = !inside; k.visible = !(luar && kemudi?.on && CFG.quality[mutu].hideCab); k.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = !luar; }); }
+function lens(on, fov) { inside = on; isiKabin(); orbit.maxDistance = on ? .8 : 85; orbit.minDistance = on ? .05 : .3; orbit.maxPolarAngle = on ? 3.0 : 1.62; orbit.enablePan = !on; orbit.rotateSpeed = on ? -.35 : 1; cam.fov = fov || 34; cam.updateProjectionMatrix(); if (worker) worker.visible = !on && wantWorker; }
 let wantWorker = true;
 let fly = null;
 function setView(k, now) {
@@ -359,10 +361,10 @@ canvas.addEventListener('dblclick', e => {
 // ---------------------------------------------------------------- mode kemudi
 function siapkanKemudi() {
   for (const k of ['tuas_kiri', 'tuas_kanan', 'pedal_kiri', 'pedal_kanan']) tuas[k] = N[k];
-  kemudi = new Kemudi({ canvas, scene, cam, orbit, N, root, pose, medan, track, dunia, kecil: small, redraw, fisika, simpanLama, panelUji, pulih: () => { GB.L.forEach(o => { o.hilang = 0; }); GB.dudukkan(true); },
+  kemudi = new Kemudi({ canvas, scene, cam, orbit, N, root, pose, medan, track, dunia, kecil: small, redraw, fisika, simpanLama, panelUji, pulih: () => { medan.perbarui(1024); GB.L.forEach(o => { o.hilang = 0; }); GB.dudukkan(true); },
     lensa: on => { lens(on, on ? 72 : 46); if (worker) worker.visible = false; }, lampu: () => lampu(!menyala), malam: () => setNight(!night),
     tuas: m => { const s = (n, x, z) => { tuas[n].rotation.x += (x - tuas[n].rotation.x) * .3; tuas[n].rotation.z += (z - tuas[n].rotation.z) * .3; }; s('tuas_kiri', -m.swing * .26, -m.stick * .26); s('tuas_kanan', m.bucket * .26, m.boom * .26); s('pedal_kiri', 0, -m.kiri * .2); s('pedal_kanan', 0, -m.kanan * .2); },
-    siapkan: () => { stopCycle(); move = fly = null; setDimsOff(); orbit.enabled = false; lens(false, 46); if (worker) worker.visible = false; torch.intensity = 0; dunia.isiPenuh(0); dunia.kunci = false; dunia.pakaiHidrolik = true; for (const k in dunia.v) dunia.v[k] = 0; $('s-sun').value = -165; $('s-sun').oninput(); terapTampilan(); simpanLama(true); },
+    siapkan: () => { stopCycle(); move = fly = null; dunia.bak.beku = false; setDimsOff(); orbit.enabled = false; lens(false, 46); if (worker) worker.visible = false; torch.intensity = 0; dunia.isiPenuh(0); dunia.kunci = false; dunia.pakaiHidrolik = true; for (const k in dunia.v) dunia.v[k] = 0; $('s-sun').value = -165; $('s-sun').oninput(); terapTampilan(); simpanLama(true); },
     selesai: () => { orbit.enabled = true; cam.up.set(0, 1, 0); skala = 1; dunia.pakaiHidrolik = false; for (const k in dunia.v) dunia.v[k] = 0; bangun = 60; terapTampilan(); lens(false); sync(); setView('utama', true); } });
   $('kemudikan').disabled = false; $('kemudikan').onclick = () => kemudi.mulai(); $('keluar').onclick = () => kemudi.berhenti(); $('bantuan').onclick = () => kemudi.aksi('options'); $('bisu').onclick = e => { kemudi.bisu = !kemudi.bisu; e.currentTarget.setAttribute('aria-pressed', !kemudi.bisu); }; $('penuh').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); };
   $('gkam').onclick = () => kemudi.aksi('segitiga');
@@ -370,16 +372,16 @@ function siapkanKemudi() {
 function cekStik() { const g = bacaStik(), e = $('stik'); const t = g?.galat ? 'Peramban ini memblokir stik di halaman ini. Papan ketik tetap bisa dipakai.' : g ? `${/dualsense|054c|ps5/i.test(g.id) ? 'Stik PS5' : 'Stik'} tersambung. Tekan ✕ atau tombol Kemudikan.` : 'Sambungkan stik PS5 lewat USB atau Bluetooth, lalu tekan satu tombolnya. Tanpa stik, papan ketik juga bisa.'; if (e.textContent !== t) e.textContent = t; const x = g && !g.galat && g.b.silang > .5; if (x && !cekStik.x && root && !kemudi?.on && window.ready) kemudi.mulai(); cekStik.x = x; }
 
 // ---------------------------------------------------------------- pose, siklus, kendali
-const POSE = { dimensi: ['Seperti brosur', { swing: 0, boom: 0, stick: 0, bucket: 0 }], gali: ['Menggali', { swing: 0, boom: 12, stick: 60, bucket: 78 }], angkat: ['Mengangkat', { swing: 0, boom: 23, stick: 21, bucket: -7 }], tuang: ['Menuang', { swing: 0, boom: 28, stick: 55, bucket: 112 }] };
+const POSE = { dimensi: ['Seperti brosur', { swing: 0, boom: 0, stick: 0, bucket: 0 }], gali: ['Menggali', { swing: 0, boom: 12, stick: 60, bucket: 78 }], angkat: ['Mengangkat', { swing: 0, boom: 23, stick: 21, bucket: 12 }], tuang: ['Menuang', { swing: 0, boom: 28, stick: 55, bucket: 112 }] };
 const SL = [['swing', 'Ayun', -180, 180, '°'], ['boom', 'Boom', ...CFG.limits.boom, '°'], ['stick', 'Stick', ...CFG.limits.stick, '°'], ['bucket', 'Bucket', ...CFG.limits.bucket, '°'], ['ladder', 'Tangga', 0, 100, '%']];
 const SUNV = { utama: 0, samping: 0, depan: 0, kanan: -130, belakang: 82, apar: 82, mesin: 172, gigi: 15, dalam: 40, slang: 0, track: 40, operator: -20, kabin: -95, meja: -110, kursi: -20 };
 let move = null, cyc = null;
 const ease = t => t * t * (3 - 2 * t);
 function setPose(k, now) {
-  stopCycle(); const to = POSE[k][1], dim = k === 'dimensi', D = dunia; if (!dim) setDimsOff();
+  stopCycle(); dunia.bak.beku = false; const to = POSE[k][1], dim = k === 'dimensi', D = dunia; if (!dim) setDimsOff();
   // garis dimensi diukur dari tanah datar yang utuh; pose lain memakai fisika yang sama dengan mode kemudi
   if (dim && (D.bumi.simpan.size || D.dituang || Math.hypot(...D.mesin.p) > .3)) { D.ulang(true); GB.L.forEach(o => { o.hilang = 0; }); GB.dudukkan(true); } if (dim) D.mesin.letak(0, 0, 0, 0); D.kunci = dim; isiBak(k === 'angkat' || k === 'tuang' ? 1 : 0); simpanLama(true);
-  if (now || calm) { Object.assign(pose, to); D.Mp = null; D.bak.vp = null; D.tanam(); applyPose(); move = null; } else move = { a: { ...pose }, b: to, t: 0 };
+  if (now || calm) { Object.assign(pose, to); D.Mp = null; D.bak.vp = null; D.tanam(); applyPose(); move = null; } else { D.bak.beku = true; move = { a: { ...pose }, b: to, t: 0, k }; }          // muatan ikut diam sampai bucket hampir tiba
   press('poses', POSE[k][0]); sync();
 }
 function setDimsOff() { if (dimG.visible) { dimG.visible = false; press('shows', 'Garis dimensi', false); redraw(3); } }
@@ -388,7 +390,7 @@ function press(box, name, on = true) { for (const b of $(box).children) { if (bo
 function sync() { for (const [k, , , , u] of SL) { const i = $('s-' + k); i.value = pose[k]; $('o-' + k).textContent = Math.round(pose[k]) + u; } }
 const btn = (box, t, f, p) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.id = box + '-' + t.toLowerCase().replace(/\W+/g, '-'); if (p !== undefined) b.setAttribute('aria-pressed', p); b.onclick = () => root && f(b); $(box).append(b); };
 for (const k in POSE) btn('poses', POSE[k][0], () => setPose(k), false);
-btn('poses', 'Siklus gali', () => { if (cyc !== null) return stopCycle(); setDimsOff(); move = null; pose.ladder = 0; dunia.kunci = false; dunia.pakaiHidrolik = true; cyc = siklus(dunia); press('poses', 'Siklus gali'); redraw(); }, false);
+btn('poses', 'Siklus gali', () => { if (cyc !== null) return stopCycle(); setDimsOff(); move = null; dunia.bak.beku = false; pose.ladder = 0; dunia.kunci = false; dunia.pakaiHidrolik = true; cyc = siklus(dunia); press('poses', 'Siklus gali'); redraw(); }, false);
 for (const k in VIEWS) btn(['utama', 'samping', 'kanan', 'depan', 'belakang'].includes(k) ? 'views' : 'near', VIEWS[k][0], () => { if (k === 'dalam') { stopCycle(); isiBak(0); } setView(k); });
 btn('shows', 'Garis dimensi', () => setDims(!dimG.visible), false);
 btn('shows', 'Malam', b => { setNight(!night); b.setAttribute('aria-pressed', night); }, false);
@@ -396,7 +398,7 @@ btn('shows', 'Muatan batu', b => { wantLoad = !wantLoad; b.setAttribute('aria-pr
 btn('shows', 'Pekerja 1,80 m', b => { wantWorker = !wantWorker; worker.visible = wantWorker && !inside; b.setAttribute('aria-pressed', wantWorker); R.shadowMap.needsUpdate = true; redraw(3); }, true);
 for (const [k, n, a, b, u] of SL) {
   const l = document.createElement('label'); l.innerHTML = `<span>${n}</span><input type="range" id="s-${k}" min="${a}" max="${b}" step=".5" value="0"><output id="o-${k}">0${u}</output>`; $('sliders').append(l);
-  l.querySelector('input').oninput = e => { if (!root) return; stopCycle(); setDimsOff(); move = null; pose[k] = +e.target.value; bangun = 60; dunia.kunci = false; press('poses', null); applyPose(); sync(); };
+  l.querySelector('input').oninput = e => { if (!root) return; stopCycle(); setDimsOff(); move = null; dunia.bak.beku = false; pose[k] = +e.target.value; bangun = 60; dunia.kunci = false; press('poses', null); applyPose(); sync(); };
 }
 { const l = document.createElement('label'); l.innerHTML = '<span>Matahari</span><input type="range" id="s-sun" min="-180" max="180" step="1" value="0"><output id="o-sun">0°</output>'; $('sun').append(l); $('s-sun').oninput = () => { setSun(+$('s-sun').value); $('o-sun').textContent = $('s-sun').value + '°'; }; setSun(0); }
 // ---------------------------------------------------------------- mutu gambar dan panel uji
@@ -408,16 +410,16 @@ function terapMutu(k) {
   D.batu = new Kerikil(CFG, CFG.stones.pool[CFG.quality[k].stones], D.bumi); medan.bangun(scene, k); medan.fokus(root.position.x, root.position.z); GB.pasang(D.batu, k); terapTampilan(); for (const b of $('mutu').children) b.setAttribute('aria-pressed', b.textContent === NAMA[k]); bangun = 5; redraw();
 }
 function terapTampilan() {             // mode kemudi memakai pilihan mutu; gambar diam selalu halus
-  const q = CFG.quality[mutu], kem = kemudi?.on, n = kem ? q.shadow : small ? 2048 : 4096; if (sun.shadow.mapSize.x !== n) { sun.shadow.mapSize.setScalar(n); sun.shadow.map?.dispose(); sun.shadow.map = null; } const s = kem ? q.samples : 4; if (one.samples !== s) { one.samples = s; one.dispose(); } R.shadowMap.needsUpdate = true; terapSkala();
+  const q = CFG.quality[mutu], kem = kemudi?.on, n = kem ? q.shadow : small ? 2048 : 4096; if (sun.shadow.mapSize.x !== n) { sun.shadow.mapSize.setScalar(n); sun.shadow.map?.dispose(); sun.shadow.map = null; } const s = kem ? q.samples : 4; if (one.samples !== s) { one.samples = s; one.dispose(); } R.shadowMap.needsUpdate = true; isiKabin(); terapSkala();
 }
-let fps = 0, tU = 0;
+let fps = 0, tU = 0; const infoG = { calls: 0, triangles: 0 };
 function panelUji() { const e = $('uji'); e.hidden = !e.hidden; tU = 0; }
 function isiUji() {
-  if ($('uji').hidden || performance.now() < tU) return; tU = performance.now() + 250; const D = dunia, n = D.neraca(), f = (v, d = 1) => v.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d }), i = R.info.render;
+  if ($('uji').hidden || performance.now() < tU) return; tU = performance.now() + 250; const D = dunia, n = D.neraca(), f = (v, d = 1) => v.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d }), i = infoG;
   $('u-isi').innerHTML = [['FPS', f(fps, 0)], ['Fisika', f(msFisika, 2) + ' ms per langkah'], ['Batu bergerak / diam', `${D.batu.aktif} / ${D.batu.diam}`], ['Sudut bucket', f(pose.bucket) + '°'], ['Muatan', `${f(D.bak.gembur())} m³, ${f(D.bak.ton())} t`], ['Kedalaman gigi', f(D.dasarGali) + ' m'], ['Kedalaman mesin', f(D.bumi.dasar.asli(D.mesin.p[0], D.mesin.p[2]) - D.mesin.p[1]) + ' m'], ['Kemiringan mesin', f(D.mesin.miring) + '°'],
-    ['Tanah (galian dikurangi timbunan)', f(-n.tanah, 2) + ' m³'], ['Di bucket / di udara', `${f(n.muat, 2)} / ${f(n.udara, 2)} m³`], ['Diangkut truk', f(n.diangkut, 2) + ' m³'], ['Selisih neraca', n.selisih.toFixed(5) + ' m³'], ['Tanah aktif', `${D.bumi.hidup} dari 1024 petak, ${D.bumi.simpan.size} tersimpan`], ['Gambar', `${i.calls} panggilan, ${f(i.triangles / 1e6, 2)} juta segitiga`]].map(([a, b]) => `<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('');
+    ['Tanah terambil bersih', f(-n.tanah, 2) + ' m³'], ['Di bucket / di udara', `${f(n.muat, 2)} / ${f(n.udara, 2)} m³`], ['Diangkut truk', f(n.diangkut, 2) + ' m³'], ['Selisih neraca', f(n.selisih, 5) + ' m³'], ['Tanah aktif', `${D.bumi.hidup} dari 1024 petak, ${D.bumi.simpan.size} tersimpan`], ['Gambar', `${i.calls} panggilan, ${f(i.triangles / 1e6, 2)} juta segitiga`]].map(([a, b]) => `<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('');
 }
-$('u-lubang').onclick = () => { stopCycle(); const D = dunia, d = +$('u-dalam').value || 0; D.lubangUji(d); medan.jauhUlang(); GB.dudukkan(true); simpanLama(true); kemudi.cp.set(0, 0, 0); medan.langit(4096, sunDir, root.position.x, root.position.z); terangi(1); bangun = 60; if (!kemudi.on) setView('utama', true); redraw(); };
+$('u-lubang').onclick = () => { stopCycle(); const D = dunia, d = +$('u-dalam').value || 0; D.lubangUji(d); medan.perbarui(1024); medan.jauhUlang(); GB.dudukkan(true); simpanLama(true); kemudi.cp.set(0, 0, 0); medan.langit(4096, sunDir, root.position.x, root.position.z); terangi(1); bangun = 60; if (!kemudi.on) setView('utama', true); redraw(); };
 $('u-angkut').onclick = () => { dunia.angkut(); bangun = 10; redraw(); }; $('u-tutup').onclick = panelUji;
 btn('shows', 'Panel uji', b => { panelUji(); b.setAttribute('aria-pressed', !$('uji').hidden); }, false);
 fetch('./model/dimensi.json').then(r => r.json()).then(rows => {
@@ -429,7 +431,7 @@ function resize() { const w = stage.clientWidth, h = stage.clientHeight; R.setSi
 new ResizeObserver(resize).observe(stage);
 let last = 0;
 function step(dt) {
-  if (move) { move.t = Math.min(1, move.t + dt / 1.8); const e = ease(move.t); for (const k in move.b) pose[k] = move.a[k] + (move.b[k] - move.a[k]) * e; applyPose(); sync(); if (move.t === 1) move = null; }
+  if (move) { move.t = Math.min(1, move.t + dt / 1.8); const e = ease(move.t); for (const k in move.b) pose[k] = move.a[k] + (move.b[k] - move.a[k]) * e; applyPose(); sync(); if (move.t > (move.k === 'tuang' ? .35 : .97)) dunia.bak.beku = false; if (move.t === 1) move = null; }
   const D = dunia; if (kemudi.on) kemudi.langkah(dt);
   else { if (move || cyc) bangun = 60; if (bangun > 0 || D.sibuk) { bangun--; fisika(dt, cyc ? () => cyc.next().value : undefined); if (cyc || (D.mesin.diam <= 30 && !D.kunci)) { sync(); redraw(); } if (D.batu.aktif || D.bak.gerak) redraw(); } kemudi.langkah(dt); }
   // kirim yang berubah ke kartu grafis
@@ -457,7 +459,7 @@ function sample() {
   cam.near = inside ? .03 : kemudi?.on ? .3 : Math.min(.3, orbit.getDistance() * .06); cam.updateProjectionMatrix();
   if (i) { cam.setViewOffset(w, h, halton(i, 2) - .5, halton(i, 3) - .5, w, h); const r = Math.sqrt(halton(i, 5)) * .0085, a = halton(i, 7) * 6.283; sun.position.copy(sunDir).addScaledVector(sunA, r * Math.cos(a)).addScaledVector(sunB, r * Math.sin(a)).multiplyScalar(jarakS).add(alasS()); if (!small || i % 2) R.shadowMap.needsUpdate = true; }
   else { cam.clearViewOffset(); sun.position.copy(sunDir).multiplyScalar(jarakS).add(alasS()); cam.updateMatrixWorld(); placeTags(); }
-  R.setRenderTarget(one); R.render(scene, cam);
+  R.setRenderTarget(one); R.render(scene, cam); infoG.calls = R.info.render.calls; infoG.triangles = R.info.render.triangles;
   blend.material.uniforms.k.value = 1 / (i + 1); const c = R.autoClear; R.autoClear = i === 0; R.setRenderTarget(sum); R.render(blendS, flat); R.autoClear = c;
   R.setRenderTarget(null); R.render(showS, flat); cam.clearViewOffset(); count++;
 }
@@ -469,7 +471,7 @@ function atur(ms) { rataMs += (ms - rataMs) * .06; if (--tunggu > 0) return; con
 function loop(t = 0) {
   requestAnimationFrame(loop); const ms = t - last, dt = Math.min(.05, ms / 1000 || 0); last = t; bingkai++; if (ms > 0 && ms < 2000) fps += (1000 / ms - fps) * .05; if (root && window.ready && !window.hold) step(dt); if (!kemudi?.on) { orbit.update(); if (bingkai % 12 === 0) cekStik(); }
   if (window.hold) return;
-  if (kemudi?.on) { dirty = 0; if (ms < 3000) atur(Math.min(ms, 120)); if (inside && bingkai % 5 === 0) layarHidup(); draw(); return; }
+  if (kemudi?.on) { if (CFG.quality[mutu].shadowEvery > 1 && bingkai % CFG.quality[mutu].shadowEvery) R.shadowMap.needsUpdate = false; dirty = 0; if (ms < 3000) atur(Math.min(ms, 120)); if (inside && bingkai % 5 === 0) layarHidup(); draw(); return; }
   if (dirty) { dirty = 0; if (count > 1) R.shadowMap.needsUpdate = true; if (inside && window.ready) { layarHidup(); layarHidup(); } draw(); } else if (root && count < MAX) sample();
 }
 

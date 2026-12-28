@@ -3,11 +3,11 @@ import { Bak, HW, PROFIL, NU, NW, kali } from './bak.js';
 import { Kerikil } from './kerikil.js';
 import { Mesin } from './mesin.js';
 import { Rantai } from './gerak.js';
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v, SENDI = ['swing', 'boom', 'stick', 'bucket'];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, SENDI = ['swing', 'boom', 'stick', 'bucket'], DS = { swing: .25, boom: .35, stick: .35, bucket: .8 };          // DS = geser coba tiap sendi, derajat
 
 export class Dunia {
   constructor(cfg, PV, bumi, nBatu) {
-    this.cfg = cfg; this.bumi = bumi; this.rantai = new Rantai(PV); this.bak = new Bak(cfg); this.batu = new Kerikil(cfg, nBatu, bumi); this.mesin = new Mesin(cfg, bumi, this.rantai); this.pose = { swing: 0, boom: 23, stick: 21, bucket: -7, ladder: 0 }; this.v = { swing: 0, boom: 0, stick: 0, bucket: 0, kiri: 0, kanan: 0 }; this.M = new Float64Array(12); this.Mp = null; this.Ms = new Float64Array(12); this.Mt = new Float64Array(12);
+    this.cfg = cfg; this.bumi = bumi; this.rantai = new Rantai(PV); this.bak = new Bak(cfg); this.batu = new Kerikil(cfg, nBatu, bumi); this.mesin = new Mesin(cfg, bumi, this.rantai); this.pose = { swing: 0, boom: 23, stick: 21, bucket: 12, ladder: 0 }; this.v = { swing: 0, boom: 0, stick: 0, bucket: 0, kiri: 0, kanan: 0 }; this.M = new Float64Array(12); this.Mp = null; this.Ms = new Float64Array(12); this.Mt = new Float64Array(12);
     this.tahan = { swing: 0, boom: 0, stick: 0, bucket: 0 }; this.tuasB = 0; this.gali = 0; this.tumpah = 0; this.goyang = 0; this.dituang = 0; this.t = 0; this.jejak = [0, 0]; this.fase = [0, 0]; this.debu = []; this.galiTotal = 0; this.awal = 0; this.pesan = null; this.dasarGali = 0; this.vp = [0, 0, 0]; this.pakaiHidrolik = true; this.gigi = [0, 0, 0]; this.kunci = false; this.diangkut = 0; this.dipindah = 0; this.lamaGali = 9;
   }
   // matriks dunia bucket (3x4) untuk satu pose dan letak mesin sekarang
@@ -39,9 +39,11 @@ export class Dunia {
   hidrolik(m, dt) {
     const c = this.cfg, H = c.hydraulics, B = c.limits, { pose, v, tahan } = this, isi = Math.min(1.1, this.muatan()), minta = Math.abs(m.boom) + Math.abs(m.stick) + Math.abs(m.bucket), alir = Math.min(1, 1.9 / Math.max(minta, 1e-3)), berat = Math.min(isi, 1) * .28; let gerak = false;
     const gigi = this.titik(this.M, -.7, 4.47, 0), dekat = gigi[1] - 3 < this.bumi.tinggi(gigi[0], gigi[2]) || this.bak.kotak(this.M)[4] < this.bumi.tinggi(this.M[3], this.M[11]) + 1.5, maks = { swing: H.swingForce, boom: H.boomForce, stick: H.digForce, bucket: H.breakoutForce };
+    // gerak gabungan: menarik stick sambil mengangkat boom sedikit membuat gigi meluncur, bukan menekan lantai bucket ke tanah
+    let Fg = Infinity; const ikut = SENDI.filter(k => Math.abs(m[k]) > .06); if (dekat && ikut.length > 1) { const w = Math.max(...ikut.map(k => Math.abs(m[k]) * H.speed[k] / DS[k])), q = { ...pose }; for (const k of ikut) q[k] += m[k] * H.speed[k] / w; this.matriks(q, this.Mt); const a = this.titik(this.M, -1, 3.2, 0), b = this.titik(this.Mt, -1, 3.2, 0), s = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (s > 1e-4) Fg = this.intip(this.M, this.Mt, s); }
     for (const k of SENDI) {
       // tahanan tanah untuk arah gerak sendi ini saja: mengangkat keluar dari tanah tidak tertahan
-      let r = 0; if (dekat && Math.abs(m[k]) > .02) { const d = Math.sign(m[k]) * (k === 'swing' ? .25 : k === 'bucket' ? .8 : .35), q = { ...pose, [k]: pose[k] + d }; this.matriks(q, this.Mt); const a = this.titik(this.M, -1, 3.2, 0), b = this.titik(this.Mt, -1, 3.2, 0), s = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (s > 1e-4) r = this.intip(this.M, this.Mt, s) / maks[k]; } tahan[k] += (r - tahan[k]) * (1 - Math.exp(-dt / (r > tahan[k] ? .05 : .10))); const g = clamp(1 - tahan[k] ** 1.4, 0, 1);
+      let r = 0; if (dekat && Math.abs(m[k]) > .02) { const d = Math.sign(m[k]) * DS[k], q = { ...pose, [k]: pose[k] + d }; this.matriks(q, this.Mt); const a = this.titik(this.M, -1, 3.2, 0), b = this.titik(this.Mt, -1, 3.2, 0), s = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (s > 1e-4) r = Math.min(this.intip(this.M, this.Mt, s), Fg) / maks[k]; } tahan[k] += (r - tahan[k]) * (1 - Math.exp(-dt / (r > tahan[k] ? .05 : .10))); const g = clamp(1 - tahan[k] ** 1.4, 0, 1);
       let t = m[k] * H.speed[k] * (k === 'swing' ? 1 - .3 * Math.min(isi, 1) : alir) * g; if (k === 'boom') t *= t > 0 ? 1 - berat : 1.15;
       if (k === 'bucket') t = this.lajuBucket(m.bucket, Math.min(isi, 1), alir * g, dt); else if (B[k]) { const [a, b] = B[k], s = t > 0 ? b - pose[k] : pose[k] - a; t *= clamp(s / 3.5, 0, 1); }
       const rem = Math.sign(t - v[k]) !== Math.sign(v[k]), A = H.accel[k] * (rem ? 1.5 : 1) * dt * (tahan[k] > .3 && rem ? 4 : 1), s0 = v[k]; v[k] += clamp(t - v[k], -A, A); if (Math.abs(v[k]) < 1e-3 && !t) v[k] = 0; if (k !== 'swing' && Math.abs(s0) > H.speed[k] * .5 && !t && m[k] === 0) this.goyang = Math.max(this.goyang, .25);

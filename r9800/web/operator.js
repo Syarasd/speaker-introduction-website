@@ -38,6 +38,7 @@ export function* siklus(D, { arah = [0, -13, 13, -26, 26], buang = 95 } = {}) {
   const M = D.mesin, aman = (x, z) => { const r = Math.hypot(x - M.p[0], z - M.p[2]); return M.p[1] - clamp((r - 8.2) * .85, 0, 6); };
   // rata-rata tebal tanah yang masih boleh diambil di arah `a`
   const sisa = a => { let s = 0, n = 0; const t = a * Math.PI / 180 + M.yaw; for (let r = 10; r <= 16; r += .5) for (const w of [-1.6, 0, 1.6]) { const x = M.p[0] + Math.cos(t) * r + Math.sin(t) * w, z = M.p[2] - Math.sin(t) * r + Math.cos(t) * w; s += Math.max(0, D.bumi.tinggi(x, z) - aman(x, z)); n++; } return s / n; };
+  if (D.muatan() > .15) yield* tuang(D, buang);
   for (let i = 0; ;) {
     let a = 0, v = 0; arah.forEach((t, k) => { const s = sisa(t) * (1 - ((k - i) % arah.length + arah.length) % arah.length * .06); if (s > v) { v = s; a = t; } });
     if (v < 2.1) { yield* ke(D, { swing: 0, boom: 28, stick: 25, bucket: 10 }, 12, 4); const p = [...M.p]; for (let t = 0; t < 12 && Math.hypot(M.p[0] - p[0], M.p[2] - p[2]) < 5; t += 1 / 60) { const o = NOL(); o.kiri = o.kanan = -1; yield o; } yield* tunggu(1); D.mundur = (D.mundur || 0) + 1; if (D.mundur % 40 === 0) return; continue; }

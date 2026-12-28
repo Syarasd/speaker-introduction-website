@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const dir = fileURLToPath(new URL('.', import.meta.url));
-const jobs = [['baseline', '1970', ''], ['baseline', 'modern', ''], ['twist', '', ''], ...Array.from({ length: 12 }, (_, i) => ['buildings', String(i), '']),
+const jobs = [['baseline', '1970', ''], ['baseline', 'modern', ''], ['twist', '', ''], ['field', '', ''], ['bench', '1970 column', ''], ['bench', 'modern column', ''], ['bench', '1970 joint', ''], ['bench', 'modern joint', ''], ...Array.from({ length: 12 }, (_, i) => ['buildings', String(i), '']),
   ['check', 'gravity', '1970'], ['check', 'gravity', 'modern'], ['check', 'period', '1970'], ['check', 'period', 'modern'], ['check', 'energy', '1970'], ['check', 'energy', 'modern'],
   ['check', 'timestep', '1970'], ['check', 'timestep', 'modern'], ['check', 'resonance', '1970'], ['check', 'resonance', 'modern'], ['check', 'compare', ''], ['handover', '', ''], ['pga', '', ''],
   ['settle', '1970 7.4 12 soft 1 90 2 14', ''], ['settle', 'modern 8 8 soft 2 30 2 14', '']];

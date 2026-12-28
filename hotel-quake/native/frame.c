@@ -304,7 +304,7 @@ static inline d member(int e, d dt, d idt) {
       // the tie part goes with every tie that opens; along an existing crack only friction and interlock are left.
       d mu = 0, open = 0; for (int s = 0; s < 2; s++) { const End *q = &D->e[s]; mu = dmax(mu, dsqrt(q->phi[0] * q->phi[0] + q->phi[1] * q->phi[1]) / (S->Lp * 2.1 * S->fy / S->Es / m->h)); }
       if (mu > D->mu) D->mu = mu; for (int i = 0; i < (int)D->nt; i++) open += D->tie[i];
-      const d g = clampd(1 - 0.72 * (D->mu - 1.2) / 2.2, 0.28, 1), cr = D->ckN > 0.5 ? dmax(0.12, 1 - D->ckTravel / 0.035) : 1;
+      const d g = clampd(1 - 0.72 * (D->mu - 1.2) / 2.2, 0.28, 1), cr = D->ckN > 0.5 ? dmax(0.12, 1 - D->ckTravel / 0.06) : 1;
       const d near = D->ckN > 0.5 ? clampd(1 - 3 * open / dmax(D->nt, 1), 0.05, 1) : 1;
       Vn = m->Vc * dsqrt(1 + P / m->Vs) * g * cr + m->Vt * near + 1;
     }
@@ -322,14 +322,14 @@ static inline d member(int e, d dt, d idt) {
         const d az = arc(Vy, Vz);
         if (D->ckN < 0.5) {   // the first diagonal crack: steep under heavy load, across the shaft where bending has weakened it
           const d ax = clampd(-N / m->P0, 0, 0.6), t = 1.35 + 1.1 * ax, half = 0.5 * m->h * t / l, w = dabs(M[0]) + dabs(M[2]) - dabs(M[1]) - dabs(M[3]);
-          D->ckN = 1; D->ckAz = az; D->ckAng = t; const d lo = dmin(0.5, half + 0.05); D->ckAt = clampd(0.5 + (D->seed - 0.5) * 0.7 - (w > 0 ? 0.12 : -0.12), lo, 1 - lo);
+          D->ckN = 1; D->sh0 = m->sh; D->ckAz = az; D->ckAng = t; const d lo = dmin(0.5, half + 0.05); D->ckAt = clampd(0.5 + (D->seed - 0.5) * 0.7 - (w > 0 ? 0.12 : -0.12), lo, 1 - lo);
         } else if (cosine(az - D->ckAz) < -0.3) D->ck2 = dmin(1, D->ck2 + f);
       }
       Vz = (M[0] + M[1]) * il; Vy = (M[2] + M[3]) * il;
     }
   }
   m->fs = fs; m->fn = fn;
-  if (D && D->ckN > 0.5) { { const d sl = (m->gz * cosine(D->ckAz) + m->gy * sine(D->ckAz)) * l; D->ckTravel += dabs(sl - D->ckSlip); D->ckSlip = sl; } D->ckDrop = m->sh; const d w = 0.25 * dabs(D->ckSlip) + 0.1 * m->sh; if (w > D->ckW) D->ckW = w; }
+  if (D && D->ckN > 0.5) { { const d sl = (m->gz * cosine(D->ckAz) + m->gy * sine(D->ckAz)) * l; D->ckTravel += dabs(sl - D->ckSlip); D->ckSlip = sl; } D->ckDrop = dmax(0, m->sh - D->sh0); const d w = 0.25 * dabs(D->ckSlip) + 0.1 * D->ckDrop; if (w > D->ckW) D->ckW = w; }
 
   d Tq = m->kT * tw;
   const d Tcap = 0.25 * (column ? Mc + 1e4 : m->capL);
@@ -364,14 +364,18 @@ static inline d member(int e, d dt, d idt) {
   F[j][0] += fx; F[j][1] += fy; F[j][2] += fz;
   F[i][0] -= fx; F[i][1] -= fy; F[i][2] -= fz;
   // moments, including the rigid end offsets
-  const d ox = m->oi, oj = m->oj; d t0[6]; if (!column && JP) { t0[0] = T[i][0]; t0[1] = T[i][2]; t0[2] = T[j][0]; t0[3] = T[j][2]; }
+  const d ox = m->oi, oj = m->oj;
   T[i][0] += -Mz1 * zx - My1 * yx + Tq * cx - ox * (ti[1] * fz - ti[2] * fy);
   T[i][1] += -Mz1 * zy - My1 * yy + Tq * cy - ox * (ti[2] * fx - ti[0] * fz);
   T[i][2] += -Mz1 * zz - My1 * yz + Tq * cz - ox * (ti[0] * fy - ti[1] * fx);
   T[j][0] += -Mz2 * zx - My2 * yx - Tq * cx - oj * (tj[1] * fz - tj[2] * fy);
   T[j][1] += -Mz2 * zy - My2 * yy - Tq * cy - oj * (tj[2] * fx - tj[0] * fz);
   T[j][2] += -Mz2 * zz - My2 * yz - Tq * cz - oj * (tj[0] * fy - tj[1] * fx);
-  if (!column && JP) { JP[i].M[0] += T[i][0] - t0[0]; JP[i].M[1] += T[i][2] - t0[1]; JP[j].M[0] += T[j][0] - t0[2]; JP[j].M[1] += T[j][2] - t0[3]; }
+  if (!column && JP) {     // what the beam does to the joint blocks, without its damping
+    const d sz = (M[0] + M[1]) * il, sy = (M[2] + M[3]) * il, gx = sz * yx - sy * zx, gy = sz * yy - sy * zy, gz = sz * yz - sy * zz;
+    JP[i].M[0] += -M[0] * zx - M[2] * yx - ox * (ti[1] * gz - ti[2] * gy); JP[i].M[1] += -M[0] * zz - M[2] * yz - ox * (ti[0] * gy - ti[1] * gx);
+    JP[j].M[0] += -M[1] * zx - M[3] * yx - oj * (tj[1] * gz - tj[2] * gy); JP[j].M[1] += -M[1] * zz - M[3] * yz - oj * (tj[0] * gy - tj[1] * gx);
+  }
   return 0;
 }
 
@@ -488,9 +492,9 @@ EXPORT(step) void step(int n, d dt) {
       if (FIXED[i] == 2) continue;
       const d m = MASS[i];
       if (FIXED[i] == 1) { rx -= F[i][0] - m * ax; ry -= F[i][1] - m * ay; rz -= F[i][2] - m * az; continue; }
-      if (FIXED[i] > 2) {   // test bench: 3 loading head (pushed sideways by its set speed, free to sink, can turn), 4 pinned, 5 guided by the head
+      if (FIXED[i] > 2) {   // test bench: 3 loading head (pushed sideways by its set speed, free to sink, can turn), 4 pinned, 5 at the height of the head and 6 at a fixed height, both free to slide along the beam
         const int k = FIXED[i]; if (k == 3) { V[i][1] += dt * (F[i][1] / m - ay - 6 * V[i][1]); if (X[i][1] < headStop && V[i][1] < 0) V[i][1] = 0; X[i][0] += dt * V[i][0]; X[i][1] += dt * V[i][1]; }
-        if (k == 5) { V[i][0] = V[1][0]; V[i][1] = V[1][1]; X[i][0] += dt * V[i][0]; X[i][1] += dt * V[i][1]; }
+        if (k >= 5) { V[i][0] += dt * (F[i][0] / m - 20 * (V[i][0] - (k == 5 ? V[1][0] : 0))); V[i][1] = k == 5 ? V[1][1] : 0; X[i][0] += dt * V[i][0]; X[i][1] += dt * V[i][1]; }
       }
       const d im = FIXED[i] > 2 ? 0 : 1 / m;
       const d vx = V[i][0], vy = V[i][1], vz = V[i][2];

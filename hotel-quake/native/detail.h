@@ -25,7 +25,7 @@ typedef struct {
   d type, elem;
   End e[2];
   d tie[NTIE], nt;                                                      // 0 closed .. 1 open or broken
-  d ckN, ckAz, ckAng, ckAt, ckSlip, ckDrop, ckW, ck2, ckTravel, mu;              // cracks through the shaft: count, direction in the section, angle, height (0-1), slip across, drop, width, second (crossing) crack, total rubbing, largest curvature ductility
+  d ckN, ckAz, ckAng, ckAt, ckSlip, ckDrop, ckW, ck2, ckTravel, mu, sh0;              // cracks through the shaft: count, direction in the section, angle, height (0-1), slip across, drop, width, second (crossing) crack, total rubbing, largest curvature ductility, shortening before the crack
   d seed;
 } Detail;
 
@@ -78,7 +78,7 @@ static inline d steel(const Section *S, Bar *q, d e, d bd, d health, int coverGo
   if (s > S->fy + al) { const d dp = (s - S->fy - al) / (S->Es + S->H); q->ep += dp; s -= dp * S->Es; q->flag = (int)q->flag | 1; *Et = S->Es * S->H / (S->Es + S->H); q->D += fl & 2 ? 2.2 * dp : dp; }
   else if (s < -S->fy + al && !(fl & 2)) { const d dp = (s + S->fy - al) / (S->Es + S->H); q->ep += dp; s -= dp * S->Es; q->flag = (int)q->flag | 1; *Et = S->Es * S->H / (S->Es + S->H); q->D -= dp; }
   // buckling: after enough tension growth the bar has no straight way back; or the concrete that held it is gone
-  if (!((int)q->flag & 2) && s < -0.3 * S->fy && ((q->emax - e > 0 && q->emax > S->grow * (0.55 + 0.45 * health)) || (coverGone && e < -S->ebc * (0.35 + 0.65 * health)))) { q->flag = (int)q->flag | 2; q->ref = e; q->eg = 1e-5; }
+  if (!((int)q->flag & 2) && s < -0.3 * S->fy && ((q->emax - e > 0 && q->emax > S->grow * q->k * (0.55 + 0.45 * health)) || (coverGone && e < -S->ebc * (0.35 + 0.65 * health)))) { q->flag = (int)q->flag | 2; q->ref = e; q->eg = 1e-5; }
   // rupture: a straight bar stretches 10-15 %; one that was bent and is pulled again snaps at about 5 %
   const d lim = ((int)q->flag & 2) ? S->efat : S->esu, from = ((int)q->flag & 2) ? q->ref : 0;
   if (e < q->ref) q->ref = e;
@@ -167,7 +167,7 @@ static void ties(const Section *S, Detail *D, const Elem *m) {
   for (int i = 0; i < nt; i++) {
     const d y = (i + 0.5) * S->s, k = 0.8 + 0.4 * noise01(D->seed * 97 + i * 2.31);
     d open = 0; for (int s = 0; s < 2; s++) { const d r = s ? L - y : y; open += D->e[s].dil * dmax(0, 1 - r / (1.3 * h)); }
-    if (D->ckN > 0.5) { const d reach = 0.5 * h * __builtin_fabs(D->ckAng), off = dabs(y - D->ckAt * L); if (off < reach + S->s * 0.5) open += (0.55 * dabs(D->ckSlip) + 0.8 * D->ckDrop) / h; }
+    if (D->ckN > 0.5) { const d reach = 0.5 * h * __builtin_fabs(D->ckAng), off = dabs(y - D->ckAt * L); if (off < reach + S->s * 0.5) open += (0.3 * dabs(D->ckSlip) + 0.8 * D->ckDrop) / h; }
     const d t = clampd((open / (S->tieOpen * k) - 0.6) / 0.6, 0, 1); if (t > D->tie[i]) D->tie[i] = t;
   }
 }

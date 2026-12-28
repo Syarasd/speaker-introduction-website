@@ -5,6 +5,8 @@ export const COVER = 0.05;
 export const NCF = 44, NBF = 24, NTIE = 56;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+/** Stress at which a bar with only 15 cm in the joint slides out: bond of about 1.0 x sqrt(concrete strength) on its surface. */
+export const pullOut = (props, d) => Math.min(props.fy, (4 * Math.sqrt(props.fc / 1e6) * 1e6 * 0.15) / d);
 /** Bars around the edge of a b x b column. */
 export function columnBars(b, rho, tieBar) {
   const As = rho * b * b, n = clamp(4 * Math.round(As / 4 / 0.00073), 8, NBF), d = Math.sqrt((4 * As) / (Math.PI * n)), r = b / 2 - COVER - tieBar - d / 2, side = n / 4, bars = [];
@@ -31,10 +33,10 @@ export function writeSection(o, { b, h, bars, props, L, ax = 0.3, flange = 0, pu
   // Confinement after Mander: ties work through the bars they hold; without crossties only the corners are held.
   const rx = tieArea / (s * bc), gap = close ? bars.length * Math.pow((4 * bc) / bars.length, 2) : 4 * bc * bc, ke = clamp((1 - s / (2 * bc)) ** 2 * (1 - gap / (6 * bc * bc)), 0.05, 0.9), fl = ke * rx * fy;
   const K = clamp(-1.254 + 2.254 * Math.sqrt(1 + (7.94 * fl) / fc) - (2 * fl) / fc, 1, 1.8);
-  const set = { fc, ec0: 0.002, esp: 0.0055, ecu: 0.005, K, ecc: 0.002 * (1 + 5 * (K - 1)), eccu: 0.004 + (1.4 * 2 * rx * fy * 0.12) / (fc * K), Ec: 4700e6 * Math.sqrt(fc / 1e6), Es: 200e9, fy, fu: 1.5 * fy, H: (0.5 * fy) / 0.1, esu: 0.125, efat: 0.05,
+  const set = { fc, ec0: 0.002, esp: 0.0055, ecu: 0.005, K, ecc: 0.002 * (1 + 5 * (K - 1)), eccu: 0.004 + (1.5 * 1.4 * 2 * rx * fy * 0.12) / (fc * K) /* Mander's limit is about a third too cautious for columns */, Ec: 4700e6 * Math.sqrt(fc / 1e6), Es: 200e9, fy, fu: 1.5 * fy, H: (0.5 * fy) / 0.1, esu: 0.125, efat: 0.05,
     Lp: Math.max(0.45 * h, 0.08 * (L / 2) + 0.022 * (fy / 1e6) * d), s,
     // tension growth after which a bar buckles when it is pressed back (Feng, Kowalsky & Nau 2015)
-    grow: Math.max(0.003, 0.03 + (700 * 2 * rx * fy) / 200e9 - 0.1 * ax), ebc: clamp(0.003 * Math.pow(10.3 / (s / d), 2), 0.0025, 0.05), Lb: s > 0.2 ? 2 * s : Math.max(3.4 * s, 10 * d), tieOpen: close ? 0.035 : clamp(0.007 * (0.3 / s), 0.005, 0.03), pull };
+    grow: Math.max(0.003, 0.03 + (700 * 2 * rx * fy) / 200e9 - 0.1 * ax), ebc: clamp(0.003 * Math.pow(10.3 / (s / d), 2), 0.0025, 0.05), Lb: s > 0.2 ? 2 * s : Math.max(3.4 * s, 10 * d), tieOpen: close ? 0.012 : clamp(0.007 * (0.3 / s), 0.005, 0.03), pull };
   for (const k in set) o[F[k]] = set[k]; return set;
 }
 /** Views into one Detail struct of the solver. */

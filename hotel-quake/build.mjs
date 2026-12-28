@@ -13,3 +13,8 @@ let html = readFileSync('src/ui/template.html', 'utf8');
 html = html.replace('/*FONTS*/', () => fonts).replace('/*CSS*/', () => readFileSync('src/ui/style.css', 'utf8')).replace('/*APP*/', () => safe(app));
 writeFileSync('index.html', html);
 console.log(`index.html ${(html.length / 1e6).toFixed(2)} MB (worker ${(worker.length / 1e6).toFixed(2)} MB)`);
+
+// The column test bench is a page of its own.
+const bench = (await build({ ...common, entryPoints: ['src/bench/main.js'], format: 'iife' })).outputFiles[0].text;
+const page = readFileSync('src/bench/template.html', 'utf8').replace('/*FONTS*/', () => fonts).replace('/*CSS*/', () => readFileSync('src/ui/style.css', 'utf8')).replace('/*APP*/', () => safe(bench));
+writeFileSync('bench.html', page); console.log(`bench.html ${(page.length / 1e6).toFixed(2)} MB`);

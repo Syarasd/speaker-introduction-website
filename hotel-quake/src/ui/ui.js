@@ -36,6 +36,8 @@ $('era').onclick = (e) => { const v = e.target.dataset.v; if (v) this.setBuildin
     $('speed').onchange = () => { this.speed = +$('speed').value; A.send('speed', { value: this.speed }); }; $('scrub').oninput = () => { const r = A.rec; if (A.replay) { A.replay.playing = false; A.seek(r.start + (r.end - r.start) * +$('scrub').value); this.paused(true); } };
     $('sound').onclick = () => { const on = $('sound').getAttribute('aria-pressed') !== 'true'; $('sound').setAttribute('aria-pressed', on); $('sound').textContent = on ? 'Sound on' : 'Sound off'; A.sound.start(); A.sound.setOn(on); };
     $('quality').onchange = () => A.setQuality($('quality').value); $('hide').onclick = () => { document.body.classList.toggle('bare'); $('hide').textContent = document.body.classList.contains('bare') ? 'Show panels' : 'Hide panels'; A.resize(); };
+    $('perfopen').onclick = () => { const on = $('perf').hidden; $('perf').hidden = !on; $('perfopen').setAttribute('aria-expanded', on); }; $('showfps').onchange = () => { $('fps').hidden = !$('showfps').checked; };
+    $('stress').onclick = () => { if (A.stress.on || A.stress.wait) { A.stress.stop('Stress test stopped'); this.stressing(false); } else { this.stressing(true); A.stress.start(); } }; $('stresscopy').onclick = async () => { const t = $('stressout').textContent; try { await navigator.clipboard.writeText(t); this.toast('Results copied'); } catch { const r = document.createRange(); r.selectNodeContents($('stressout')); getSelection().removeAllRanges(); getSelection().addRange(r); this.toast('Results selected. Copy them with your keyboard.'); } };
     $('cams').onclick = (e) => { if (e.target.dataset.c) A.setCamera(e.target.dataset.c); };
     addEventListener('keydown', (e) => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') return; if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('pause').click(); } const n = +e.key; if (n >= 1 && n <= 6) $('cams').children[n - 1].click(); });
     addEventListener('pointerdown', () => A.sound.start(), { once: true }); this.showQuake(); this.resize();
@@ -81,6 +83,8 @@ $('era').onclick = (e) => { const v = e.target.dataset.v; if (v) this.setBuildin
   replaying(on) { $('replay').textContent = on ? 'Back to live' : 'Replay'; $('scrub').hidden = !on; for (const id of ['stop', 'after', 'reset']) $(id).disabled = on; this.paused(!on && !this.app.running); }
   replayEnded() { this.paused(true); }
   camera(name) { for (const b of $('cams').children) b.classList.toggle('on', b.dataset.c === name); }
+  stressing(on) { $('stress').textContent = on ? 'Stop stress test' : 'Run stress test'; $('stress').classList.toggle('stop', on); }
+  stressDone(R, text) { this.stressing(false); $('stressout').textContent = text; $('stressout').hidden = $('stresscopy').hidden = false; $('perf').hidden = false; $('perfopen').setAttribute('aria-expanded', true); this.toast('Stress test finished'); }
   toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(this.tt); this.tt = setTimeout(() => (t.hidden = true), 3600); }
   ready(d) {
     this.trace = []; this.rec = null; this.peaks = null; if (!this.waveSet) this.table.freq = 1 / d.period.x; this.building = false; this.bp = { ...d.params }; this.showBuilding(); this.showTable(); this.paused(true);

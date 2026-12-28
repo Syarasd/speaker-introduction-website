@@ -20,6 +20,7 @@ import { barPixel } from './view/pieces.js';
 import { Recorder } from './ui/recorder.js';
 import { Sound } from './ui/audio.js';
 import { UI } from './ui/ui.js';
+import { Stress } from './ui/stress.js';
 
 const MARKS = new Set(['grit', 'heap', 'drape', 'wires', 'detail', 'bend', 'joint', 'cut', 'tie', 'untie']);
 const QUALITY = {
@@ -44,7 +45,7 @@ class App {
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.12, 1600); this.pipe = new Pipeline(R, S, this.camera); this.orbit = new OrbitControls(this.camera, canvas); this.orbit.enableDamping = true; this.orbit.dampingFactor = 0.09; this.orbit.maxDistance = 480; this.orbit.minDistance = 4; this.orbit.maxPolarAngle = Math.PI * 0.53;
     this.look = { yaw: 0, pitch: 0 }; this.cam = 'orbit'; this.shake = new THREE.Vector3(); this.saved = {};
     this.snaps = []; this.shown = 0; this.rate = 1; this.events = []; this.rec = new Recorder(MAXB); this.replay = null; this.frameNo = 0; this.fps = 60; this.info = null; this.lastDrift = 0;
-    this.sound = new Sound(); this.ui = new UI(this); this.setQuality('medium'); this.setCamera('orbit'); this.dragLook(canvas);
+    this.stress = new Stress(this); this.sound = new Sound(); this.ui = new UI(this); this.setQuality('medium'); this.setCamera('orbit'); this.dragLook(canvas);
     addEventListener('resize', () => this.resize()); this.resize();
     this.clock = performance.now(); this.renderer.setAnimationLoop(() => this.tick());
     window.__app = this;
@@ -61,7 +62,7 @@ class App {
   receive(d) {
     if (d.type === 'error') return this.fail(d.message);
     if (d.type === 'ready') {
-      this.info = d; const moved = JSON.stringify(d.params) !== JSON.stringify(B.params); setBuilding(d.params); if (moved) { this.site(); this.saved = {}; this.setCamera(this.cam); } this.Xi = new Float32Array(NN * 3); this.Qi = new Float32Array(NN * 4); this.preview.hide(); this.marks = []; this.markAt = 0; this.markT = -1; this.buildHotel(d); this.snaps = []; this.events = []; this.marks = []; this.markAt = 0; this.markT = -1; this.shown = 0; this.rec.clear(); this.fx.reset(); this.leaveReplay(); this.ui.ready(d); return;
+      this.info = d; const moved = JSON.stringify(d.params) !== JSON.stringify(B.params); setBuilding(d.params); if (moved) { this.site(); this.saved = {}; this.setCamera(this.cam); } this.Xi = new Float32Array(NN * 3); this.Qi = new Float32Array(NN * 4); this.preview.hide(); this.marks = []; this.markAt = 0; this.markT = -1; this.buildHotel(d); this.snaps = []; this.events = []; this.marks = []; this.markAt = 0; this.markT = -1; this.shown = 0; this.rec.clear(); this.fx.reset(); this.leaveReplay(); this.ui.ready(d); if (this.stress.wait) this.stress.begin(); return;
     }
     if (d.type === 'record') return this.ui.record(d);
     if (d.type !== 'frame' || !this.hotel) return;
@@ -161,9 +162,10 @@ class App {
     let md = 0; for (const q of s.drift) if (q > md && q < 0.2) md = q; const rate = this.paused() ? 0 : Math.abs(md - this.lastDrift) / Math.max(dt, 0.004); this.lastDrift = md; const still = this.paused();
     this.sound.update(still ? 0 : Math.hypot(head[H.v], head[H.v + 1], head[H.v + 2]), still ? 0 : rate, md, still ? 0 : (head[H.roof + 1] < -0.4 ? head[H.kinetic] : 0), this.near());
     this.ui.draw(s, t); if (this.frameNo % this.q.every === 0 || this.needShadow) { this.renderer.shadowMap.needsUpdate = true; this.needShadow = false; }
-    this.pipe.render();
+    const js = performance.now() - now; this.pipe.render(); this.stress.frame(t, js); if (this.frameNo % 15 === 0 && !document.getElementById('fps').hidden) document.getElementById('fps').textContent = `${Math.round(this.fps)} frames per second, ${((this.pipe.load?.triangles || 0) / 1e6).toFixed(1)} million triangles`;
   }
   setQuality(name) {
+    this.quality = name;
     const q = (this.q = QUALITY[name]); this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.ratio)); this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.fx.u.uAmount.value = q.dust; this.needShadow = true;
     this.pipe.ao = q.ao; this.pipe.scale = name === 'high' ? 0.75 : 0.5;
     this.resize();

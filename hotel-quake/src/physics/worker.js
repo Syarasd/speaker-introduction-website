@@ -3,6 +3,8 @@ import { Simulation, initPhysics, TICK, MAXB } from './sim.js';
 import { makeRecord } from './ground.js';
 import { B as BD } from './building.js';
 import { packFrame } from './protocol.js';
+import { SCENE } from './stress-scene.js';
+import { PER_FLOOR } from './building.js';
 
 let sim = null, running = false, speed = 1, simClock = 0, wallClock = 0, lastPost = 0, rate = 1, meter = { wall: 0, sim: 0 }, dirty = true, pool = [];
 const timer = new MessageChannel();
@@ -28,7 +30,7 @@ function loop() {
   if (running) {
     const due = simClock + ((now - wallClock) / 1000) * speed;      // where the simulation should be by now
     const t0 = now; let n = 0;
-    while (sim.time + TICK <= due + 1e-9 && performance.now() - t0 < 24) { sim.tick(); n++; }
+    while (sim.time + TICK <= due + 1e-9 && performance.now() - t0 < 24) { if (scene) direct(); sim.tick(); n++; }
     // Fallen behind: carry on from here at the speed the solver can manage. The time step never grows.
     if (due - sim.time > 0.05) { simClock = sim.time; wallClock = performance.now(); }
     meter.sim += n * TICK;
@@ -41,10 +43,17 @@ function loop() {
 }
 const resync = () => { simClock = sim ? sim.time : 0; wallClock = performance.now(); meter = { wall: performance.now(), sim: 0 }; };
 
+/** The stress test's fixed scene. */
+let scene = 0;
+function direct() {
+  if (scene === 1 && sim.time >= SCENE.blastAt) { scene = 2; for (let e = 0; e < PER_FLOOR; e++) if (!sim.frame.dead(e)) sim.columnGone(e); }
+  if (scene === 2 && sim.time >= SCENE.quakeAt) { scene = 0; sim.motion.playRecord(makeRecord(SCENE.quake)); }
+}
 function describe() {
   postMessage({ type: 'ready', era: sim.era, params: sim.params, height: BD.height, speed: sim.expectedSpeed, period: sim.sway, modes: sim.modes, omegaMax: sim.omegaMax, dt: sim.dt, weight: sim.model.weight, maxBodies: MAXB, members: sim.model.ne, fixtures: sim.fixtures.map((f) => ({ name: f.name, kind: f.kind, size: f.size, off: f.off })) });
 }
 async function build(building) {
+  scene = 0;
   await initPhysics();
   if (!sim) sim = new Simulation({ building }); else sim.reset(building);
   running = false; describe(); resync(); dirty = true; post(true);
@@ -64,6 +73,7 @@ const handlers = {
     postMessage({ type: 'record', start: sim.time, params: m.params, dt: r.dt * k, tP: r.tP, tS: r.tS, duration: r.duration, pga: r.pga, pgv: r.pgv, pgd: r.pgd, pgaVertical: r.pgaVertical, ax, ay, az });
   },
   table: (m) => { if (sim.motion.mode !== 'table') sim.motion.startTable(); Object.assign(sim.motion.table, m.command); if (!running) { running = true; resync(); } schedule(); },
+  scene: () => { scene = 1; running = true; resync(); schedule(); },
   stop: () => { sim.motion.stop(); },
 };
 self.onmessage = async ({ data }) => { try { await handlers[data.type]?.(data); if (data.type !== 'recycle') schedule(); } catch (e) { postMessage({ type: 'error', message: String(e && e.stack || e) }); } };

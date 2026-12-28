@@ -1,0 +1,17 @@
+// Stress test, physics only: every lobby column of the 1970s hotel goes at once, then the worst earthquake.
+// usage: node stress.mjs [file.json]   GAME=1 for the game mode   writes a summary and the time each part takes
+import { writeFileSync } from 'node:fs';
+import { Simulation, initPhysics, TICK } from '../src/physics/sim.js'; import { makeRecord } from '../src/physics/ground.js'; import { PER_FLOOR } from '../src/physics/building.js'; import { SCENE } from '../src/physics/stress-scene.js';
+await initPhysics(); const s = new Simulation({ building: SCENE.building, ...(process.env.GAME ? { mode: 'game' } : {}) }), T = {}, part = {};
+const wrap = (o, k, n = k) => { if (typeof o[k] !== 'function') return; const f = o[k].bind(o); o[k] = (...a) => { const t = performance.now(), r = f(...a); part[n] = (part[n] || 0) + performance.now() - t; return r; }; };
+const x = s.frame.x; s.frame.x = { ...x }; wrap(s.frame.x, 'step', 'frame solver'); wrap(s.world, 'step', 'rigid bodies'); for (const k of ['updateContacts', 'syncProxies', 'embedSqueezed', 'stepSmall', 'reportDamage', 'scanMembers', 'scanFacade', 'scanPanels', 'breakBody', 'updateTies', 'wires', 'drape', 'land', 'checkPieces', 'keepAbove', 'supports', 'grind', 'blastStep']) wrap(s, k);
+const ms = [], sec = []; let done = 0, w0 = performance.now(), peak = 0, live = 0; const t0 = w0;
+while (s.time < SCENE.end) {
+  if (done === 0 && s.time >= SCENE.blastAt) { done = 1; for (let e = 0; e < PER_FLOOR; e++) if (!s.frame.dead(e)) s.columnGone(e); }
+  if (done === 1 && s.time >= SCENE.quakeAt) { done = 2; s.motion.playRecord(makeRecord(SCENE.quake)); }
+  const t = performance.now(); s.tick(); s.events.length = 0; ms.push(performance.now() - t); peak = Math.max(peak, s.activeCount());
+  if (ms.length % 125 === 0) { const n = performance.now(); sec.push({ t: Math.round(s.time), slow: +((n - w0) / 1000).toFixed(2), worst: +Math.max(...ms.slice(-125)).toFixed(0), top: Object.fromEntries(Object.entries(part).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => [k, +(v / 125).toFixed(1)])) }); for (const k in part) { T[k] = (T[k] || 0) + part[k]; part[k] = 0; } w0 = n; live = s.bodies.filter((b) => b.state === 1).length; console.log(`${s.time.toFixed(0).padStart(3)} s  ${(sec.at(-1).slow).toFixed(2)}x slower  worst step ${sec.at(-1).worst} ms  pieces ${s.bodies.length}, moving ${live}   ${Object.entries(sec.at(-1).top).map(([k, v]) => `${k} ${v}`).join(', ')}`); }
+}
+const wall = (performance.now() - t0) / 1000, sorted = ms.slice().sort((a, b) => a - b), all = ms.reduce((a, b) => a + b, 0), from = Math.round(SCENE.blastAt / TICK), fall = ms.slice(from).reduce((a, b) => a + b, 0) / (ms.length - from);
+const R = { scene: 'lobby columns gone at 1 s, worst earthquake at 5 s, 16 s in all', computing: +wall.toFixed(1), meanStep: +(all / ms.length).toFixed(1), afterBlast: +fall.toFixed(1), p99: +sorted[Math.floor(ms.length * 0.99)].toFixed(0), worstStep: +sorted.at(-1).toFixed(0), speedMean: +(8 / (all / ms.length)).toFixed(3), slowestSecond: +Math.max(...sec.map((q) => q.slow)).toFixed(1), pieces: s.bodies.length, small: s.sN, mostMoving: peak, memoryMB: Math.round(process.memoryUsage().rss / 1e6), share: s.ledger().share, parts: Object.fromEntries(Object.entries(T).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, +((100 * v) / all).toFixed(1)])), seconds: sec };
+console.log(JSON.stringify({ ...R, seconds: undefined }, null, 1)); if (process.argv[2]) writeFileSync(process.argv[2], JSON.stringify(R));

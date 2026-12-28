@@ -53,6 +53,10 @@ body.bare .panel:not(#deck){display:none}body.bare #deck .trace,body.bare #deck 
 #buildfact{color:var(--ink);line-height:1.45}#pane-build .slide output{font-size:13px}.seed{display:flex;gap:8px;align-items:center;justify-content:space-between}.seed label{color:var(--soft);font-size:13px;display:flex;gap:6px;align-items:center}.seed input{width:76px;background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r);padding:4px 5px;color:var(--ink);font-variant-numeric:tabular-nums}
 .warn{color:var(--amber)}
 
+#perf{right:12px;bottom:calc(var(--deck,112px) + 20px);width:300px;padding:10px;display:grid;gap:8px;z-index:3}#perf[hidden]{display:none}
+#stressout{font:500 12.5px/1.45 Barlow,system-ui,sans-serif;white-space:pre-wrap;background:#f8faf7;border:1px solid var(--rule);border-radius:var(--r);padding:7px 8px;user-select:text;max-height:40vh;overflow:auto}
+#fps{left:50%;transform:translateX(-50%);top:58px;padding:3px 9px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--soft)}
+
 #side{left:12px;top:12px;width:276px;max-height:calc(100% - 24px);overflow-y:auto;padding:10px;display:grid;gap:8px;scrollbar-width:thin}
 #side h1{font-size:16px;font-weight:600}#side .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 #log{width:100%;border-collapse:collapse;font-size:13px}#log td{padding:3px 0;border-top:1px solid var(--rule)}#log td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}#log .want{color:var(--soft);font-weight:500;font-size:12px}

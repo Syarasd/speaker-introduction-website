@@ -2,7 +2,7 @@
 // Pemakaian: node dalam.mjs [turun m=50] [kemiringan=0.33] [lubang awal m=0] [hidrolik x kali lebih cepat=1]
 import { buat, satu, O, CFG, cek, f, waktu, NOL } from './alat.mjs'; const [, , target = 50, miring = .33, awal = 0, cepat = 1] = process.argv.map(Number);
 // hidrolik dipercepat hanya untuk memperpendek uji: tanah, batu, dan badan mesin tetap memakai fisika yang sama
-if (cepat > 1) { const H = CFG.hydraulics; for (const k in H.speed) { H.speed[k] *= cepat; H.accel[k] *= cepat; } H.bucketCylinderSpeed *= cepat; } const Z0 = -2, D = buat({ n: 1400, x: awal ? 0 : -112, z: awal ? 0 : Z0 }); if (awal) D.lubangUji(awal);
+if (cepat > 1) { const H = CFG.hydraulics; for (const k in H.speed) { H.speed[k] *= cepat; H.accel[k] *= cepat; } H.bucketCylinderSpeed *= cepat; } const Z0 = -2, D = buat({ n: 1400, x: awal ? 0 : -112, z: awal ? 0 : Z0 }); if (awal) D.lubangUji(awal, 62);
 const M = D.mesin, B = D.bumi, x0 = M.p[0] + 5.5, y0 = M.p[1] + .05, zT = M.p[2], garis = x => { const u = Math.max(0, x - x0); return y0 - miring * (u < 8 ? u * u / 16 : u - 4); }, c = (v, a, b) => Math.min(b, Math.max(a, v)), t0 = Date.now(); let gigitan = 0, maju = 0, jatuh = 0, mxMiring = 0, macet = 0;
 const jalan = m => { satu(D, m); mxMiring = Math.max(mxMiring, M.miring); if (M.p[1] < B.tinggi(M.p[0], M.p[2]) - 2.5) jatuh++; };
 // tanah di atas garis ramp pada busur ayun `a` (derajat): volume kasar di jangkauan

@@ -24,7 +24,7 @@ export class Dunia {
   // muatan dibawa pergi (truk): keluar dari tambang, tetapi tetap tercatat di neraca
   angkut() { const v = this.bak.muatan(); this.diangkut += v; this.bak.kosongkan(); return v; }
   // alat uji: lubang sedalam d meter di bawah mesin
-  lubangUji(d) { const p = this.mesin.p, x = p[0], z = p[2]; this.batu.bersih(); this.bak.kosongkan(); this.bumi.dasar.lubang = d ? { x, z, r: 30, d } : null; this.ulang(true, x, z, this.mesin.yaw); }
+  lubangUji(d, r = 30) { const p = this.mesin.p, x = p[0], z = p[2]; this.batu.bersih(); this.bak.kosongkan(); this.bumi.dasar.lubang = d ? { x, z, r, d } : null; this.ulang(true, x, z, this.mesin.yaw); }
   get sibuk() { return this.batu.aktif > 0 || this.bumi.hidup > 0 || this.bak.gerak || this.bak.debit > 1e-3 || (!this.kunci && this.mesin.diam <= 30); }
   isiPenuh(f = 1) {                    // muatan untuk pose pajangan; dicatat sebagai material yang ditambahkan, bukan hasil galian
     const b = this.bak, dulu = b.muatan(); b.kosongkan(); if (f > 0) { const V = f * this.cfg.load.capacity / b.dA, P = b.puncak(.98); let lo = -3, hi = 3; const isi = s => { let v = 0; for (let q = 0; q < P.length; q++) { const t = Math.max(0, Math.min(P[q], b.D[q / NW | 0] + s)); b.T[q] = t; v += t; } return v; }; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; isi(m) < V ? lo = m : hi = m; } b.asal.fill(40); } this.awal += b.muatan() - dulu;
@@ -38,7 +38,7 @@ export class Dunia {
   }
   hidrolik(m, dt) {
     const c = this.cfg, H = c.hydraulics, B = c.limits, { pose, v, tahan } = this, isi = Math.min(1.1, this.muatan()), minta = Math.abs(m.boom) + Math.abs(m.stick) + Math.abs(m.bucket), alir = Math.min(1, 1.9 / Math.max(minta, 1e-3)), berat = Math.min(isi, 1) * .28; let gerak = false;
-    const gigi = this.titik(this.M, -.7, 4.47, 0), dekat = gigi[1] - 3 < this.bumi.tinggi(gigi[0], gigi[2]) || this.bak.kotak(this.M)[4] < this.bumi.tinggi(this.M[3], this.M[11]) + 1.5, maks = { swing: H.swingForce, boom: H.boomForce, stick: H.digForce, bucket: H.breakoutForce };
+    const gigi = this.titik(this.M, -.7, 4.47, 0), dekat = gigi[1] - 3 < this.bumi.tinggi(gigi[0], gigi[2]) || this.bak.kotak(this.M)[4] < this.bumi.tinggi(this.M[3], this.M[11]) + 1.5, maks = { swing: H.swingForce, boom: m.boom < 0 ? H.boomDownForce : H.boomForce, stick: H.digForce, bucket: H.breakoutForce };
     // gerak gabungan: menarik stick sambil mengangkat boom sedikit membuat gigi meluncur, bukan menekan lantai bucket ke tanah
     let Fg = Infinity; const ikut = SENDI.filter(k => Math.abs(m[k]) > .06); if (dekat && ikut.length > 1) { const w = Math.max(...ikut.map(k => Math.abs(m[k]) * H.speed[k] / DS[k])), q = { ...pose }; for (const k of ikut) q[k] += m[k] * H.speed[k] / w; this.matriks(q, this.Mt); const a = this.titik(this.M, -1, 3.2, 0), b = this.titik(this.Mt, -1, 3.2, 0), s = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (s > 1e-4) Fg = this.intip(this.M, this.Mt, s); }
     for (const k of SENDI) {

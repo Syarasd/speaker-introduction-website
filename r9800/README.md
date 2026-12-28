@@ -5,8 +5,12 @@ Model excavator tambang Liebherr R 9800 (backhoe) yang dibangun oleh Python + Nu
 | Berkas | Isi |
 |---|---|
 | `web/model/liebherr-r9800.glb`, `atas.glb`, `kabin.glb` | Model jadi dalam tiga berkas: undercarriage + attachment + slang, rumah atas + tangga, dan interior kabin (simpul `isi_atas` dan `isi_kabin` digantung di bawah `upper`). Tombol **Unduh model GLB** di penampil menyatukannya menjadi satu berkas. |
-| `web/index.html` | Penampil 3D dan mode kemudi. `app.js` penampil, `bahan.js` bahan pindaian, `medan.js` tanah yang bisa digali, `kemudi.js` stik, hidrolik, kamera, suara. |
-| `web/model/scene.glb`, `medan.png`, `kontak.png` | Dinding pit, bongkah batu, muatan bucket; peta tinggi lantai 128 x 128 m; bayangan kontak. |
+| `web/index.html` | Penampil 3D dan mode kemudi. `app.js` penampil, `bahan.js` bahan pindaian, `medan.js` gambar tanah, batu, dan muatan, `kemudi.js` stik, kamera, suara, debu, papan angka. |
+| `web/config.js` | **Semua angka penyetelan** beserta satuan: batas sendi, hidrolik, lapisan tanah, muatan, batu, badan mesin, warna tanah, mutu gambar. `rig.py` membaca batas sendi dari sini juga. |
+| `web/dunia.js` | Satu langkah fisika (1/60 s) yang menyatukan `gerak.js` linkage, `mesin.js` badan di atas track, `bak.js` potongan dan muatan bucket, `kerikil.js` batu lepas, `tanah.js` petak tanah dan longsor, `dasar.js` muka awal. Tanpa three.js, jadi bisa diuji di Node. |
+| `web/operator.js` | Operator otomatis yang memegang tuas: tombol **Siklus gali** dan semua uji panjang. |
+| `web/model/scene.glb`, `tambang.png`, `kontak.png` | Bentuk batu; peta tambang 1 km (tinggi 16 bit, gembur, kekerasan, kekasaran); bayangan kontak. |
+| `uji/` | Uji fisika tanpa peramban. |
 | `web/model/detail/`, `topeng/`, `langit.jpg`, `cahaya.png` | Detail pindaian, topeng keausan, langit HDR. |
 
 ## Menjalankan
@@ -17,7 +21,7 @@ pip install numpy pillow           # Pillow hanya untuk membaca JPEG pindaian da
 python3 -m r9800.scan             # sekali saja: unduh pindaian CC0 (~370 MB ke r9800/.scan), kemas detail dan langit
 python3 -m r9800.build            # model penuh: 6 atlas 4096 px
 python3 -m r9800.build --cepat    # pratinjau: atlas 2048 px, sekitar 2 menit
-python3 -m r9800.scene            # medan dan batu
+python3 -m r9800.scene            # peta tambang 1 km dan bentuk batu, sekitar 20 detik
 python3 -m r9800.verify           # ukur GLB jadi, bandingkan dengan tabel resmi
 python3 -m r9800.check_motion     # 6 silinder (batang tidak menonjol/lepas) dan 64 slang di seluruh rentang gerak
 
@@ -37,7 +41,30 @@ Sambungkan DualSense lewat USB atau Bluetooth, buka penampil di Chrome atau Edge
 | △ ○ ✕ □ | Kamera, klakson, lampu, tangga | V H F G |
 | L3, touchpad, Create, Options | Jalan cepat 4x, malam, ulang dari awal, daftar tombol | Shift N R / |
 
-Pola tuas mengikuti pola ISO yang umum di excavator. Kecepatan ayun (3,6 rpm) dan jalan (2,6 km/jam) dari brosur; kecepatan silinder perkiraan. Tanah digali sebagai peta tinggi 12,5 cm: volume yang terpotong masuk bucket (47,5 m3 = 86 t), sisanya menumpuk, dan lereng gembur longsor sendiri.
+Pola tuas mengikuti pola ISO yang umum di excavator. Kecepatan ayun (3,6 rpm) dan jalan (2,6 km/jam) dari brosur; kecepatan silinder perkiraan. F3 membuka panel uji: FPS, jumlah batu, sudut bucket, muatan, kedalaman, neraca material, tombol lubang uji sampai ribuan meter, dan truk pengangkut muatan. Mutu gambar (Rendah, Sedang, Tinggi) dipilih di panel samping.
+
+## Tanah, muatan, dan fisika
+
+- **Bucket** bergerak dari -30 sampai +128 derajat. Batasnya datang dari linkage: di -36 gigi menyentuh stick, di +130 rocker menyentuh badan stick.
+- **Tanah** terdiri dari petak 4 x 4 m dengan sel 12,5 cm. Jendela 128 m di sekitar mesin aktif; petak yang pernah diubah disimpan, jadi lubang tetap ada saat ditinggal dan didatangi lagi. Tinggi sel tidak punya batas bawah. Lapisan ditentukan kedalaman: kerikil kering, kerikil lembap, kerikil berlempung, lalu batuan yang terus berlanjut.
+- **Menggali**: badan bucket disapu di antara dua langkah dan hanya tanah yang dilewatinya yang terpotong. Tahanan dihitung dari luas potongan dan kekerasan lapisan; hidrolik melambat, bisa macet, dan tanah mendorong balik badan mesin.
+- **Muatan** berupa permukaan butiran di dalam bucket. Gravitasi efektifnya memperhitungkan percepatan ayun, sentrifugal, pengereman, dan kemiringan, jadi muatan bergeser lalu tumpah lewat tepi yang benar.
+- **Batu** yang tumpah mewarisi kecepatan bucket, memantul sedikit, menggelinding, lalu menyatu dengan tanah. Tiap batu membawa volume nyata.
+- **Neraca material**: tanah yang diambil = muatan + batu di udara + tumpukan. Volume dihitung dalam m3 padat; kerikil gembur mengembang 12 % (bisa disetel).
+- **Mesin** adalah benda tegar di atas 114 titik sentuh track: miring, ambles, meluncur, dan bisa terguling.
+
+## Uji
+
+```bash
+node r9800/uji/bucket.mjs     # sapuan penuh bucket, linkage, muatan munjung, pengosongan
+node r9800/uji/ayun.mjs       # ayun pelan lawan rem mendadak
+node r9800/uji/tuang.mjs      # sudut dan volume tumpukan
+node r9800/uji/neraca.mjs 20  # 20 siklus gali dan tuang
+node r9800/uji/petak.mjs      # galian utuh setelah ditinggal pergi
+node r9800/uji/mesin.mjs      # menanjak, meluncur, terguling
+node r9800/uji/dalam.mjs 6 .33 45   # menggali ramp dan menuruninya 6 m, mulai dari kedalaman 45 m
+node --expose-gc r9800/uji/stabil.mjs 10   # 10 menit menggali tanpa henti
+```
 
 ## Susunan simpul GLB
 
@@ -79,6 +106,9 @@ Bentuk slang dihitung sebagai batang elastis berpanjang tetap dengan ujung terje
 - Isi label dan layar adalah karangan yang wajar, bukan salinan stiker aslinya.
 - Detail milimeter (serpih cat, pori kulit, butir tanah) ditambahkan penampil dari `detail/` dan `topeng/`; aplikasi lain menampilkan tekstur atlas 4096 px saja.
 - Tebal pelat, ukuran baut, diameter slang, dan letak blok katup adalah perkiraan dari foto.
+- Tanah adalah peta tinggi: tidak ada gua atau tebing menggantung. Tebing yang digerowoti langsung runtuh.
+- Gaya gali 1.760 kN (stick) dan 1.980 kN (bucket) adalah angka resmi; gaya boom dan ayun, massa tiap bagian, serta kekerasan lapisan adalah perkiraan.
+- Batu yang bergerak tidak saling bertabrakan; mereka hanya membentur tanah.
 - Ini model mandiri, bukan CAD pabrikan. Liebherr dan R 9800 adalah merek milik Liebherr.
 
 Tekstur mengikuti mesin yang sudah bekerja: debu, lelehan kotoran, goresan bucket. Untuk mesin baru, kecilkan `film`, `streak`, dan `spl` di `bake.shade`.

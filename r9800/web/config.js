@@ -25,7 +25,8 @@ export const CFG = {
     bucketJerk: 5.5,            // 1/s, how quickly the lever command eases in and out
     digForce: 1760,             // kN at the teeth from stick (official ISO 6015 value)
     breakoutForce: 1980,        // kN at the teeth from bucket (official ISO 6015 value)
-    boomForce: 2100,            // kN at the teeth when the boom pushes down or lifts (estimate)
+    boomForce: 2100,            // kN at the teeth when the boom lifts (estimate)
+    boomDownForce: 1800,        // kN at the teeth when the boom pushes down; more would lift the machine's own front (estimate)
     swingForce: 620,            // kN sideways at the bucket from the swing motors (estimate)
   },
 
@@ -97,7 +98,7 @@ export const CFG = {
     speed: 2.6 / 3.6,           // m/s, official top travel speed
     fast: 4,                    // multiplier of the optional fast travel (L3)
     trackGauge: 6.7,            // m between track centres (official)
-    reaction: 2600,             // kN, largest push of the ground on the bucket that is passed on to the body (rocks and supports the machine)
+    reaction: 1450,             // kN, largest push of the ground on the bucket that is passed on to the body (rocks and supports the machine)
     substeps: 4,                // rigid-body steps per physics step
   },
 

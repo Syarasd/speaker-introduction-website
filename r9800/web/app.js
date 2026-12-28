@@ -381,7 +381,7 @@ function setPose(k, now) {
   stopCycle(); dunia.bak.beku = false; const to = POSE[k][1], dim = k === 'dimensi', D = dunia; if (!dim) setDimsOff();
   // garis dimensi diukur dari tanah datar yang utuh; pose lain memakai fisika yang sama dengan mode kemudi
   if (dim && (D.bumi.simpan.size || D.dituang || Math.hypot(...D.mesin.p) > .3)) { D.ulang(true); GB.L.forEach(o => { o.hilang = 0; }); GB.dudukkan(true); } if (dim) D.mesin.letak(0, 0, 0, 0); D.kunci = dim; isiBak(k === 'angkat' || k === 'tuang' ? 1 : 0); simpanLama(true);
-  if (now || calm) { Object.assign(pose, to); D.Mp = null; D.bak.vp = null; D.tanam(); applyPose(); move = null; } else { D.bak.beku = true; move = { a: { ...pose }, b: to, t: 0, k }; }          // muatan ikut diam sampai bucket hampir tiba
+  if (now || calm || (dim && D.bak.kotak(D.M)[4] < 1.5)) { Object.assign(pose, to); D.Mp = null; D.bak.vp = null; D.tanam(); applyPose(); move = null; } else { D.bak.beku = true; move = { a: { ...pose }, b: to, t: 0, k }; }          // muatan ikut diam sampai bucket hampir tiba
   press('poses', POSE[k][0]); sync();
 }
 function setDimsOff() { if (dimG.visible) { dimG.visible = false; press('shows', 'Garis dimensi', false); redraw(3); } }

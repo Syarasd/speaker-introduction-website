@@ -196,7 +196,9 @@ static inline d member(int e, d dt, d idt) {
     if (m->dmax > dsi) fs = dmax(m->rs, 1 - (1 - m->rs) * (m->dmax - dsi) / (daE - dsi));
     if (m->dmax > daE && !(DX && DX[e] >= 0 && DT[DX[e]].ckN < 0.5)) fn -= (m->dmax - daE) / (0.6 * daE);
   }
-  if (fn < m->rN) fn = m->rN;
+  // What is left once the core has crumbled and the bars have folded is a small part of it, and less the further it goes.
+  d rest = m->rN; if (column && DX && DX[e] >= 0) rest *= 1 - 0.8 * clampd((m->sh / m->L0 - 0.08) / 0.12, 0, 1);
+  if (fn < rest) fn = rest;
   if (fn > m->fn) fn = m->fn;               // strength never comes back
   if (fs > m->fs) fs = m->fs;
   const d Nc = m->P0 * fn, Nt = m->Nt * dmax(0.05, dmin(1, fn * 1.2));

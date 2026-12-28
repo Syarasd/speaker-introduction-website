@@ -113,7 +113,7 @@ export const Rubble = {
   /** Thickness of what lies between joint n's floor and the panel (or ground) under it. */
   between(n, bp) {
     const f = this.frame, e = n - PER_FLOOR, c = n % PER_FLOOR; let beams = 0; for (const b of BD.beams) if ((b.a === c || b.b === c) && !f.dead(NCOL + (Math.floor(n / PER_FLOOR) - 1) * BD.beams.length + b.id)) beams++;
-    const area = bp >= 0 ? panelInfo(bp).w * panelInfo(bp).d : 40, loose = Math.max(0.04, Math.min(1.5, ((bp >= 0 ? this.trap[bp] : 0) * 1.45) / area)), lying = e >= 0 && this.elemState[e] === 2 ? colSize(elemStory(Math.min(e, NCOL - 1))) * (0.1 + 0.65 * (((n * 0.6180339 + 0.37) % 1) ** 2)) : 0, bumps = 0.3 * (((n * 0.7548777 + this.space0) % 1) ** 3);
+    const area = bp >= 0 ? panelInfo(bp).w * panelInfo(bp).d : 40, loose = Math.max(0.04, Math.min(1.5, ((bp >= 0 ? this.trap[bp] : 0) * 1.45) / area)), lying = e >= 0 && this.elemState[e] === 2 ? colSize(elemStory(Math.min(e, NCOL - 1))) * (0.12 + 0.95 * (((n * 0.6180339 + 0.37) % 1) ** 2)) : 0, bumps = 0.5 * (((n * 0.7548777 + this.space0) % 1) ** 3);
     return Math.max(beams > 0 ? BEAM_D * (beams > 2 ? 1 : 0.8) : SLAB_T + 0.05, SLAB_T + Math.max(loose, lying)) + 0.03 + bumps;         // loose material fills the space between the beams first
   },
 
@@ -122,8 +122,8 @@ export const Rubble = {
   settleBody(b) {
     // deep inside the heap, where nothing can be seen and hardly anything can move, a shorter look is enough
     const o = b.id * 7, B = this.BP, c0 = this.cellAt(B[o], B[o + 2]), deep = this.collapsed && c0 >= 0 && B[o + 1] < this.top[c0] - 1.3, every = deep ? 12 : 24; if ((this.ticks + b.id) % every) return; const r = (b.restAt ||= [1e9, 0, 0, 0]), a = Math.abs(this.motion.a[0]) + Math.abs(this.motion.a[2]); const d = Math.hypot(B[o] - r[0], B[o + 1] - r[1], B[o + 2] - r[2]); r[0] = B[o]; r[1] = B[o + 1]; r[2] = B[o + 2];
-    if (deep && d < 0.02 && this.time - b.born > 0.3) r[3] = 3; else
-    if (d > 0.018 || a > 1.2 || this.time - b.born < 0.8) { r[3] = 0; return; } if (++r[3] < 3) return; r[3] = 0; this.freeze(b);
+    if (deep && this.time - b.born > 0.3 && (d < 0.02 || (this.quiet > 1.5 && d < 0.25))) r[3] = 3; else
+    if (d > 0.018 || a > 1.2 || this.time - b.born < 0.8) { r[3] = 0; return; } if (++r[3] < 3) return; r[3] = 0; if (deep && this.quiet > 1.5) { /* buried for good: pinned under what lies on it */ b.rb.setBodyType(RAPIER.RigidBodyType.Fixed, false); b.state = 3; b.attach = { panel: -1 }; b.vel.fill(0); if (b.counted) this.activeN--; return; } this.freeze(b);
   },
   freeze(b) {
     const w = this.supportOf(b); b.rb.setBodyType(RAPIER.RigidBodyType.Fixed, false); b.state = 5; b.attach = w; b.vel.fill(0); if (b.counted) this.activeN--; if (b.thing === 'mattress' || b.thing === 'curtain') this.drape(b); else if (b.mat <= MAT.SLAB && !b.wired) this.wires(b);
@@ -184,7 +184,7 @@ export const Rubble = {
   /** Lowest point of a piece. */
   lowest(b) { const P = this.BP, o = b.id * 7, x = P[o + 3], y = P[o + 4], z = P[o + 5], w = P[o + 6], a = 2 * (x * y + w * z), c = 1 - 2 * (x * x + z * z), d = 2 * (y * z - w * x); let l = 1e9; for (const p of b.hull) { const h = a * p[0] + c * p[1] + d * p[2]; if (h < l) l = h; } return P[o + 1] + l; },
   /** The street is solid: a piece that was pressed into it comes up again, slowly enough not to be seen. */
-  keepAbove(b) { if (!b.hull || this.BP[b.id * 7 + 1] > Math.max(...b.size) * 0.7) return; const l = this.lowest(b); if (l > -0.02) return; const o = b.id * 7, up = Math.min(0.012, -l); this.BP[o + 1] += up; if (b.rb && b.state !== 4) b.rb.setTranslation({ x: this.BP[o], y: this.BP[o + 1], z: this.BP[o + 2] }, false); if (b.attach?.off) b.attach.lift = (b.attach.lift || 0) + up; },
+  keepAbove(b) { if (this.quiet > 3 && b.state === 3) return; if (!b.hull || this.BP[b.id * 7 + 1] > Math.max(...b.size) * 0.7) return; const l = this.lowest(b); if (l > -0.02) return; const o = b.id * 7, up = Math.min(0.012, -l); this.BP[o + 1] += up; if (b.rb && b.state !== 4) b.rb.setTranslation({ x: this.BP[o], y: this.BP[o + 1], z: this.BP[o + 2] }, false); if (b.attach?.off) b.attach.lift = (b.attach.lift || 0) + up; },
 
   // ---- the ledger -------------------------------------------------------------------------------------------
   /** Where all the weight is, in kg. */

@@ -549,10 +549,10 @@ this.moduleGone[m.id] = 1;
       if (b.kind === KIND.PIECE && b.state && b.state !== 4 && this.debrisActive && (this.ticks + b.id) % 3 === 0) this.keepAbove(b);
       if (b.state === 1) {
         if (b.rb.isSleeping()) { b.vel.fill(0); if (b.counted && this.collapsed && this.time - b.born > 1) this.freeze(b); continue; }
-        let t = b.rb.translation(); const q = b.rb.rotation(), o = b.id * 7, P = this.BP;
+        let t = b.rb.translation(); const q = b.rb.rotation(), o = b.id * 7, P = this.BP; if (!Number.isFinite(t.x + t.y + t.z + q.x)) { /* the engine lost it between two heavy pieces: it has been ground up there */ this.lostTrack = (this.lostTrack || 0) + 1; b.vel.fill(0); if (b.counted) this.activeN--; if (b.kind === KIND.PIECE) this.crushAway(b, [P[o], P[o + 1], P[o + 2]]); else { b.state = 0; } continue; }
         if (this.debrisActive) this.tameRebound(b);
         if (b.late !== this.ticks && b.kind === KIND.PIECE) { // overlapping pieces are eased apart, never thrown apart: at most 5 mm per tick beyond their own movement
-          const v = b.vel, x = t.x - P[o] - v[0] * TICK, y = t.y - P[o + 1] - v[1] * TICK, z = t.z - P[o + 2] - v[2] * TICK, d = Math.hypot(x, y, z), c = this.collapsed ? this.cellAt(t.x, t.z) : -1, lim = this.quiet > 2 ? 0.0006 : c >= 0 && this.time - b.born < 0.8 && t.y < this.top[c] - 1.5 ? 0.02 : 0.005;      /* deep in the heap nobody sees it; once it is quiet hardly at all */ if (d > lim) { const k = 1 - lim / d; t = { x: t.x - x * k, y: t.y - y * k, z: t.z - z * k }; b.rb.setTranslation(t, false); }
+          const v = b.vel, x = t.x - P[o] - v[0] * TICK, y = t.y - P[o + 1] - v[1] * TICK, z = t.z - P[o + 2] - v[2] * TICK, d = Math.hypot(x, y, z), c = this.collapsed ? this.cellAt(t.x, t.z) : -1, lim = this.quiet > 2 ? 0.0006 : c >= 0 && this.time - b.born < 0.8 && t.y < this.top[c] - 1.5 ? 0.009 : 0.005;      /* deep in the heap nobody sees it; once it is quiet hardly at all */ if (d > lim) { const k = 1 - lim / d; t = { x: t.x - x * k, y: t.y - y * k, z: t.z - z * k }; b.rb.setTranslation(t, false); }
         }
         if (b.counted && this.debrisActive) this.settleBody(b); if (b.state !== 1) continue;
         P[o] = t.x; P[o + 1] = t.y; P[o + 2] = t.z; P[o + 3] = q.x; P[o + 4] = q.y; P[o + 5] = q.z; P[o + 6] = q.w;

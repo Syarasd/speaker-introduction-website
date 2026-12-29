@@ -31,6 +31,8 @@ roof, and take it apart with a bazooka, a rocket launcher and C4, with or withou
 | Weapon, pick up, set off | 1-3, E, R | triangle, square, L1 | Weapon, Pick up, Detonate |
 | Free the mouse, leave | M, Esc | options | Leave |
 
+If the view ever moves by itself, press "Controller on" in the panel to turn the controller off.
+
 C4 sticks to what you aim at and moves with it. The small plan shows every column on the floor, its charges and its damage.
 Charges go off all at once, one by one, or in order with 0 to 2 seconds between them. Power runs from 1 to 10 on a simple
 game scale; it says nothing about real explosives.

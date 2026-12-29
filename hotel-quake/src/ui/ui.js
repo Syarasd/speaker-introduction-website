@@ -71,9 +71,9 @@ $('era').onclick = (e) => { const v = e.target.dataset.v; if (v) this.setBuildin
   /** PS5 (or any standard) controller, read every frame. */
   poll(dt) {
     if (this.app.fp?.on) return;
-    const g = navigator.getGamepads ? [...navigator.getGamepads()].find((q) => q && q.connected && q.axes.length >= 4) : null; if (!g) { if (this.gp) { this.gp = null; $('padstate').textContent = 'Controller disconnected.'; } return; }
+    const g = this.app.pad.read(); if (!g) { if (this.gp) { this.gp = null; $('padstate').textContent = 'Controller disconnected.'; } return; }
     if (!this.gp) { this.gp = { b: [] }; $('padstate').textContent = 'Controller connected. Left stick shoves the ground, right stick sets amplitude (up, down) and frequency (left, right). Cross starts or stops, circle pauses, triangle changes camera.'; this.toast('Controller connected'); }
-    const dz = (v) => (Math.abs(v) < 0.1 ? 0 : (v - Math.sign(v) * 0.1) / 0.9), [lx, ly, rx, ry] = g.axes.map(dz); const press = (i) => { const p = g.buttons[i]?.pressed, was = this.gp.b[i]; this.gp.b[i] = p; return p && !was; };
+    const [lx, ly, rx, ry] = g.axes; const press = (i) => { const p = g.buttons[i] > 0.4, was = this.gp.b[i]; this.gp.b[i] = p; return p && !was; };
     if (lx || ly || this.gp.held) { if (this.mode !== 'table') this.setMode('table'); this.gp.held = !!(lx || ly); this.setPad(lx, -ly); }
     if (rx || ry) { if (this.mode !== 'table') this.setMode('table'); this.table.amp = Math.max(0, Math.min(1.5, this.table.amp - ry * dt * 0.5)); this.table.freq = Math.max(0.1, Math.min(10, this.table.freq * Math.exp(rx * dt * 1.2))); this.waveSet = true; this.showTable(); }
     if (press(0)) { if (this.mode === 'table') $('tstart').click(); else $('run').click(); } if (press(1)) $('pause').click(); if (press(3)) { const c = [...$('cams').children], i = c.findIndex((b) => b.classList.contains('on')); c[(i + 1) % c.length].click(); }

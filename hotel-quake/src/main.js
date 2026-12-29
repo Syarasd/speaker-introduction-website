@@ -24,6 +24,7 @@ import { Stress } from './ui/stress.js';
 import { STAIR } from './physics/stairs.js';
 import { prepare } from './view/rcfield.js';
 import { budget } from './view/budget.js';
+import { Pad } from './ui/pad.js';
 import { FirstPerson } from './player/firstperson.js';
 
 const MARKS = new Set(['grit', 'heap', 'drape', 'wires', 'detail', 'bend', 'joint', 'cut', 'tie', 'untie', 'crackline', 'squash']);
@@ -53,7 +54,7 @@ class App {
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.12, 1600); this.pipe = new Pipeline(R, S, this.camera); this.orbit = new OrbitControls(this.camera, canvas); this.orbit.enableDamping = true; this.orbit.dampingFactor = 0.09; this.orbit.maxDistance = 480; this.orbit.minDistance = 4; this.orbit.maxPolarAngle = Math.PI * 0.53;
     this.look = { yaw: 0, pitch: 0 }; this.cam = 'orbit'; this.shake = new THREE.Vector3(); this.saved = {};
     this.snaps = []; this.shown = 0; this.rate = 1; this.events = []; this.rec = new Recorder(MAXU); this.replay = null; this.frameNo = 0; this.fps = 60; this.info = null; this.lastDrift = 0;
-    this.stress = new Stress(this); this.sound = new Sound(); this.fp = new FirstPerson(this); this.pipe.mist(this.fx.dust); this.pipe.mist(this.fp.fx.mesh); this.physicsMode = 'accurate'; this.ui = new UI(this); this.ui.physics(this.physicsMode); this.setQuality('auto'); this.setCamera('orbit'); this.dragLook(canvas);
+    this.stress = new Stress(this); this.sound = new Sound(); this.pad = new Pad(); this.fp = new FirstPerson(this); this.pipe.mist(this.fx.dust); this.pipe.mist(this.fp.fx.mesh); this.physicsMode = 'accurate'; this.ui = new UI(this); this.ui.physics(this.physicsMode); this.setQuality('auto'); this.setCamera('orbit'); this.dragLook(canvas);
     addEventListener('resize', () => this.resize()); this.resize();
     this.clock = performance.now(); this.renderer.setAnimationLoop(() => this.tick());
     window.__app = this; Object.defineProperty(window, '__per', { configurable: true, get: () => PER_FLOOR }); Object.defineProperty(window, '__stair', { get: () => STAIR }); Object.defineProperty(window, '__bd', { get: () => B });

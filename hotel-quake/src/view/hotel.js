@@ -228,7 +228,8 @@ this.members = new Members(this.structure, this.model, L.solid);
 
   /** Draws state `f`: X and Q are interpolated node arrays, the byte arrays come from the newest snapshot. */
   update(X, Q, f, camera, bodyPose) {
-    { const c = camera.position, dx = Math.max(B.x0 - c.x, 0, c.x - B.x1), dz = Math.max(-c.z, 0, c.z - B.depth), d = Math.hypot(dx, dz); if (this.wasFar !== d > 62) { this.wasFar = d > 62; this.members.lean.low(this.wasFar); for (const r of this.rooms) r.parts.lean?.low(this.wasFar); } }
+    { const bare = this.leanAt < 21; /* under a tight limit frame and floors cast the shadow, not every balcony */ if (bare !== this.wasBare) { this.wasBare = bare; this.skin.traverse((m) => { if (m.isInstancedMesh) { m.userData.casts ??= m.castShadow; m.castShadow = m.userData.casts && !bare; } }); } }
+    { const c = camera.position, dx = Math.max(B.x0 - c.x, 0, c.x - B.x1), dz = Math.max(-c.z, 0, c.z - B.depth), d = Math.hypot(dx, dz), far = d > (this.leanAt ?? 62) * (this.wasFar ? 0.92 : 1); if (this.wasFar !== far) { this.wasFar = far; this.members.lean.low(this.wasFar); for (const r of this.rooms) r.parts.lean?.low(this.wasFar); } }
     const P = this.pose, gone = f.gone, EI = this.model.ei;
 void P; void gone; void EI; this.members.wallState = f.walls; this.members.update(X, Q, f, camera, bodyPose); this.floors.update(X, f, camera, this.panelNodes);
     this.updateSlabs(X, f.panel, f.crack);

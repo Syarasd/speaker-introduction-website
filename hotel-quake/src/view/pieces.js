@@ -206,7 +206,7 @@ export class Pieces {
     const T = (c) => c.k / 3, guess = (s, l) => (s.L[l] ? T(s.L[l]) : l === 2 ? 24 : s.thing ? 700 : l === 1 ? 70 + 60 * s.size : 260 + 330 * s.size * s.size); let f = 1; const F2 = [1, 1]; for (let pass = 0; pass < 14; pass++) { let sum = 0, stuff = 0; for (const s of L) { f = F2[s.thing ? 1 : 0]; s.l = s.out || s.px < 1.4 * Math.sqrt(f) ? -1 : s.px > SEEN[0] * f ? 0 : s.px > SEEN[1] * f ? 1 : 2; if (s.thing && s.l === 0) s.l = 1; if (s.l >= 0) { if (s.thing) stuff += guess(s, s.l); else sum += guess(s, s.l); } } const a = sum > limit * SHARE.solid, b = stuff > limit * SHARE.stuff; if (!a && !b) break; if (a) F2[0] *= 1.3; if (b) F2[1] *= 1.3; } this.strict = F2;
     const S = this.solid, B = this.bars, U = this.stuff; S.start(); B.start(); U.start(); this.queue.length = 0; const roomB = limit * SHARE.bars * 3;
     for (const s of L) {
-      s.shownAt = this.frame; if (s.size > 0.7 && s.L[2]) s.kind.cast(s.L[2]); if (s.l < 0) continue; if (s.D?.on) { U.show(s.D.c); continue; } const c = s.L[s.l] || s.L[1] || s.L[2]; if (c) s.kind.show(c); if (!s.L[s.l]) this.queue.push([s, s.l]);
+      s.shownAt = this.frame; if (s.size > 0.7 / (this.k ?? 1) && s.L[2]) s.kind.cast(s.L[2]); if (s.l < 0) continue; if (s.D?.on) { U.show(s.D.c); continue; } const c = s.L[s.l] || s.L[1] || s.L[2]; if (c) s.kind.show(c); if (!s.L[s.l]) this.queue.push([s, s.l]);
       if (s.W?.on) { if (B.n < roomB && s.d < 160) { B.show(s.W.c); if (s.d < 60) B.cast(s.W.c); } } else if (s.d < 48 && !s.thing && !s.noBars) { if (s.bar) { if (B.n < roomB) B.show(s.bar); } else this.queue.push([s, 3]); }
     }
     this.queue.sort((a, b) => a[0].px - b[0].px); this.count = { solid: S.n / 3, stuff: U.n / 3, bars: B.n / 3, shadow: (S.m + B.m + U.m) / 3 };

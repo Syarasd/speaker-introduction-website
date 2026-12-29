@@ -18,7 +18,7 @@ export async function loadTextures(onProgress) {
 }
 export function skyEnvironment(renderer) {
   const rgbe = envB64, w = 128, h = 64, px = new Uint16Array(w * h * 4), one = THREE.DataUtils.toHalfFloat(1);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = ((h - 1 - y) * w + x) * 4, d = (y * w + x) * 4, e = 2 ** (rgbe[s + 3] - 128 - 8); for (let k = 0; k < 3; k++) px[d + k] = THREE.DataUtils.toHalfFloat(rgbe[s + k] * e); px[d + 3] = one; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = ((h - 1 - y) * w + x) * 4, d = (y * w + x) * 4, e = 2 ** (rgbe[s + 3] - 128 - 8); const l = 0.25 * rgbe[s] + 0.6 * rgbe[s + 1] + 0.15 * rgbe[s + 2]; /* light from a hazy sky: shade is grey, not blue */ for (let k = 0; k < 3; k++) px[d + k] = THREE.DataUtils.toHalfFloat((rgbe[s + k] + (l * [1.03, 1, 0.95][k] - rgbe[s + k]) * 0.62) * e); px[d + 3] = one; }
   const t = new THREE.DataTexture(px, w, h, THREE.RGBAFormat, THREE.HalfFloatType); t.mapping = THREE.EquirectangularReflectionMapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true;
   const g = new THREE.PMREMGenerator(renderer), env = g.fromEquirectangular(t).texture; t.dispose(); g.dispose(); return env;
 }

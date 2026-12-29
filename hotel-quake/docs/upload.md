@@ -1,6 +1,6 @@
 # Putting the hotel on a website
 
-There are two ways. Both work in current Chrome, Edge, Firefox and Safari.
+There are two ways. Both are written for current Chrome, Edge, Firefox and Safari; so far they have been tested in Chromium only.
 
 **One file.** Upload `index.html` (and `bench.html` for the test bench). It also works when you open it by double-click.
 

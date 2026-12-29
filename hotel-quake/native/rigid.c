@@ -79,6 +79,7 @@ static f *IM, (*II)[3], (*IW)[6], *MU, *CRU, (*CO)[3], (*XF)[12], (*AB)[6], (*RF
 // outlines: corners and faces in the piece's own axes and in the world; only living bodies hold one
 typedef struct { f x[NV], y[NV], z[NV], a[NF], b[NF], c[NF], o[NF], X[NV], Y[NV], Z[NV], A[NF], B[NF], C[NF], O[NF]; unsigned char n[NF], i[NF][8]; int nv, nf; } Shape;
 static Shape *SHP; static int *SI, nsh, *freeSh, nfreeSh;
+static unsigned char *STEP0, *STEP1;      /* how many links up from something firm a body is carried, 255: not carried. 0: last step, 1: this one */
 static unsigned char *ST, *STILL, *FLAG; static int *SLOT, *HEAD, *ROOT, *GEN; static f *SUP, *HIT, (*HP)[3], *LOAD;   // FLAG 1: no collision, 2: column (loads go to its ends), 4: large
 static int nb, *act, nact, *kin, nkin; static f (*KT)[7], (*KF)[12]; static int *KS;                                              // kinematic target, loads on its corners
 // ---- stress slots --------------------------------------------------------------------------------------------------------
@@ -110,7 +111,7 @@ static f *DRPc, *OCCc, *OCNc, *BEDc, *UNDc, bx0, bz0, bic, bedTop; static int bw
 EXPORT(cells) void cells(f size) { CS = size; }
 EXPORT(init) void init(f x0, f z0, int w, int d, int h) {
   if (!P) {
-    P = take(MB * 28); V = take(MB * 12); W = take(MB * 12); V0 = take(MB * 24); DP = take(MB * 12); IM = take(MB * 4); II = take(MB * 12); IW = take(MB * 24); MU = take(MB * 4); CRU = take(MB * 4); HS = take(MB * 12); CO = take(MB * 12); SHP = take(MSH * sizeof(Shape)); SI = take(MB * 4); freeSh = take(MSH * 4); XF = take(MB * 48); AB = take(MB * 24); RF = take(MB * 16); XL = take(MB * 36); XB = take(MB * 36); RQ = take(MB * 16); SA = take(MB * 4); EP = take(MB * 4); E7 = take(MB * 28); 
+    STEP0 = take(MB + 1); STEP1 = take(MB + 1); P = take(MB * 28); V = take(MB * 12); W = take(MB * 12); V0 = take(MB * 24); DP = take(MB * 12); IM = take(MB * 4); II = take(MB * 12); IW = take(MB * 24); MU = take(MB * 4); CRU = take(MB * 4); HS = take(MB * 12); CO = take(MB * 12); SHP = take(MSH * sizeof(Shape)); SI = take(MB * 4); freeSh = take(MSH * 4); XF = take(MB * 48); AB = take(MB * 24); RF = take(MB * 16); XL = take(MB * 36); XB = take(MB * 36); RQ = take(MB * 16); SA = take(MB * 4); EP = take(MB * 4); E7 = take(MB * 28); 
     ST = take(MB); STILL = take(MB); FLAG = take(MB); SLOT = take(MB * 4); HEAD = take(MB * 4); ROOT = take(MB * 4); GEN = take(MB * 4); SUP = take(MB * 4); HIT = take(MB * 4); HP = take(MB * 12); LOAD = take(MB * 4); act = take(MB * 4); kin = take(MK * 4); KT = take(MB * 28); KF = take(MK * 48); KS = take(MB * 4);
     SS = take(MS * sizeof(Stress)); freeS = take(MS * 4); M = take(MM * sizeof(Man)); MO = take(MM * sizeof(Man)); NP = take(MN * sizeof(Near)); NO = take(MN * sizeof(Near)); NS = take(MB * 8); NQ = take(MB * 8); NT = take(MB * 4); ORD = take(MB * 4); J = take(MJ * sizeof(Joint)); LN = take(400000 * 4); LB = take(400000 * 4); LG = take(400000 * 4); EV = take(32768 * 32); capGI = 2000000; GI = take(capGI * 4); GB = take(capGI * sizeof(Cell)); GC = take(2400000 * 4); GT = take(2400000 * 4); EA = take(400000 * 4); EB = take(400000 * 4); EW = take(400000 * 4); IN = take(MB * 4); SF = take(MB * 4); FI = take(MM * 4); OR = take(MM * 4); GO = take(MM * 4); ZB = take(MB); JO = take(MJ * 4); EVP = take((PARTS + 1) * PER * 32); RW = take((unsigned long)MM * 6 * sizeof(Row)); RS = take((MM + 1) * 4); VV = take((MB + 1) * 16); WW = take((MB + 1) * 16);
   }
@@ -136,11 +137,11 @@ static unsigned char DEEP[MB]; static int KNOWS[TMAX][MB]; static f WENT[MB], WP
 static void went(int b) { const f *p = P[b]; f *o = WP[b]; const f x = p[0] - o[0], y = p[1] - o[1], z = p[2] - o[2]; f d = x * x + y * y + z * z, q = 0, r = 0; const f s = p[3] * o[3] + p[4] * o[4] + p[5] * o[5] + p[6] * o[6] < 0 ? -1 : 1; for (int k = 3; k < 7; k++) { const f e = p[k] - s * o[k]; q += e * e; } if (d + q < 1e-14f) { WENT[b] = 0; return; } for (int k = 0; k < 3; k++) { const f e = ab(CO[b][k]) + HS[b][k] * 1.5f; r += e * e; } WENT[b] = sq(d) + 2.1f * sq(q * r); for (int k = 0; k < 7; k++) o[k] = p[k]; }
      /* where a neighbour stands in the list of the last step */
 static void epoch(int b) { const f *p = P[b]; f *e = E7[b]; const f dx = p[0] - e[0], dy = p[1] - e[1], dz = p[2] - e[2], q = ab(p[3] * e[3] + p[4] * e[4] + p[5] * e[5] + p[6] * e[6]); if (EP[b] > 0 && dx * dx + dy * dy + dz * dz < 1.2e-5f && q > 0.999995f) return; for (int k = 0; k < 7; k++) e[k] = p[k]; EP[b]++; }
-static void thaw(int b);
-EXPORT(put) void put(int b, int state) { if (b >= nb) nb = b + 1; DEEP[b] = 0; ST[b] = state; STILL[b] = 0; HEAD[b] = -1; ROOT[b] = -1; GEN[b]++; SUP[b] = 0; SA[b] = 0; HIT[b] = 0; RF[b][0] = 1e9f; if (state == KIN) { for (int k = 0; k < 7; k++) KT[b][k] = P[b][k]; KS[b] = nkin; kin[nkin++] = b; } frame(b); for (int k = 0; k < 7; k++) E7[b][k] = P[b][k]; EP[b]++; WP[b][0] = 1e9f; }
+static int stillFor = 3; static void thaw(int b);
+EXPORT(put) void put(int b, int state) { if (b >= nb) nb = b + 1; DEEP[b] = 0; ST[b] = state; STILL[b] = 0; HEAD[b] = -1; ROOT[b] = -1; GEN[b]++; SUP[b] = 0; SA[b] = 0; HIT[b] = 0; STEP0[b] = STEP1[b] = 255; RF[b][0] = 1e9f; if (state == KIN) { for (int k = 0; k < 7; k++) KT[b][k] = P[b][k]; KS[b] = nkin; kin[nkin++] = b; } frame(b); for (int k = 0; k < 7; k++) E7[b][k] = P[b][k]; EP[b]++; WP[b][0] = 1e9f; }
 static void release(int b) { int l = HEAD[b]; HEAD[b] = -1; RF[b][0] = 1e9f; while (l >= 0) { const int c = LB[l], n = LN[l]; if (LG[l] == GEN[c] && ST[c] == FROZEN) thaw(c); l = n; } }
 static void unroot(int b) { if (ROOT[b] >= 0) { LOAD[ROOT[b]] -= 1 / IM[b]; ROOT[b] = -1; } }
-static int stack_[MB]; static void thaw(int b) { if (ST[b] != FROZEN) return; int n = 0; stack_[n++] = b; ST[b] = DYN; STILL[b] = 0; GEN[b]++; unroot(b); EV[nev * 8] = 5; EV[nev * 8 + 1] = b; if (nev < 32767) nev++; while (n) { const int c = stack_[--n]; int l = HEAD[c]; HEAD[c] = -1; while (l >= 0) { const int d = LB[l]; if (LG[l] == GEN[d] && ST[d] == FROZEN) { ST[d] = DYN; STILL[d] = 0; GEN[d]++; unroot(d); EV[nev * 8] = 5; EV[nev * 8 + 1] = d; if (nev < 32767) nev++; stack_[n++] = d; } l = LN[l]; } } }
+static int stack_[MB]; static void thaw(int b) { if (ST[b] != FROZEN) return; int n = 0; stack_[n++] = b; ST[b] = DYN; STILL[b] = 0; GEN[b]++; unroot(b); EV[nev * 8] = 5; EV[nev * 8 + 1] = b; if (nev < 32767) nev++; while (n) { const int c = stack_[--n]; int l = HEAD[c]; HEAD[c] = -1; while (l >= 0) { const int d = LB[l]; if (LG[l] == GEN[d] && ST[d] == FROZEN) { ST[d] = DYN; STILL[d] = stillFor > 1 ? stillFor - 1 : 0; /* it falls at once if its support has gone; if it has not moved by the next look and is still carried, it may rest again */ GEN[d]++; unroot(d); EV[nev * 8] = 5; EV[nev * 8 + 1] = d; if (nev < 32767) nev++; stack_[n++] = d; } l = LN[l]; } } }
 EXPORT(free) void freeUp(int b) { thaw(b); }
 EXPORT(drop) void drop(int b) { if (ST[b] == FROZEN) unroot(b); release(b); if (ST[b] == KIN) { const int s = KS[b]; kin[s] = kin[--nkin]; KS[kin[s]] = s; for (int k = 0; k < 12; k++) KF[s][k] = KF[nkin][k]; KS[b] = -1; } ST[b] = NONE; GEN[b]++; if (SI[b] >= 0) { freeSh[nfreeSh++] = SI[b]; SI[b] = -1; } if (SLOT[b] >= 0) { freeS[nfreeS++] = SLOT[b]; SS[SLOT[b]].body = -1; SLOT[b] = -1; } }
 /** A piece that is held by a joint of the building follows it; let go, it keeps its speed. */
@@ -154,7 +155,7 @@ EXPORT(join) int join(int a, int b, f ax, f ay, f az, f cap, f mp, f most, f ful
 }
 EXPORT(unjoin) void unjoin(int k) { if (!J[k].on) return; J[k].on = 0; if (ST[J[k].a] == FROZEN) thaw(J[k].a); if (ST[J[k].b] == FROZEN) thaw(J[k].b); }
 
-static int stillFor = 3; static f stillBy = 0.00014f, stillTurn = 0.99993f;
+static f stillBy = 0.00014f, stillTurn = 0.99993f;
 /** For how many looks (one every twelve steps) and how little a piece must have moved before it is asked whether it is held up. */
 static f sameBy = 1.5e-4f, sameTurn = 0.99997f; static int faceFor = 3; static f pressed = 1, deepAt = 0.09f;
 EXPORT(tune2) void tune2(f down, f deep) { pressed = down; deepAt = deep; }
@@ -278,6 +279,19 @@ static void contacts1(int warm, int z) {
     VV[a] = va; WW[a] = wa; VV[b] = vb; WW[b] = wb;
   }
 }
+/**
+ * Last pass, from the bottom up: what is truly held up, link by link from the ground, does not give way under what lands on
+ * it. Without it a slab of ten tonnes sinks into the small lump it falls on, because each round passes on only a little of
+ * the force through the light one.
+ */
+static void contacts2(int z) {
+  for (int g = ZS[z]; g < ZS[z + 1]; g++) {
+    const int i = GO[g]; const Man *m = &M[OR[i]]; Row *r = &RW[RS[i]]; if (m->a < 0) { const int b = m->b; v4 vb = VV[b], wb = WW[b]; const f mb = IM[b]; for (int k = 3; k < 3 + m->np; k++) { Row *q = r + k; f l = q->lam - (sum3(q->n * vb + q->jb * wb) + q->bias) * q->m; l = l < 0 ? 0 : l > m->cap ? m->cap : l; const f d = l - q->lam; q->lam = l; vb += q->n * (mb * d); wb += q->ib * d; } VV[b] = vb; WW[b] = wb; continue; }
+    const int up = m->n[1] > 0.4f ? 1 : m->n[1] < -0.4f ? -1 : 0; if (!up) continue; const int lo = up > 0 ? m->a : m->b, hi = up > 0 ? m->b : m->a; if (ST[hi] != DYN || (ST[lo] == DYN && STEP0[lo] > 40)) continue;
+    v4 vh = VV[hi], wh = WW[hi]; const v4 vl = VV[lo], wl = WW[lo]; const f mh = IM[hi], sg = up; for (int k = 3; k < 3 + m->np; k++) { Row *q = r + k; const v4 jh = up > 0 ? q->jb : q->ja, jl = up > 0 ? q->ja : q->jb, ih = up > 0 ? q->ib : q->ia; const f K = mh + sum3(jh * ih), e = sg * (sum3(q->n * (vh - vl) + jh * wh - jl * wl)) + q->bias; f l = q->lam - e / K; l = l < q->lam ? q->lam : l > m->cap ? m->cap : l; if (l <= q->lam) continue; const f d = (l - q->lam) * sg; q->lam = l; vh += q->n * (mh * d); wh += ih * d; }
+    VV[hi] = vh; WW[hi] = wh;
+  }
+}
 /** The impulse at one point of a contact, with its share of the friction. */
 static inline void impulse(const Man *m, int k, f *j) { const f g = m->sum > 0 ? m->jn[k] / m->sum : 0; for (int c = 0; c < 3; c++) j[c] = m->n[c] * m->jn[k] + m->ft[c] * g; }
 static void loadStress(int b, const f *p, const f *j) {
@@ -315,7 +329,7 @@ static void rest(void) {
   for (int i = 0; i < nact; i++) { const int b = act[i]; if (!IN[b] || SF[b] <= 0) { if (ST[b] == DYN) ROOT[b] = -1; continue; } ST[b] = FROZEN; for (int k = 0; k < 3; k++) V[b][k] = W[b][k] = 0; if (ROOT[b] >= 0) LOAD[ROOT[b]] += 1 / IM[b]; event(4, b, 0, 0, P[b], 0); }
 }
 static unsigned char NC_[MB]; static int chunksP, partS, nmT[TMAX], npT[TMAX], CHN[NCHUNK + 1][2];
-static void begin(int b) { const f dt = DT; went(b); f *v = V[b], *w = W[b]; for (int k = 0; k < 3; k++) { V0[b][k] = v[k]; V0[b][3 + k] = w[k]; v[k] += G[k] * dt; w[k] *= 0.9985f; DP[b][k] = 0; } frame(b); epoch(b); f *A = AB[b]; for (int k = 0; k < 3; k++) { const f d = v[k] * dt; A[k] += mn(d, 0) - 0.01f; A[k + 3] += mx(d, 0) + 0.01f; } SUP[b] = 0; HIT[b] = 0;}
+static void begin(int b) { const f dt = DT; went(b); f *v = V[b], *w = W[b]; for (int k = 0; k < 3; k++) { V0[b][k] = v[k]; V0[b][3 + k] = w[k]; v[k] += G[k] * dt; w[k] *= 0.9985f; DP[b][k] = 0; } frame(b); epoch(b); f *A = AB[b]; for (int k = 0; k < 3; k++) { const f d = v[k] * dt; A[k] += mn(d, 0) - 0.01f; A[k + 3] += mx(d, 0) + 0.01f; } SUP[b] = 0; HIT[b] = 0; STEP0[b] = STEP1[b]; STEP1[b] = 255; }
 static void pairsOf(int c0, int c1, int who) {
   int *KNOW = KNOWS[who], nm = nmT[who], npair = npT[who]; const int top = (who + 1) * (MM / crew), topN = (who + 1) * (MN / crew); const f dt = DT;
   for (int i = c0; i < c1; i++) {
@@ -337,9 +351,10 @@ static void pairsOf(int c0, int c1, int who) {
   }
   nmT[who] = nm; npT[who] = npair;
 }
+static int firm(int x);
 static void felt(int z) {
   const f dt = DT;
-  for (int g = ZS[z]; g < ZS[z + 1]; g++) { Man *m = &M[OR[GO[g]]]; const int a = m->a, b = m->b; if (m->sum > 0) { if (NC_[b] < 200) NC_[b]++; if (a >= 0 && NC_[a] < 200) NC_[a]++; } for (int k = 0; k < m->np; k++) { const f J0 = m->jn[k]; if (J0 <= 0) continue; f j[3], nj_[3]; impulse(m, k, j); for (int c = 0; c < 3; c++) nj_[c] = -j[c]; if (ST[b] == DYN) { SUP[b] += j[1]; if (SLOT[b] >= 0) loadStress(b, m->p[k], j); const f h = J0 * IM[b]; if (h > HIT[b]) { HIT[b] = h; for (int c = 0; c < 3; c++) HP[b][c] = m->p[k][c]; } if (J0 >= (a < 0 ? CRU[b] * DT / m->np : m->cap * 0.999f)) eventIn(z, 3, b, J0 / DT, a, m->p[k], 0); }
+  for (int g = ZS[z]; g < ZS[z + 1]; g++) { Man *m = &M[OR[GO[g]]]; const int a = m->a, b = m->b; { const f w = m->sum * m->n[1]; if (w > 0) { const int k = a < 0 || firm(a) ? 0 : ST[a] == DYN ? STEP0[a] : 255; if (k < 200 && w * IM[b] > -0.12f * G[1] * dt && STEP1[b] > k + 1) STEP1[b] = k + 1; } else if (w < 0 && a >= 0) { const int k = firm(b) ? 0 : ST[b] == DYN ? STEP0[b] : 255; if (k < 200 && -w * IM[a] > -0.12f * G[1] * dt && STEP1[a] > k + 1) STEP1[a] = k + 1; } } if (m->sum > 0) { if (NC_[b] < 200) NC_[b]++; if (a >= 0 && NC_[a] < 200) NC_[a]++; } for (int k = 0; k < m->np; k++) { const f J0 = m->jn[k]; if (J0 <= 0) continue; f j[3], nj_[3]; impulse(m, k, j); for (int c = 0; c < 3; c++) nj_[c] = -j[c]; if (ST[b] == DYN) { SUP[b] += j[1]; if (SLOT[b] >= 0) loadStress(b, m->p[k], j); const f h = J0 * IM[b]; if (h > HIT[b]) { HIT[b] = h; for (int c = 0; c < 3; c++) HP[b][c] = m->p[k][c]; } if (J0 >= (a < 0 ? CRU[b] * DT / m->np : m->cap * 0.999f)) eventIn(z, 3, b, J0 / DT, a, m->p[k], 0); }
       if (a < 0) continue; if (ST[a] == DYN) { SUP[a] -= j[1]; if (SLOT[a] >= 0) loadStress(a, m->p[k], nj_); const f h = J0 * IM[a]; if (h > HIT[a]) { HIT[a] = h; for (int c = 0; c < 3; c++) HP[a][c] = m->p[k][c]; } } else if (ST[a] == FROZEN) { const f side = sq(j[0] * j[0] + j[2] * j[2]) + mx(0, -j[1]), down = mx(0, j[1]); LOAD[a] += mx(0, side + pressed * down + 3 * G[1] * dt / IM[b]); }      /* a load that presses it onto what holds it up does not move it */ else { f *F = KF[KS[a]]; const f *x = XF[a], r[3] = { m->p[k][0] - x[0], m->p[k][1] - x[1], m->p[k][2] - x[2] }; f w[4]; if (FLAG[a] & 2) { const f t = cl(0.5f + 0.5f * dot(r, x + 6) / HS[a][1], 0, 1); w[0] = 1 - t; w[1] = t; w[2] = w[3] = 0; } else { const f hu = HS[a][0], hw = HS[a][2], u = cl(0.5f + 0.5f * dot(r, x + 3) / hu, 0, 1), v = cl(0.5f + 0.5f * dot(r, x + 9) / hw, 0, 1); w[0] = (1 - u) * (1 - v); w[1] = u * (1 - v); w[2] = (1 - u) * v; w[3] = u * v; } for (int q = 0; q < 4; q++) for (int c = 0; c < 3; c++) F[q * 3 + c] += w[q] * nj_[c]; } } }
 }
 /**
@@ -357,7 +372,7 @@ static void zones(void) {
   for (int s = 0; s < 2; s++) for (int q = 0; q < nm; q++) { const int i = s ? nm - 1 - q : q; const Man *m = &M[OR[i]]; if ((m->a >= 0 && ST[m->a] == DYN) == s) continue; const int g = group(m->a, m->b); GO[n[g]++] = i; }
   for (int i = 0; i < nj; i++) if (J[i].on) JZ[group(J[i].a, J[i].b) + 1]++; for (int z = 0; z <= ZONES; z++) { JZ[z + 1] += JZ[z]; n[z] = JZ[z]; } for (int i = 0; i < nj; i++) if (J[i].on) JO[n[group(J[i].a, J[i].b)]++] = i;
 }
-static int stage_, odd_; static void inZone(int job, int z) { if (job == 3) joints0(z); else if (job == 4) contacts1(1, z); else if (job == 5) joints1(z); else contacts1(0, z); }
+static int stage_, odd_; static void inZone(int job, int z) { if (job == 9) contacts2(z); else if (job == 3) joints0(z); else if (job == 4) contacts1(1, z); else if (job == 5) joints1(z); else contacts1(0, z); }
 static void byZone(int job) { stage_ = job; const int n = ZONES / 2; odd_ = 0; share(10, n); odd_ = 1; share(10, n); inZone(job, ZONES); }
 static void chunk(int job, int c, int who) {
 #ifdef THREADS
@@ -394,15 +409,16 @@ EXPORT(step) int step(f dt, f ax, f ay, f az, int iters, int mayRest) {
   // frozen pieces and floors: a frozen piece does not give way, a floor does, by its weight
   { int k = 0; for (int i = 0; i < nm; i++) { RS[i] = k; k += 3 + M[OR[i]].np; if (k > MM * 6 - 8) { nm = i + 1; break; } } } share(2, (nm + 255) / 256);
   for (int i = 0; i < nb; i++) if (ST[i] == FROZEN) { LOAD[i] = 0; }
-  static f keepIM[MB]; for (int i = 0; i < nb; i++) if (ST[i] == FROZEN) { keepIM[i] = IM[i]; IM[i] = 0; }
+  static f keepIM[MB]; const int own = nb < 48000 ? nb : 48000; /* what stands still, or is planted on the frame, does not give way by its own small weight */ for (int i = 0; i < own; i++) if (ST[i] == FROZEN || ST[i] == KIN) { keepIM[i] = IM[i]; IM[i] = 0; }
   TP(3)
   for (int i = 0; i < nact; i++) { const int b = act[i]; VV[b] = V3(V[b]); WW[b] = V3(W[b]); } for (int i = 0; i < nkin; i++) { const int b = kin[i]; VV[b] = V3(V[b]); WW[b] = V3(W[b]); } { const v4 z = { 0, 0, 0, 0 }; VV[MB] = WW[MB] = z; for (int i = 0; i < nb; i++) if (ST[i] == FROZEN) VV[i] = WW[i] = z; }
   zones();
   byZone(3); byZone(4);
   TP(4) for (int k = 0; k < iters; k++) { byZone(5); TP(5) down_ = k & 1; byZone(8); down_ = 0; TP(6) }
+  byZone(9);
   for (int i = 0; i < nact; i++) { const int b = act[i]; for (int k = 0; k < 3; k++) { V[b][k] = VV[b][k]; W[b][k] = WW[b][k]; } }
   for (int i = 0; i < nm; i++) { Man *m = &M[OR[i]]; const Row *r = &RW[RS[i]]; f S = 0; for (int k = 0; k < m->np; k++) S += m->jn[k] = r[3 + k].lam; m->sum = S; for (int k = 0; k < 3; k++) m->ft[k] = r[0].n[k] * r[0].lam + r[1].n[k] * r[1].lam; m->tw = r[2].lam; }
-  for (int i = 0; i < nb; i++) if (ST[i] == FROZEN) IM[i] = keepIM[i];
+  for (int i = 0; i < own; i++) if (ST[i] == FROZEN || ST[i] == KIN) IM[i] = keepIM[i];
   // rubble has no spring: nothing leaves a hit upward faster than a small part of the speed it came with
   for (int i = 0; i < nact; i++) { const int b = act[i]; const f most = mx(0.06f, mx(V0[b][1], 0.2f * sq(dot(V0[b], V0[b])))); if (V[b][1] > most) V[b][1] = most; }
   // what each piece felt
@@ -447,7 +463,7 @@ EXPORT(air) f air(int b, f far) {
 
 // ---- small stones ------------------------------------------------------------------------------------------------------------
 // Pieces too small to be worth a body of their own: they fly, bounce, roll down slopes and come to rest on what is there.
-#define MG 90000
+#define MG 200000
 /* OCCc: room taken by large pieces below the surface of the finer material, m of height: the fines fill what is left between them */
 static f *gP, *gV, *gS, *HEAPc, *TOPc, *STONEc, *HOPc; static unsigned char *gHop, *gFly; static int *gL, *gLay, nHop, nLay; static unsigned gSeed = 77;
 #define layerOf(c, k) (HEAPc[c] > 1e-5f ? HEAPc[c] / (k) + OCCc[c] : 0)

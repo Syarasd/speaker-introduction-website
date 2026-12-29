@@ -18,7 +18,7 @@ export const Support = {
     const reach = 30 + BD.height * 0.35, box = { x0: BD.x0 - reach, z0: -reach, x1: BD.x1 + reach, z1: BD.depth + reach, height: BD.height + 12 }; if (this.R) { this.R.cell = this.mode === 'game' ? 2 : 1.25; this.R.reset(box); } else this.R = new Rigid(box, this.mode === 'game' ? 2 : 1.25, crewFor(this));
     this.kPanel = KIN0; this.kCol = KIN0 + NPANEL; this.kNode = this.kCol + NCOL; this.hasPanel = new Uint8Array(NPANEL); this.hasCol = new Uint8Array(NCOL); this.anchors = new Set(); this.jointOf = new Map();
     this.pgx = BD.x0 - reach; this.pgz = -reach; this.pgw = Math.ceil((BD.length + 2 * reach) / PG); this.pgd = Math.ceil((BD.depth + 2 * reach) / PG); this.panelCells = Array.from({ length: this.pgw * this.pgd }, () => []); this.usedCells = [];
-    this.pieceCells = new Map(); this.pieceTick = -1; this.blockOf = new Int32Array(this.frame.nn).fill(-1); this.blockList = new Map(); this.fnMean = new Map(); this.wear = new Float32Array(NELEM + NPANEL); this.touched = new Uint8Array(this.frame.nn); this.xRef = Float64Array.from(this.frame.X); this.stillFor = 0; this.unheld = 0; this.fast = 0;
+    this.pieceCells = new Map(); this.pieceTick = -1; this.blockOf = new Int32Array(this.frame.nn).fill(-1); this.blockList = new Map(); this.fnMean = new Map(); this.wear = new Float32Array(NELEM + NPANEL); this.touched = new Uint8Array(this.frame.nn); this.sunk = new Uint8Array(this.frame.nn); this.xRef = Float64Array.from(this.frame.X); this.stillFor = 0; this.unheld = 0; this.fast = 0;
   },
   // ---- grids --------------------------------------------------------------------------------------------------
   /** Floors by where they are, seen from above. Filled once per tick by updateContacts. */
@@ -154,7 +154,7 @@ export const Support = {
    * spring back up through what lies on it: whatever it still has of upward speed is used up within a hand's width.
    */
   bedded() {
-    const f = this.frame, V = f.V, W = f.W, X = f.X, X0 = f.restX; for (let i = PER_FLOOR; i < f.nn; i++) { const o = i * 3 + 1; if (this.nodeGone[i] || X0[o] - X[o] < 2) continue; const hit = f.CN[i * 6 + 5] && f.C[i * f.CS + 9] > 0 || this.restMean[o] < -2e3; if (hit) this.touched[i] = 12; else if (this.touched[i]) this.touched[i]--; if (!this.touched[i]) continue; if (V[o] > 0) { V[o] *= 0.8; W[o - 1] *= 0.93; W[o] *= 0.93; W[o + 1] *= 0.93; } }
+    const f = this.frame, V = f.V, W = f.W, X = f.X, X0 = f.restX; for (let i = PER_FLOOR; i < f.nn; i++) { const o = i * 3 + 1; if (this.nodeGone[i]) continue; if (X0[o] - X[o] >= 2) this.sunk[i] = 1; if (!this.sunk[i]) continue; /* what has come down does not rise again on the rubble that flows under it */ const hit = f.CN[i * 6 + 5] && f.C[i * f.CS + 9] > 0 || this.restMean[o] < -2e3; if (hit) this.touched[i] = 12; else if (this.touched[i]) this.touched[i]--; if (!this.touched[i]) continue; if (V[o] > 0) { V[o] *= 0.4; W[o - 1] *= 0.93; W[o] *= 0.93; W[o + 1] *= 0.93; } }
   },
   /** Tangled bars and rubble take the last movement out of parts that already lie on something. What is in the air is not touched. */
   calmFrame() {

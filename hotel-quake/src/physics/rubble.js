@@ -19,7 +19,7 @@ export const SCREED = 100, LOOSE_SOLID = 1500;
 export const Rubble = {
   startRubble() {
     const reach = 34 + BD.height * 0.25; this.gx0 = Math.floor(BD.x0 - reach); this.gz0 = Math.floor(-reach); this.gw = Math.ceil((BD.length + 2 * reach) / CELL); this.gd = Math.ceil((BD.depth + 2 * reach) / CELL); const n = this.gw * this.gd;
-    const G = this.R.x, mem = this.R.mem; if (n > 420000) throw new Error('site too large'); G.gritPtr(0); const view = (T, k, l) => new T(this.R.memory.buffer, G.gritPtr(k), l).fill(0); void mem; this.R.views(); this.heap = view(Float32Array, 6, n); this.top = view(Float32Array, 7, n); this.stones = view(Float32Array, 8, n); this.heapSent = new Float32Array(n); this.hot = new Set();         // fine material (m3 of solid per cell), height of what lies there, and of small pieces
+    const G = this.R.x, mem = this.R.mem; if (n > 420000) throw new Error('site too large'); G.gritPtr(0); const view = (T, k, l) => new T(this.R.memory.buffer, G.gritPtr(k), l).fill(0); void mem; this.R.views(); this.heap = view(Float32Array, 6, n); this.top = view(Float32Array, 7, n); this.stones = view(Float32Array, 8, n); this.occ = view(Float32Array, 11, n); this.occWas = new Float32Array(n); this.heapSent = new Float32Array(n); this.hot = new Set();         // fine material (m3 of solid per cell), height of what lies there, and of small pieces
     const m = MAXSMALL; this.sN = 0; this.sP = view(Float32Array, 0, m * 3); this.sV = view(Float32Array, 1, m * 3); this.sS = view(Float32Array, 2, m); this.sHop = view(Uint8Array, 3, m); this.sFly = view(Uint8Array, 4, m); this.FL = view(Int32Array, 5, m); this.hopOut = view(Float32Array, 9, m * 9); this.layOut = view(Int32Array, 10, m * 2); this.flyN = 0; this.smallOn = new Map(); this.smallFloor = new Map(); this.hops = []; this.smallMass = 0; this.heapMass = 0;
     this.trap = new Float32Array(NPANEL + 1); this.trapMass = 0; this.held = new Float32Array(NPANEL + 1); this.shed = new Float32Array(NELEM); this.shedLoss = new Float32Array(NELEM); this.left = Float64Array.from(this.model.panelMass); this.spilled = new Uint8Array(NPANEL); this.things = 0;
     // each facade module's share of the weight that hangs on the edge beams
@@ -30,7 +30,8 @@ export const Rubble = {
   },
   // ---- where things land ------------------------------------------------------------------------
   cellAt(x, z) { const i = Math.floor((x - this.gx0) / CELL), j = Math.floor((z - this.gz0) / CELL); return i < 1 || j < 1 || i >= this.gw - 1 || j >= this.gd - 1 ? -1 : j * this.gw + i; },
-  layer(c) { return this.heap[c] / (CELL * CELL * SOLID); },
+  /** Height of the finer material. It fills the room between the large pieces that lie in it, so the more of them there are, the higher it stands. */
+  layer(c) { return this.heap[c] > 1e-5 ? this.heap[c] / (CELL * CELL * SOLID) + this.occ[c] : 0; },
   heightAt(c) { return this.top[c] + this.layer(c) + this.stones[c]; },
   /** Upper outline of everything big that has come to rest, refreshed a few times per second. */
   mapTop() {
@@ -66,9 +67,9 @@ export const Rubble = {
       if (n) this.emit('grit', 0, 0, 0, 0, { d: H.slice(0, n) }); for (let i = 0; i < k; i += 2) { const on = this.keyOf(L[i]); if (on !== -1) this.lieOn(on, L[i + 1]); }
     }
     for (const [k, L] of this.smallFloor) { const p = -2 - k; let off = this.panelState[p] === 2; if (!off) { const m = this.panelMark(p); for (let i = 0; i < m.length; i++) if (Math.abs(m[i] - L.y[i]) > 0.02) { off = true; break; } } if (off) this.fallFrom(k); }
-    if (this.failing && this.ticks % 24 === 0) { this.mapTop(); this.recheck(); if (this.heapMass > 0) this.R.x.bed(this.gx0, this.gz0, this.gw, this.gd, CELL, CELL * CELL * SOLID, 0.92); }
+    if (this.failing && this.ticks % 24 === 0) { this.mapTop(); this.recheck(); if (this.heapMass > 0) this.R.x.bed(this.gx0, this.gz0, this.gw, this.gd, CELL, CELL * CELL * SOLID, 0.92); const O = this.occ, W = this.occWas; for (let c = 0; c < O.length; c++) if (Math.abs(O[c] - W[c]) > 0.02) { W[c] = O[c]; this.hot.add(c); } }
     if (this.ticks % 3 === 0) this.shakeLoose(); if (this.hot.size && this.ticks % 3 === 0) for (let k = 0; k < 3 && this.hot.size; k++) this.slide();
-    if (this.ticks % 24 === 12 && this.heapMass > 0) { const id = [], h = []; for (let c = 0; c < this.heap.length; c++) if (Math.abs(this.heap[c] - this.heapSent[c]) > 0.002) { this.heapSent[c] = this.heap[c]; id.push(c); h.push(this.heap[c]); } if (id.length) this.emit('heap', 0, 0, 0, 0, { cells: Uint32Array.from(id), h: Float32Array.from(h) }); }
+    if (this.ticks % 24 === 12 && this.heapMass > 0) { const id = [], h = []; for (let c = 0; c < this.heap.length; c++) { const v = this.layer(c) * CELL * CELL * SOLID; if (Math.abs(v - this.heapSent[c]) > 0.002) { this.heapSent[c] = v; id.push(c); h.push(v); } } if (id.length) this.emit('heap', 0, 0, 0, 0, { cells: Uint32Array.from(id), h: Float32Array.from(h) }); }
     this.tellHops();
   },
   /** Small pieces whose support has gone fall again. Those on a floor or a big piece are told at once (see fallFrom); this looks after the rest, a sixth of them per call. */
@@ -86,7 +87,7 @@ export const Rubble = {
   shakeLoose() { const l = this.steepest(); if (l < (this.stood ?? 1) - 0.02) { this.stood = l; this.loosen(); } },
   slide() {
     const w = this.gw, lim = TALUS * CELL * this.steepest(), next = new Set(), H = this.heap, k = CELL * CELL * SOLID;
-    for (const c of this.hot) { const i = c % w; if (i < 1 || i >= w - 1 || c < w || c >= H.length - w || H[c] <= 1e-6) continue; const h = H[c] / k; let best = 0, to = -1; for (const d of [1, -1, w, -w]) { const e = h - H[c + d] / k; if (e > best) { best = e; to = c + d; } } if (best > lim * 1.02) { const m = Math.min(H[c], (best - lim) * 0.5 * k); H[c] -= m; H[to] += m; for (const q of [c, to, c - 1, c + 1, c - w, c + w]) next.add(q); } } this.hot = next;
+    for (const c of this.hot) { const i = c % w; if (i < 1 || i >= w - 1 || c < w || c >= H.length - w || H[c] <= 1e-6) continue; const O = this.occ, h = H[c] / k + O[c]; let best = 0, to = -1; for (const d of [1, -1, w, -w]) { const e = h - H[c + d] / k - O[c + d]; if (e > best) { best = e; to = c + d; } } if (best > lim * 1.02) { const m = Math.min(H[c], (best - lim) * 0.5 * k); H[c] -= m; H[to] += m; for (const q of [c, to, c - 1, c + 1, c - w, c + w]) next.add(q); } } this.hot = next;
   },
   /** An aftershock loosens the heap again. */
   loosen() { for (let c = 0; c < this.heap.length; c++) if (this.heap[c] > 0.004) this.hot.add(c); },

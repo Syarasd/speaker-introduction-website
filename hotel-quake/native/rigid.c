@@ -106,7 +106,7 @@ static f *EV, (*EVP)[8]; static int nev;                                        
 static f gx0, gz0; static int gw, gd, gh, *GC, *GI, *GT, nGI, capGI; typedef struct { f lo[3]; int key; f hi[4]; } Cell; static Cell *GB; static f CS = 1.25f; static int gH;
 static f G[3], DT; static int tickNo, *GO, *JO, ZS[ZONES + 2], JZ[ZONES + 2]; static unsigned char *ZB; static int *EA, *EB, *IN; static f *EW, *SF; static int *FI;
 
-static f *BEDc, *UNDc, bx0, bz0, bic, bedTop; static int bw, bd;
+static f *DRPc, *OCCc, *OCNc, *BEDc, *UNDc, bx0, bz0, bic, bedTop; static int bw, bd;
 EXPORT(cells) void cells(f size) { CS = size; }
 EXPORT(init) void init(f x0, f z0, int w, int d, int h) {
   if (!P) {
@@ -115,7 +115,7 @@ EXPORT(init) void init(f x0, f z0, int w, int d, int h) {
     SS = take(MS * sizeof(Stress)); freeS = take(MS * 4); M = take(MM * sizeof(Man)); MO = take(MM * sizeof(Man)); NP = take(MN * sizeof(Near)); NO = take(MN * sizeof(Near)); NS = take(MB * 8); NQ = take(MB * 8); NT = take(MB * 4); ORD = take(MB * 4); J = take(MJ * sizeof(Joint)); LN = take(400000 * 4); LB = take(400000 * 4); LG = take(400000 * 4); EV = take(32768 * 32); capGI = 2000000; GI = take(capGI * 4); GB = take(capGI * sizeof(Cell)); GC = take(2400000 * 4); GT = take(2400000 * 4); EA = take(400000 * 4); EB = take(400000 * 4); EW = take(400000 * 4); IN = take(MB * 4); SF = take(MB * 4); FI = take(MM * 4); OR = take(MM * 4); GO = take(MM * 4); ZB = take(MB); JO = take(MJ * 4); EVP = take((PARTS + 1) * PER * 32); RW = take((unsigned long)MM * 6 * sizeof(Row)); RS = take((MM + 1) * 4); VV = take((MB + 1) * 16); WW = take((MB + 1) * 16);
   }
   gx0 = x0; gz0 = z0; gw = (int)(w * 2.0f / CS) + 1; gd = (int)(d * 2.0f / CS) + 1; gH = (int)(h * 2.0f / CS) + 1; if ((long)gw * gd * gH > 2390000) gH = 2390000 / (gw * gd); gh = gH;
-  __builtin_memset(ST, 0, MB); __builtin_memset(STILL, 0, MB); __builtin_memset(FLAG, 0, MB); __builtin_memset(V, 0, MB * 12); __builtin_memset(W, 0, MB * 12); __builtin_memset(LOAD, 0, MB * 4); for (int i = 0; i < MB; i++) { SLOT[i] = HEAD[i] = SI[i] = -1; ROOT[i] = -1; GEN[i] = 0; KS[i] = -1; EP[i] = 0; } for (int i = 0; i < MB; i++) NT[i] = -9; if (BEDc) __builtin_memset(BEDc, 0, MCELL * 4); bedTop = 0; nb = nact = nkin = nm = nmo = nj = nl = nev = ns = nfreeS = nsh = nfreeSh = tickNo = 0;
+  __builtin_memset(ST, 0, MB); __builtin_memset(STILL, 0, MB); __builtin_memset(FLAG, 0, MB); __builtin_memset(V, 0, MB * 12); __builtin_memset(W, 0, MB * 12); __builtin_memset(LOAD, 0, MB * 4); for (int i = 0; i < MB; i++) { SLOT[i] = HEAD[i] = SI[i] = -1; ROOT[i] = -1; GEN[i] = 0; KS[i] = -1; EP[i] = 0; } for (int i = 0; i < MB; i++) NT[i] = -9; if (BEDc) { __builtin_memset(BEDc, 0, MCELL * 4); __builtin_memset(OCCc, 0, MCELL * 4); __builtin_memset(DRPc, 0, MCELL * 4); } bedTop = 0; nb = nact = nkin = nm = nmo = nj = nl = nev = ns = nfreeS = nsh = nfreeSh = tickNo = 0;
 }
 EXPORT(ptr) void *ptr(int k) { void *a[] = { P, V, W, ST, SUP, KT, KF, KS, HS, SHP, CO, EV, SS, IM, II, MU, CRU, SI, 0, FLAG, SLOT, HIT, HP, J, STILL, LOAD, ROOT, AB, XL }; return a[k]; }
 EXPORT(manifolds) Man *manifolds(void) { return M; }
@@ -296,8 +296,13 @@ static void stress(int from, int to, int part) {
 }
 /** Who carries whom, from the vertical forces between them. Pieces that have been still and are carried by something firm, directly or through others, come to rest. */
 static int firm(int x) { return x < 0 || ST[x] == FROZEN || (ST[x] == KIN && ab(V0[x][1]) < 0.25f && ab(V0[x][3]) + ab(V0[x][5]) < 0.08f); }
+/** Links to pieces that have moved on since are thrown away; those of pieces still at rest stay. */
+static void tidy(void) {
+  int n = 0; for (int b = 0; b < nb; b++) { int l = HEAD[b], first = n; while (l >= 0) { const int c = LB[l]; if (LG[l] == GEN[c] && ST[c] == FROZEN && n < 399000) { EA[n] = c; EB[n++] = LG[l]; } l = LN[l]; } IN[b] = n - first; }
+  nl = 0; int at = 0; for (int b = 0; b < nb; b++) { HEAD[b] = -1; for (int k = 0; k < IN[b]; k++, at++) { LB[nl] = EA[at]; LG[nl] = EB[at]; LN[nl] = HEAD[b]; HEAD[b] = nl++; } }
+}
 static void rest(void) {
-  int ne = 0;
+  if (nl > 240000) tidy(); int ne = 0;
   for (int i = 0; i < nact; i++) { const int b = act[i]; IN[b] = STILL[b] >= stillFor && SA[b] > 0.7f * -G[1] * DT / IM[b] && SUP[b] > 0.2f * -G[1] * DT / IM[b]; SF[b] = 0; }
   for (int i = 0; i < nm && ne < 399000; i++) { const Man *m = &M[OR[i]]; const f y = m->n[1] * m->sum + m->ft[1]; if (y > 0 && ST[m->b] == DYN) { EA[ne] = m->a; EB[ne] = m->b; EW[ne++] = y; } else if (y < 0 && m->a >= 0 && ST[m->a] == DYN) { EA[ne] = m->b; EB[ne] = m->a; EW[ne++] = -y; } }
   for (int i = 0; i < nj && ne < 399000; i++) { const Joint *q = &J[i]; if (!q->on) continue; const f y = q->acc[1]; if (y > 0 && ST[q->b] == DYN) { EA[ne] = q->a; EB[ne] = q->b; EW[ne++] = y; } else if (y < 0 && ST[q->a] == DYN) { EA[ne] = q->b; EB[ne] = q->a; EW[ne++] = -y; } }
@@ -443,25 +448,29 @@ EXPORT(air) f air(int b, f far) {
 // ---- small stones ------------------------------------------------------------------------------------------------------------
 // Pieces too small to be worth a body of their own: they fly, bounce, roll down slopes and come to rest on what is there.
 #define MG 90000
+/* OCCc: room taken by large pieces below the surface of the finer material, m of height: the fines fill what is left between them */
 static f *gP, *gV, *gS, *HEAPc, *TOPc, *STONEc, *HOPc; static unsigned char *gHop, *gFly; static int *gL, *gLay, nHop, nLay; static unsigned gSeed = 77;
+#define layerOf(c, k) (HEAPc[c] > 1e-5f ? HEAPc[c] / (k) + OCCc[c] : 0)
 static inline f rnd(void) { gSeed ^= gSeed << 13; gSeed ^= gSeed >> 17; gSeed ^= gSeed << 5; return (gSeed & 0xffffff) / 16777216.0f; }
-EXPORT(gritPtr) void *gritPtr(int k) { if (!gP) { gP = take(MG * 12); gV = take(MG * 12); gS = take(MG * 4); gHop = take(MG); gFly = take(MG); gL = take(MG * 4); HEAPc = take(MCELL * 4); TOPc = take(MCELL * 4); STONEc = take(MCELL * 4); HOPc = take(MG * 36); gLay = take(MG * 8); BEDc = take(MCELL * 4); UNDc = take(MCELL * 4); } void *a[] = { gP, gV, gS, gHop, gFly, gL, HEAPc, TOPc, STONEc, HOPc, gLay }; return a[k]; }
+EXPORT(gritPtr) void *gritPtr(int k) { if (!gP) { gP = take(MG * 12); gV = take(MG * 12); gS = take(MG * 4); gHop = take(MG); gFly = take(MG); gL = take(MG * 4); HEAPc = take(MCELL * 4); TOPc = take(MCELL * 4); STONEc = take(MCELL * 4); HOPc = take(MG * 36); gLay = take(MG * 8); BEDc = take(MCELL * 4); UNDc = take(MCELL * 4); OCCc = take(MCELL * 4); OCNc = take(MCELL * 4); DRPc = take(MCELL * 4); } void *a[] = { gP, gV, gS, gHop, gFly, gL, HEAPc, TOPc, STONEc, HOPc, gLay, OCCc }; return a[k]; }
 EXPORT(gritCount) int gritCount(int k) { return k ? nLay : nHop; }
 static inline void hopTo(int i, f rest) { f *h = HOPc + 9 * nHop++; const f *p = gP + 3 * i, *v = gV + 3 * i; h[0] = i; h[1] = rest; for (int k = 0; k < 3; k++) { h[2 + k] = p[k]; h[5 + k] = v[k]; } h[8] = gS[i]; }
 /** Looks how high the finer material lies and how far up it can support something: never higher than the underside of what is there already. */
 EXPORT(bed) void bed(f x0, f z0, int w, int d, f cell, f perCell, f share_) {
-  const int n = w * d; bx0 = x0; bz0 = z0; bw = w; bd = d; bic = 1 / cell; f top = 0; int sunk = 0; for (int c = 0; c < n; c++) { UNDc[c] = 1e9f; const f h = share_ * HEAPc[c] / perCell; top = mx(top, h); } if (top <= 0 && bedTop <= 0) return; top = mx(top, bedTop);
+  const int n = w * d; bx0 = x0; bz0 = z0; bw = w; bd = d; bic = 1 / cell; f top = 0; int sunk = 0; for (int c = 0; c < n; c++) { UNDc[c] = 1e9f; OCNc[c] = 0; const f h = layerOf(c, perCell); top = mx(top, h); } if (top <= 0 && bedTop <= 0) return; const f high = top; top = mx(top, bedTop);
 #define over(A, act) { const int i0 = mx(0, (A[0] - x0) * bic), i1 = mn(w - 1, (A[3] - x0) * bic), j0 = mx(0, (A[2] - z0) * bic), j1 = mn(d - 1, (A[5] - z0) * bic); for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) { const int c = j * w + i; act } }
-  for (int b = 0; b < nb; b++) { if (!ST[b] || SI[b] < 0 || (FLAG[b] & 1)) continue; const f *A = AB[b]; if (A[1] > top) continue; const f lo = mx(0, A[1] - 0.005f); over(A, UNDc[c] = mn(UNDc[c], lo);) }
-  bedTop = 0; for (int c = 0; c < n; c++) { f h = share_ * HEAPc[c] / perCell; const f old = BEDc[c]; if (h > UNDc[c]) h = mx(UNDc[c], mn(old, h)); if (h < 0.03f) h = 0; UNDc[c] = old - h > 0.015f ? 1 : 0; if (old - h > 0.015f) sunk = 1; BEDc[c] = h; bedTop = mx(bedTop, h); }
+  for (int b = 0; b < nb; b++) { if (!ST[b] || SI[b] < 0 || (FLAG[b] & 1)) continue; const f *A = AB[b]; if (A[1] > top) continue; const f lo = mx(0, A[1] - 0.005f); over(A, UNDc[c] = mn(UNDc[c], lo);)
+    /* how much of it lies below the surface of the fines */ if (A[1] > high || dot(V[b], V[b]) > 0.4f) continue; const f vol = mn(1 / (IM[b] * 2400), 7.2f * HS[b][0] * HS[b][1] * HS[b][2]), ax_ = mx(cell, A[3] - A[0]), az_ = mx(cell, A[5] - A[2]), thick = vol / (ax_ * az_), tall = mx(0.03f, A[4] - A[1]); over(A, { const f in = cl((layerOf(c, perCell) - A[1]) / tall, 0, 1); OCNc[c] += thick * in; }) }
+  for (int c = 0; c < n; c++) { const f lim = 1.6f * HEAPc[c] / perCell + 0.02f; f o = OCNc[c]; if (o > lim) o = lim; OCCc[c] += 0.5f * (o - OCCc[c]); if (OCCc[c] < 0.004f) OCCc[c] = 0; }
+  bedTop = 0; for (int c = 0; c < n; c++) { f h = share_ * layerOf(c, perCell); const f old = BEDc[c]; if (h > UNDc[c]) h = mx(UNDc[c], mn(old, h)); if (h < 0.03f) h = 0; DRPc[c] = mx(0, DRPc[c] + old - h); /* many small steps count as well */ const int low = DRPc[c] > 0.02f; UNDc[c] = low; if (low) { sunk = 1; DRPc[c] = 0; } BEDc[c] = h; bedTop = mx(bedTop, h); }
   /* where it has slid away, what lay on it is loose */
   if (sunk) for (int b = 0; b < nb; b++) { if (ST[b] != FROZEN || AB[b][1] > top + 0.05f) continue; int hit = 0; over(AB[b], if (UNDc[c] > 0) hit = 1;) if (hit) thaw(b); }
 }
 /** Moves the n stones in the list for one step; returns how many still fly. x0, z0, w, d: the map; perCell: solid volume that fills a cell by 1 m. */
 EXPORT(grit) int grit(int n, f dt, f x0, f z0, int w, int d, f cell, f perCell, f solid, f talus, f g0, int hops) {
   nHop = nLay = 0; int left = 0; const f ic = 1 / cell;
-#define layerAt(c) (HEAPc[c] / perCell)
-#define highAt(c) (TOPc[c] + HEAPc[c] / perCell + STONEc[c])
+#define layerAt(c) layerOf(c, perCell)
+#define highAt(c) (TOPc[c] + layerAt(c) + STONEc[c])
   for (int j = 0; j < n; j++) {
     const int i = gL[j]; f *p = gP + 3 * i, *v = gV + 3 * i; const f s = gS[i]; v[1] -= g0 * dt; for (int k = 0; k < 3; k++) p[k] += v[k] * dt;
     const f fx = (p[0] - x0) * ic, fz = (p[2] - z0) * ic; const int ix = fx > 0 ? (int)fx : -1, iz = fz > 0 ? (int)fz : -1, c = ix < 1 || iz < 1 || ix >= w - 1 || iz >= d - 1 ? -1 : iz * w + ix; f g = 0;

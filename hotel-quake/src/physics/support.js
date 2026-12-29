@@ -92,6 +92,8 @@ export const Support = {
       else if (kind === INTO) { const n = [Math.floor(v / 65536) / 127.5 - 1, (Math.floor(v / 256) % 256) / 127.5 - 1, (v % 256) / 127.5 - 1]; into.push([B, a < this.bodies.length ? this.bodies[a] : null, b, [x, y, z], n]); }
       else if (kind === CRACK) { if (B.kind === KIND.PIECE) cracks.push([B, a, b, v]); }
     });
+    // what rests is looked at again and again, a few pieces per step: what carried it may have been ground away little by little
+    { const L = this.bodies, n = L.length; for (let k = 0, i = this.lookAt || 0; k < 60 && k < n; k++, i++) { const b = L[i % n]; this.lookAt = (i + 1) % n; if (b.state !== 5 || b.kind !== KIND.PIECE || b.tied?.size || b.slick) continue; if (this.R.x.air(b.id, 0.3) > 0.045) slip.push(b); } }
     for (const b of slip) { b.slick = true; this.R.MU[b.id] = 0.02; this.R.x.free(b.id); } this.breakUp(blows, cracks, squeezed); this.grindInto(into);
     const P = this.BP; for (const b of this.bodies) { if (b.state !== 1) { if (b.state === 4) this.followNode(b); continue; } const o = b.id * 7, y = P[o + 1]; if (b.counted && b.vel[0] ** 2 + b.vel[1] ** 2 + b.vel[2] ** 2 > 1) this.fast++; if (!(y > -3) || Math.abs(P[o]) > 280 || Math.abs(P[o + 2]) > 280) { if (b.kind === KIND.PIECE) this.heapMass += b.mass; this.removeBody(b); } }
   },

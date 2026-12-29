@@ -20,6 +20,28 @@ sliders. A random building can be drawn again from its seed.
 frequency slider is the hotel's own frequency. PS5 controller: left stick shoves, right stick sets amplitude and
 frequency, cross starts and stops, circle pauses, triangle changes camera.
 
+**First person.** The button beside the cameras puts you on the street. Walk through the whole hotel, up the stairs to the
+roof, and take it apart with a bazooka, a rocket launcher and C4, with or without an earthquake.
+
+| | Keyboard and mouse | PS5 controller | Touch |
+| --- | --- | --- | --- |
+| Move, look | WASD, mouse | left stick, right stick | thumb stick, drag |
+| Run, jump, crouch, fly | Shift, Space, Ctrl, F | push the stick, cross, circle, right stick click | push the stick, Jump, Fly |
+| Fire or plant, aim | left, right button | R2, L2 | Fire |
+| Weapon, pick up, set off | 1-3, E, R | triangle, square, L1 | Weapon, Pick up, Detonate |
+| Free the mouse, leave | M, Esc | options | Leave |
+
+C4 sticks to what you aim at and moves with it. The small plan shows every column on the floor, its charges and its damage.
+Charges go off all at once, one by one, or in order with 0 to 2 seconds between them. Power runs from 1 to 10 on a simple
+game scale; it says nothing about real explosives.
+
+**Game and Accurate.** Both use the same building solver and the same time step. Accurate works out every lump of concrete;
+a collapse then takes longer than it lasts, the page says so ("Calculating, 1/15 speed") and plays it back at normal speed
+when it is done. Game has fewer loose pieces, so that a collapse stays close to real time.
+
+**Performance.** Shows the frame rate and runs a stress test: C4 on all lobby columns of the standard 1970s hotel, then the
+worst earthquake. "Copy results" gives you the numbers as text.
+
 **Always there.** Stop, pause, reset, speed (1x to 0.05x), aftershock on the damaged hotel, and replay, which can be
 scrubbed and watched from any camera. Keys: space pauses, 1-6 pick a camera. The quality setting changes only the picture.
 
@@ -35,6 +57,11 @@ scrubbed and watched from any camera. Keys: space pauses, 1-6 pick a camera. The
 | Damage, collapse, floors landing on floors | `src/physics/sim.js` |
 | Cutting broken parts, bars that hold them, breaking by impact | `src/physics/fragments.js`, `poly.js` |
 | Small pieces, granular layer, room contents, weight ledger | `src/physics/rubble.js` |
+| Solver for loose concrete in C: contacts, friction, bars, what is held up | `native/rigid.c`, `src/physics/rigid.js`, `support.js` |
+| Several processor cores with the same result as one | `src/physics/crew.js` |
+| Grain, cracks by weight and by blows, lumps on their bars | `src/physics/breaking.js` |
+| Blasts and charges | `src/physics/blast.js` |
+| Walking, weapons, the inside of the hotel near you | `src/player/` |
 | Carved concrete, bent members, bars | `src/view/rcfield.js`, `rcmember.js`, `members.js`, `pieces.js` |
 | Rubble, settled dust, loose objects | `src/view/rubbleview.js`, `dust.js`, `things.js` |
 | Test bench | `src/bench/`, `src/physics/bench.js` |
@@ -47,14 +74,23 @@ diagonal crack and slides along it. Joint blocks shear, crack in an X, crumble a
 **Breaking.** Concrete is a solid from which the solver's damage carves material. When a member breaks, that shape is cut
 along its crack, and the parts stay tied by the bars that still hold. Pieces break again by the energy of each impact.
 
-**Rubble.** Large pieces are rigid bodies. Pieces of 8 to 45 cm fly on curves that are sent once, so tens of thousands
-are cheap and a replay is exact. Finer material is a layer that keeps its volume and slides at 35 degrees. A ledger
+**Resting.** A piece may only rest when the forces that carry it lead down to something firm: the ground, a floor that stands
+still, or pieces that are themselves held up. When a support goes, everything on it falls at once.
+
+**Blasts.** A pulse of pressure goes outward, fades with distance and is mostly stopped by walls and floors. It acts as a push on
+members, joints, floors, walls, windows and loose things; the damage model decides what breaks. Close by, concrete is
+crushed and thrown out along its grain, and the bars stay.
+
+**Rubble.** Large pieces are rigid bodies. Pieces of 10 to 45 cm fly on curves that are sent once, so tens of thousands
+are cheap and a replay is exact. Finer material is a layer that fills the
+room between the pieces, carries what falls on it, and slides at 29 degrees. A ledger
 follows every kilogram. A floor comes down until the concrete that really lies under it holds it: each piece carries no
 more than what makes it punch through the slab, and the landing speed has to be used up first. Pieces at rest are frozen and wake when something disturbs them.
 
 The solver steps explicitly in a Web Worker, with a time step taken from the stiffest part of the building (0.5 ms for
 the two standard hotels). If the computer cannot keep up, the simulation runs slower than real time and says so; the
-step never grows. A full collapse is the heaviest moment and can run ten or more times slower than real time.
+step never grows. How to put the page on a website, and
+the two headers that let several cores work on it, is in `docs/upload.md`.
 
 ## Building and checking
 

@@ -96,8 +96,8 @@ class App {
   setPhysics(mode) { this.physicsMode = mode; this.send('mode', { value: mode }); this.ui.physics(mode); }
   /** What was calculated slowly is played back at normal speed once everything has come to rest. */
   playBack(v, d) {
-    const t = v.head[0]; if (this.replay || this.stress.on || d.physics !== 'accurate') { this.slowFrom = undefined; return; } if (d.running && d.rate < 0.75 && (d.collapsed || d.mode === 'record')) this.slowFrom ??= Math.max(this.rec.start, (this.eventAt ?? t) - 0.6);
-    if (this.slowFrom === undefined || !d.settled || t < this.slowFrom + 2) return; const from = Math.max(this.rec.start, this.slowFrom); this.slowFrom = undefined; if (!d.collapsed && d.rate > 0.5) return; this.showing = true; this.enterReplay(); this.seek(from); this.ui.toast('Finished. This is what it looked like at normal speed.');
+    const t = v.head[0]; if (this.replay || this.stress.on || d.physics !== 'accurate') { this.slowFrom = undefined; return; } if (t < (this.shownTo ?? 0)) this.shownTo = 0; if (d.running && !d.settled && d.rate < 0.75 && (d.collapsed || d.mode === 'record')) this.slowFrom ??= Math.max(this.rec.start, this.shownTo ?? 0, (this.eventAt ?? t) - 0.6);
+    if (this.slowFrom === undefined || !d.settled || t < this.slowFrom + 2) return; const from = Math.max(this.rec.start, this.slowFrom); this.slowFrom = undefined; this.shownTo = t; /* once is enough */ if (!d.collapsed && d.rate > 0.5) return; this.showing = true; this.enterReplay(); this.seek(from); this.ui.toast('Finished. This is what it looked like at normal speed.');
   }
   buildHotel(d) {
     if (this.hotel) { this.world.remove(this.hotel.group, this.bodies.group, this.fixGroup); this.hotel.dispose(); }

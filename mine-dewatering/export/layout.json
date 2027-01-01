@@ -1,0 +1,5291 @@
+{
+ "units": "metres in Blender, centimetres in Unreal",
+ "slots": {
+  "M_Overburden_Soil": "weathered soil and clay above the first bench, natural surface",
+  "M_Interburden_Rock": "mudstone / sandstone between the seams, exposed bench faces",
+  "M_Coal_Seam": "coal seams in the bench faces, coal lumps",
+  "M_Haul_Road_Gravel": "berm surfaces, ramps and pit floor",
+  "M_Sump_Mud": "sump walls and floor, trench beds",
+  "M_Riprap_Rock": "armour stone at chutes and outfall",
+  "M_Water_Surface": "sump water plane",
+  "M_Concrete_Pad": "pads, sleepers, anchor blocks, headwalls, channel liners",
+  "M_Rusted_Steel": "steel pipe, flanges, bends, exhaust",
+  "M_Painted_Steel": "pump canopy, priming tank, pump bearing frame",
+  "M_Painted_Steel_Dark": "pump base / fuel cell, tow skid, trestles",
+  "M_Galvanized_Steel": "bolts, backing rings, gratings, brackets, culverts",
+  "M_Stainless_Steel": "strainer, control cabinet, hose clamps",
+  "M_Cast_Iron": "pump volute, valve bodies",
+  "M_Bare_Steel": "shafts, wear plates, chains, polished parts",
+  "M_Engine_Paint": "diesel engine castings",
+  "M_Radiator_Core": "radiator fins and screens",
+  "M_Brass_Fitting": "small fittings, gauge stems",
+  "M_Safety_Paint": "handrails, handwheels, fire extinguisher, E-stop",
+  "M_HDPE_Pipe": "HDPE pipe, stub ends, floats",
+  "M_Rubber_Hose": "suction hose, coolant, fuel and vacuum hoses, gaskets, belts",
+  "M_Black_Plastic": "caps, filter bowls, cable conduit, knobs",
+  "M_Glass": "gauge glass, lamp lens, display",
+  "M_Gauge_Face": "gauge dials, name plates"
+ },
+ "instances": [
+  {
+   "name": "SM_MinePit_Terrain_N_i01",
+   "asset": "SM_MinePit_Terrain_N",
+   "folder": "Terrain",
+   "location_m": [
+    0.0,
+    57.63191,
+    -8.0
+   ],
+   "ue_location_cm": [
+    0.0,
+    -5763.191,
+    -800.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_MinePit_Terrain_NE_i01",
+   "asset": "SM_MinePit_Terrain_NE",
+   "folder": "Terrain",
+   "location_m": [
+    65.0,
+    46.0,
+    -8.0
+   ],
+   "ue_location_cm": [
+    6500.0,
+    -4600.0,
+    -800.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_MinePit_Terrain_SE_i01",
+   "asset": "SM_MinePit_Terrain_SE",
+   "folder": "Terrain",
+   "location_m": [
+    65.0,
+    -46.0,
+    -8.0
+   ],
+   "ue_location_cm": [
+    6500.0,
+    4600.0,
+    -800.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_MinePit_Terrain_S_i01",
+   "asset": "SM_MinePit_Terrain_S",
+   "folder": "Terrain",
+   "location_m": [
+    0.0,
+    -57.68087,
+    -8.0
+   ],
+   "ue_location_cm": [
+    0.0,
+    5768.087,
+    -800.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_MinePit_Terrain_SW_i01",
+   "asset": "SM_MinePit_Terrain_SW",
+   "folder": "Terrain",
+   "location_m": [
+    -65.0,
+    -46.0,
+    -8.0
+   ],
+   "ue_location_cm": [
+    -6500.0,
+    4600.0,
+    -800.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_MinePit_Terrain_NW_i01",
+   "asset": "SM_MinePit_Terrain_NW",
+   "folder": "Terrain",
+   "location_m": [
+    -65.0,
+    46.0,
+    -8.0
+   ],
+   "ue_location_cm": [
+    -6500.0,
+    -4600.0,
+    -800.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_MinePit_Terrain_Floor_i01",
+   "asset": "SM_MinePit_Terrain_Floor",
+   "folder": "Terrain",
+   "location_m": [
+    -0.0788,
+    0.09248,
+    -6.0
+   ],
+   "ue_location_cm": [
+    -7.88,
+    -9.248,
+    -600.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_Sump_Water_i01",
+   "asset": "SM_Sump_Water",
+   "folder": "Terrain",
+   "location_m": [
+    4.0,
+    -10.0,
+    -1.8
+   ],
+   "ue_location_cm": [
+    400.0,
+    1000.0,
+    -180.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_ConcretePad_Pump_i01",
+   "asset": "SM_ConcretePad_Pump",
+   "folder": "PumpStation/Pump_A",
+   "location_m": [
+    -4.1,
+    3.5,
+    0.0
+   ],
+   "ue_location_cm": [
+    -410.0,
+    -350.0,
+    0.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_DewateringPump_01_i01",
+   "asset": "SM_DewateringPump_01",
+   "folder": "PumpStation/Pump_A",
+   "location_m": [
+    -4.15829,
+    2.68847,
+    0.25
+   ],
+   "ue_location_cm": [
+    -415.829,
+    -268.847,
+    25.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_PumpWalkway_Side_i01",
+   "asset": "SM_PumpWalkway_Side",
+   "folder": "PumpStation/Pump_A",
+   "location_m": [
+    -2.77,
+    3.00675,
+    0.27
+   ],
+   "ue_location_cm": [
+    -277.0,
+    -300.675,
+    27.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_SuctionHose_DN350_50deg_i01",
+   "asset": "SM_SuctionHose_DN350_50deg",
+   "folder": "PumpStation/Pump_A",
+   "location_m": [
+    -4.5,
+    -2.16974,
+    0.84931
+   ],
+   "ue_location_cm": [
+    -450.0,
+    216.974,
+    84.931
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_3m_i01",
+   "asset": "SM_PipeSegment_Straight_Steel_3m",
+   "folder": "PumpStation/Pump_A",
+   "location_m": [
+    -4.5,
+    -3.91047,
+    -0.30563
+   ],
+   "ue_location_cm": [
+    -450.0,
+    391.047,
+    -30.563
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    -50.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_1m_i01",
+   "asset": "SM_PipeSegment_Straight_Steel_1m",
+   "folder": "PumpStation/Pump_A",
+   "location_m": [
+    -4.5,
+    -5.19604,
+    -1.83772
+   ],
+   "ue_location_cm": [
+    -450.0,
+    519.604,
+    -183.772
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    -50.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_IntakeStrainer_DN350_i01",
+   "asset": "SM_IntakeStrainer_DN350",
+   "folder": "PumpStation/Pump_A",
+   "location_m": [
+    -4.5,
+    -5.85,
+    -2.80195
+   ],
+   "ue_location_cm": [
+    -450.0,
+    585.0,
+    -280.195
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    -50.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_SuctionFloat_Raft_i01",
+   "asset": "SM_SuctionFloat_Raft",
+   "folder": "PumpStation/Pump_A",
+   "location_m": [
+    -4.5,
+    -5.50379,
+    -2.26843
+   ],
+   "ue_location_cm": [
+    -450.0,
+    550.379,
+    -226.843
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_FlowMeter_DN350_i01",
+   "asset": "SM_FlowMeter_DN350",
+   "folder": "PumpStation/Pump_A",
+   "location_m": [
+    -3.1,
+    5.681,
+    0.74
+   ],
+   "ue_location_cm": [
+    -310.0,
+    -568.1,
+    74.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_HDPE_3m_i01",
+   "asset": "SM_PipeSegment_Straight_HDPE_3m",
+   "folder": "PumpStation/Pump_A",
+   "location_m": [
+    -3.1,
+    7.456,
+    0.74
+   ],
+   "ue_location_cm": [
+    -310.0,
+    -745.6,
+    74.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Steel_H1000_i01",
+   "asset": "SM_PipeSupport_Steel_H1000",
+   "folder": "PumpStation/Pump_A",
+   "location_m": [
+    -3.1,
+    7.856,
+    0.0
+   ],
+   "ue_location_cm": [
+    -310.0,
+    -785.6,
+    0.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_ConcretePad_Pump_i02",
+   "asset": "SM_ConcretePad_Pump",
+   "folder": "PumpStation/Pump_B",
+   "location_m": [
+    1.9,
+    3.5,
+    0.0
+   ],
+   "ue_location_cm": [
+    190.0,
+    -350.0,
+    0.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_DewateringPump_01_i02",
+   "asset": "SM_DewateringPump_01",
+   "folder": "PumpStation/Pump_B",
+   "location_m": [
+    1.84171,
+    2.68847,
+    0.25
+   ],
+   "ue_location_cm": [
+    184.171,
+    -268.847,
+    25.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_PumpWalkway_Side_i02",
+   "asset": "SM_PumpWalkway_Side",
+   "folder": "PumpStation/Pump_B",
+   "location_m": [
+    3.23,
+    3.00675,
+    0.27
+   ],
+   "ue_location_cm": [
+    323.0,
+    -300.675,
+    27.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_SuctionHose_DN350_50deg_i02",
+   "asset": "SM_SuctionHose_DN350_50deg",
+   "folder": "PumpStation/Pump_B",
+   "location_m": [
+    1.5,
+    -2.16974,
+    0.84931
+   ],
+   "ue_location_cm": [
+    150.0,
+    216.974,
+    84.931
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_3m_i02",
+   "asset": "SM_PipeSegment_Straight_Steel_3m",
+   "folder": "PumpStation/Pump_B",
+   "location_m": [
+    1.5,
+    -3.91047,
+    -0.30563
+   ],
+   "ue_location_cm": [
+    150.0,
+    391.047,
+    -30.563
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    -50.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_1m_i02",
+   "asset": "SM_PipeSegment_Straight_Steel_1m",
+   "folder": "PumpStation/Pump_B",
+   "location_m": [
+    1.5,
+    -5.19604,
+    -1.83772
+   ],
+   "ue_location_cm": [
+    150.0,
+    519.604,
+    -183.772
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    -50.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_IntakeStrainer_DN350_i02",
+   "asset": "SM_IntakeStrainer_DN350",
+   "folder": "PumpStation/Pump_B",
+   "location_m": [
+    1.5,
+    -5.85,
+    -2.80195
+   ],
+   "ue_location_cm": [
+    150.0,
+    585.0,
+    -280.195
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    -50.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_SuctionFloat_Raft_i02",
+   "asset": "SM_SuctionFloat_Raft",
+   "folder": "PumpStation/Pump_B",
+   "location_m": [
+    1.5,
+    -5.50379,
+    -2.26843
+   ],
+   "ue_location_cm": [
+    150.0,
+    550.379,
+    -226.843
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_FlowMeter_DN350_i02",
+   "asset": "SM_FlowMeter_DN350",
+   "folder": "PumpStation/Pump_B",
+   "location_m": [
+    2.9,
+    5.681,
+    0.74
+   ],
+   "ue_location_cm": [
+    290.0,
+    -568.1,
+    74.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_HDPE_3m_i02",
+   "asset": "SM_PipeSegment_Straight_HDPE_3m",
+   "folder": "PumpStation/Pump_B",
+   "location_m": [
+    2.9,
+    7.456,
+    0.74
+   ],
+   "ue_location_cm": [
+    290.0,
+    -745.6,
+    74.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Steel_H1000_i02",
+   "asset": "SM_PipeSupport_Steel_H1000",
+   "folder": "PumpStation/Pump_B",
+   "location_m": [
+    2.9,
+    7.856,
+    0.0
+   ],
+   "ue_location_cm": [
+    290.0,
+    -785.6,
+    0.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_ValveManifold_2x350_i01",
+   "asset": "SM_ValveManifold_2x350",
+   "folder": "PumpStation",
+   "location_m": [
+    -0.04501,
+    10.24476,
+    0.0
+   ],
+   "ue_location_cm": [
+    -4.501,
+    -1024.476,
+    0.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_SumpLevelStaff_i01",
+   "asset": "SM_SumpLevelStaff",
+   "folder": "PumpStation",
+   "location_m": [
+    -1.5,
+    -7.25,
+    -6.0
+   ],
+   "ue_location_cm": [
+    -150.0,
+    725.0,
+    -600.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_6m_i01",
+   "asset": "SM_PipeSegment_Straight_Steel_6m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -6.6,
+    10.006,
+    0.74
+   ],
+   "ue_location_cm": [
+    -660.0,
+    -1000.6,
+    74.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    180.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_1m_i03",
+   "asset": "SM_PipeSegment_Straight_Steel_1m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -10.1,
+    10.006,
+    0.74
+   ],
+   "ue_location_cm": [
+    -1010.0,
+    -1000.6,
+    74.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    180.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Steel_H1000_i03",
+   "asset": "SM_PipeSupport_Steel_H1000",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -4.7,
+    10.006,
+    0.0
+   ],
+   "ue_location_cm": [
+    -470.0,
+    -1000.6,
+    0.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    180.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Steel_H1000_i04",
+   "asset": "SM_PipeSupport_Steel_H1000",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -7.0,
+    10.006,
+    0.0
+   ],
+   "ue_location_cm": [
+    -700.0,
+    -1000.6,
+    0.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    180.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Steel_H1000_i05",
+   "asset": "SM_PipeSupport_Steel_H1000",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -10.1,
+    10.006,
+    0.0
+   ],
+   "ue_location_cm": [
+    -1010.0,
+    -1000.6,
+    0.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    180.0
+   ]
+  },
+  {
+   "name": "SM_PipeElbow_Steel_90deg_i01",
+   "asset": "SM_PipeElbow_Steel_90deg",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.105,
+    10.251,
+    1.26
+   ],
+   "ue_location_cm": [
+    -1110.5,
+    -1025.1,
+    126.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    180.0,
+    0.0,
+    180.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_6m_i02",
+   "asset": "SM_PipeSegment_Straight_Steel_6m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    13.756,
+    0.74
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -1375.6,
+    74.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_6m_i03",
+   "asset": "SM_PipeSegment_Straight_Steel_6m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    19.756,
+    0.74
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -1975.6,
+    74.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Steel_H1000_i06",
+   "asset": "SM_PipeSupport_Steel_H1000",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    11.656,
+    0.0
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -1165.6,
+    0.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Steel_H1000_i07",
+   "asset": "SM_PipeSupport_Steel_H1000",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    13.756,
+    0.0
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -1375.6,
+    0.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Steel_H1000_i08",
+   "asset": "SM_PipeSupport_Steel_H1000",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    15.856,
+    0.0
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -1585.6,
+    0.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Steel_H1000_i09",
+   "asset": "SM_PipeSupport_Steel_H1000",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    17.656,
+    0.0
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -1765.6,
+    0.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Steel_H1000_i10",
+   "asset": "SM_PipeSupport_Steel_H1000",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    20.256,
+    0.0
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -2025.6,
+    0.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeElbow_Steel_65deg_i01",
+   "asset": "SM_PipeElbow_Steel_65deg",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.61,
+    23.23988,
+    1.15608
+   ],
+   "ue_location_cm": [
+    -1161.0,
+    -2323.988,
+    115.608
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    90.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_6m_i04",
+   "asset": "SM_PipeSegment_Straight_Steel_6m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    24.99499,
+    4.0776
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -2499.499,
+    407.76
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_3m_i03",
+   "asset": "SM_PipeSegment_Straight_Steel_3m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    26.89677,
+    8.15599
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -2689.677,
+    815.599
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_0p45m_i01",
+   "asset": "SM_PipeSegment_Straight_Steel_0p45m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    27.62579,
+    9.71937
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -2762.579,
+    971.937
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i01",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    24.37032,
+    2.0518
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -2437.032,
+    205.18
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i02",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    25.25782,
+    3.95504
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -2525.782,
+    395.504
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i03",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    26.14532,
+    5.85829
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -2614.532,
+    585.829
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i04",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    26.90603,
+    7.48964
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -2690.603,
+    748.964
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i05",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    27.49769,
+    8.75848
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -2749.769,
+    875.848
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeElbow_Steel_65deg_i02",
+   "asset": "SM_PipeElbow_Steel_65deg",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.09,
+    27.83119,
+    10.40575
+   ],
+   "ue_location_cm": [
+    -1109.0,
+    -2783.119,
+    1040.575
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -90.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSpool_AirValve_i01",
+   "asset": "SM_PipeSpool_AirValve",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.3625,
+    28.47073,
+    10.24173
+   ],
+   "ue_location_cm": [
+    -1136.25,
+    -2847.073,
+    1024.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_2m_i01",
+   "asset": "SM_PipeSegment_Straight_Steel_2m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    29.72073,
+    10.24173
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -2972.073,
+    1024.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeAnchorBlock_Concrete_i01",
+   "asset": "SM_PipeAnchorBlock_Concrete",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.35,
+    29.67073,
+    10.00173
+   ],
+   "ue_location_cm": [
+    -1135.0,
+    -2967.073,
+    1000.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeElbow_Steel_90deg_i02",
+   "asset": "SM_PipeElbow_Steel_90deg",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -11.105,
+    31.22573,
+    10.76173
+   ],
+   "ue_location_cm": [
+    -1110.5,
+    -3122.573,
+    1076.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    180.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Flex_HDPE_12m_A_i01",
+   "asset": "SM_PipeSegment_Flex_HDPE_12m_A",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -4.6,
+    31.59868,
+    10.24173
+   ],
+   "ue_location_cm": [
+    -460.0,
+    -3159.868,
+    1024.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_HDPE_6m_i01",
+   "asset": "SM_PipeSegment_Straight_HDPE_6m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    4.4,
+    31.47073,
+    10.24173
+   ],
+   "ue_location_cm": [
+    440.0,
+    -3147.073,
+    1024.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i01",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -9.6,
+    31.48442,
+    10.00173
+   ],
+   "ue_location_cm": [
+    -960.0,
+    -3148.442,
+    1000.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -2.09466
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i02",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -7.2,
+    31.66568,
+    10.00173
+   ],
+   "ue_location_cm": [
+    -720.0,
+    -3166.568,
+    1000.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -5.25769
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i03",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -4.6,
+    31.81073,
+    10.00173
+   ],
+   "ue_location_cm": [
+    -460.0,
+    -3181.073,
+    1000.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i04",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    -2.0,
+    31.66568,
+    10.00173
+   ],
+   "ue_location_cm": [
+    -200.0,
+    -3166.568,
+    1000.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    5.25769
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i05",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    0.4,
+    31.48442,
+    10.00173
+   ],
+   "ue_location_cm": [
+    40.0,
+    -3148.442,
+    1000.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    2.09466
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i06",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    2.4,
+    31.47073,
+    10.00173
+   ],
+   "ue_location_cm": [
+    240.0,
+    -3147.073,
+    1000.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i07",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    4.4,
+    31.47073,
+    10.00173
+   ],
+   "ue_location_cm": [
+    440.0,
+    -3147.073,
+    1000.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i08",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    6.4,
+    31.47073,
+    10.00173
+   ],
+   "ue_location_cm": [
+    640.0,
+    -3147.073,
+    1000.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_PipeElbow_Steel_90deg_i03",
+   "asset": "SM_PipeElbow_Steel_90deg",
+   "folder": "DischargePipeline",
+   "location_m": [
+    7.905,
+    31.71573,
+    10.24173
+   ],
+   "ue_location_cm": [
+    790.5,
+    -3171.573,
+    1024.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_3m_i04",
+   "asset": "SM_PipeSegment_Straight_Steel_3m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    33.72073,
+    10.24173
+   ],
+   "ue_location_cm": [
+    815.0,
+    -3372.073,
+    1024.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_2m_i02",
+   "asset": "SM_PipeSegment_Straight_Steel_2m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    36.22073,
+    10.24173
+   ],
+   "ue_location_cm": [
+    815.0,
+    -3622.073,
+    1024.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeAnchorBlock_Concrete_i02",
+   "asset": "SM_PipeAnchorBlock_Concrete",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    34.37073,
+    10.00173
+   ],
+   "ue_location_cm": [
+    815.0,
+    -3437.073,
+    1000.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i09",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    32.97073,
+    10.00173
+   ],
+   "ue_location_cm": [
+    815.0,
+    -3297.073,
+    1000.173
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeElbow_Steel_65deg_i03",
+   "asset": "SM_PipeElbow_Steel_65deg",
+   "folder": "DischargePipeline",
+   "location_m": [
+    7.89,
+    37.70461,
+    10.65781
+   ],
+   "ue_location_cm": [
+    789.0,
+    -3770.461,
+    1065.781
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    90.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_6m_i05",
+   "asset": "SM_PipeSegment_Straight_Steel_6m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    39.45972,
+    13.57933
+   ],
+   "ue_location_cm": [
+    815.0,
+    -3945.972,
+    1357.933
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_3m_i05",
+   "asset": "SM_PipeSegment_Straight_Steel_3m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    41.3615,
+    17.65772
+   ],
+   "ue_location_cm": [
+    815.0,
+    -4136.15,
+    1765.772
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_1m_i04",
+   "asset": "SM_PipeSegment_Straight_Steel_1m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    42.20674,
+    19.47034
+   ],
+   "ue_location_cm": [
+    815.0,
+    -4220.674,
+    1947.034
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i06",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    38.83505,
+    11.55353
+   ],
+   "ue_location_cm": [
+    815.0,
+    -3883.505,
+    1155.353
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i07",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    39.72255,
+    13.45678
+   ],
+   "ue_location_cm": [
+    815.0,
+    -3972.255,
+    1345.678
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i08",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    40.61005,
+    15.36002
+   ],
+   "ue_location_cm": [
+    815.0,
+    -4061.005,
+    1536.002
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i09",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    41.37076,
+    16.99138
+   ],
+   "ue_location_cm": [
+    815.0,
+    -4137.076,
+    1699.138
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i10",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    41.92016,
+    18.16958
+   ],
+   "ue_location_cm": [
+    815.0,
+    -4192.016,
+    1816.958
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i11",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    42.46957,
+    19.34778
+   ],
+   "ue_location_cm": [
+    815.0,
+    -4246.957,
+    1934.778
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeElbow_Steel_65deg_i04",
+   "asset": "SM_PipeElbow_Steel_65deg",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.41,
+    42.52836,
+    20.40595
+   ],
+   "ue_location_cm": [
+    841.0,
+    -4252.836,
+    2040.595
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -90.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSpool_AirValve_i02",
+   "asset": "SM_PipeSpool_AirValve",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.1375,
+    43.1679,
+    20.24193
+   ],
+   "ue_location_cm": [
+    813.75,
+    -4316.79,
+    2024.193
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_HDPE_6m_i02",
+   "asset": "SM_PipeSegment_Straight_HDPE_6m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    46.4179,
+    20.24193
+   ],
+   "ue_location_cm": [
+    815.0,
+    -4641.79,
+    2024.193
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_2m_i03",
+   "asset": "SM_PipeSegment_Straight_Steel_2m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    50.4179,
+    20.24193
+   ],
+   "ue_location_cm": [
+    815.0,
+    -5041.79,
+    2024.193
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeAnchorBlock_Concrete_i03",
+   "asset": "SM_PipeAnchorBlock_Concrete",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    44.3679,
+    20.00193
+   ],
+   "ue_location_cm": [
+    815.0,
+    -4436.79,
+    2000.193
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i10",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    46.5179,
+    20.00193
+   ],
+   "ue_location_cm": [
+    815.0,
+    -4651.79,
+    2000.193
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i11",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    48.6179,
+    20.00193
+   ],
+   "ue_location_cm": [
+    815.0,
+    -4861.79,
+    2000.193
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeElbow_Steel_65deg_i05",
+   "asset": "SM_PipeElbow_Steel_65deg",
+   "folder": "DischargePipeline",
+   "location_m": [
+    7.89,
+    51.90178,
+    20.65801
+   ],
+   "ue_location_cm": [
+    789.0,
+    -5190.178,
+    2065.801
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    90.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_6m_i06",
+   "asset": "SM_PipeSegment_Straight_Steel_6m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    53.65689,
+    23.57953
+   ],
+   "ue_location_cm": [
+    815.0,
+    -5365.689,
+    2357.953
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_3m_i06",
+   "asset": "SM_PipeSegment_Straight_Steel_3m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    55.55867,
+    27.65792
+   ],
+   "ue_location_cm": [
+    815.0,
+    -5555.867,
+    2765.792
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_Steel_1m_i05",
+   "asset": "SM_PipeSegment_Straight_Steel_1m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    56.40391,
+    29.47054
+   ],
+   "ue_location_cm": [
+    815.0,
+    -5640.391,
+    2947.054
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i12",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    53.03222,
+    21.55373
+   ],
+   "ue_location_cm": [
+    815.0,
+    -5303.222,
+    2155.373
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i13",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    53.91972,
+    23.45698
+   ],
+   "ue_location_cm": [
+    815.0,
+    -5391.972,
+    2345.698
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i14",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    54.80722,
+    25.36022
+   ],
+   "ue_location_cm": [
+    815.0,
+    -5480.722,
+    2536.022
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i15",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    55.56793,
+    26.99158
+   ],
+   "ue_location_cm": [
+    815.0,
+    -5556.793,
+    2699.158
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i16",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    56.11733,
+    28.16978
+   ],
+   "ue_location_cm": [
+    815.0,
+    -5611.733,
+    2816.978
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_FaceAnchor_i17",
+   "asset": "SM_PipeSupport_FaceAnchor",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    56.66674,
+    29.34798
+   ],
+   "ue_location_cm": [
+    815.0,
+    -5666.674,
+    2934.798
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeElbow_Steel_65deg_i06",
+   "asset": "SM_PipeElbow_Steel_65deg",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.41,
+    56.72553,
+    30.40615
+   ],
+   "ue_location_cm": [
+    841.0,
+    -5672.553,
+    3040.615
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -90.0,
+    65.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSpool_AirValve_i03",
+   "asset": "SM_PipeSpool_AirValve",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.1375,
+    57.36507,
+    30.24213
+   ],
+   "ue_location_cm": [
+    813.75,
+    -5736.507,
+    3024.213
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Flex_HDPE_12m_B_i01",
+   "asset": "SM_PipeSegment_Flex_HDPE_12m_B",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15,
+    63.61507,
+    30.24213
+   ],
+   "ue_location_cm": [
+    815.0,
+    -6361.507,
+    3024.213
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeAnchorBlock_Concrete_i04",
+   "asset": "SM_PipeAnchorBlock_Concrete",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.14598,
+    58.56507,
+    30.00213
+   ],
+   "ue_location_cm": [
+    814.598,
+    -5856.507,
+    3000.213
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.98595
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i12",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.05292,
+    60.11507,
+    30.00213
+   ],
+   "ue_location_cm": [
+    805.292,
+    -6011.507,
+    3000.213
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -95.40405
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i13",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.13294,
+    63.51507,
+    30.00213
+   ],
+   "ue_location_cm": [
+    813.294,
+    -6351.507,
+    3000.213
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -80.35361
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i14",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.33349,
+    66.11507,
+    30.00213
+   ],
+   "ue_location_cm": [
+    833.349,
+    -6611.507,
+    3000.213
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -93.50478
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i15",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.15322,
+    68.71507,
+    30.00213
+   ],
+   "ue_location_cm": [
+    815.322,
+    -6871.507,
+    3000.213
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.85603
+   ]
+  },
+  {
+   "name": "SM_PipeElbow_HDPE_90deg_i01",
+   "asset": "SM_PipeElbow_HDPE_90deg",
+   "folder": "DischargePipeline",
+   "location_m": [
+    8.52,
+    70.24507,
+    30.76213
+   ],
+   "ue_location_cm": [
+    852.0,
+    -7024.507,
+    3076.213
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    180.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_PipeSegment_Straight_HDPE_3m_i03",
+   "asset": "SM_PipeSegment_Straight_HDPE_3m",
+   "folder": "DischargePipeline",
+   "location_m": [
+    10.65,
+    70.61507,
+    30.24213
+   ],
+   "ue_location_cm": [
+    1065.0,
+    -7061.507,
+    3024.213
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_PipeSupport_Concrete_H500_i16",
+   "asset": "SM_PipeSupport_Concrete_H500",
+   "folder": "DischargePipeline",
+   "location_m": [
+    10.65,
+    70.61507,
+    30.00213
+   ],
+   "ue_location_cm": [
+    1065.0,
+    -7061.507,
+    3000.213
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_DischargeOutfall_Headwall_i01",
+   "asset": "SM_DischargeOutfall_Headwall",
+   "folder": "Drainage/Outfall",
+   "location_m": [
+    14.775,
+    70.61507,
+    27.85213
+   ],
+   "ue_location_cm": [
+    1477.5,
+    -7061.507,
+    2785.213
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_DrainChute_CMP_Bench10m_i01",
+   "asset": "SM_DrainChute_CMP_Bench10m",
+   "folder": "Drainage/Chutes",
+   "location_m": [
+    17.55,
+    40.61911,
+    9.48674
+   ],
+   "ue_location_cm": [
+    1755.0,
+    -4061.911,
+    948.674
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_DrainChute_CMP_Bench10m_i02",
+   "asset": "SM_DrainChute_CMP_Bench10m",
+   "folder": "Drainage/Chutes",
+   "location_m": [
+    12.6,
+    25.92204,
+    -0.51326
+   ],
+   "ue_location_cm": [
+    1260.0,
+    -2592.204,
+    -51.326
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_DrainChannel_Outlet_i01",
+   "asset": "SM_DrainChannel_Outlet",
+   "folder": "Drainage/FloorChannel",
+   "location_m": [
+    9.5,
+    -2.2025,
+    -1.22325
+   ],
+   "ue_location_cm": [
+    950.0,
+    220.25,
+    -122.325
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_DrainChannel_Straight_4m_i01",
+   "asset": "SM_DrainChannel_Straight_4m",
+   "folder": "Drainage/FloorChannel",
+   "location_m": [
+    9.5,
+    0.55,
+    -0.845
+   ],
+   "ue_location_cm": [
+    950.0,
+    -55.0,
+    -84.5
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_DrainChannel_Straight_4m_i02",
+   "asset": "SM_DrainChannel_Straight_4m",
+   "folder": "Drainage/FloorChannel",
+   "location_m": [
+    9.5,
+    4.55,
+    -0.833
+   ],
+   "ue_location_cm": [
+    950.0,
+    -455.0,
+    -83.3
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_DrainChannel_Straight_4m_i03",
+   "asset": "SM_DrainChannel_Straight_4m",
+   "folder": "Drainage/FloorChannel",
+   "location_m": [
+    9.5,
+    8.55,
+    -0.821
+   ],
+   "ue_location_cm": [
+    950.0,
+    -855.0,
+    -82.1
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_DrainChannel_Straight_4m_i04",
+   "asset": "SM_DrainChannel_Straight_4m",
+   "folder": "Drainage/FloorChannel",
+   "location_m": [
+    9.5,
+    12.55,
+    -0.809
+   ],
+   "ue_location_cm": [
+    950.0,
+    -1255.0,
+    -80.9
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_DrainChannel_Straight_4m_i05",
+   "asset": "SM_DrainChannel_Straight_4m",
+   "folder": "Drainage/FloorChannel",
+   "location_m": [
+    9.5,
+    16.55,
+    -0.797
+   ],
+   "ue_location_cm": [
+    950.0,
+    -1655.0,
+    -79.7
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_DrainChannel_Straight_2m_i01",
+   "asset": "SM_DrainChannel_Straight_2m",
+   "folder": "Drainage/FloorChannel",
+   "location_m": [
+    9.5,
+    19.55,
+    -0.788
+   ],
+   "ue_location_cm": [
+    950.0,
+    -1955.0,
+    -78.8
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_Culvert_CMP450_12m_i01",
+   "asset": "SM_Culvert_CMP450_12m",
+   "folder": "Drainage/Culverts",
+   "location_m": [
+    32.40802,
+    65.86625,
+    28.42542
+   ],
+   "ue_location_cm": [
+    3240.802,
+    -6586.625,
+    2842.542
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -38.72047
+   ]
+  },
+  {
+   "name": "SM_Culvert_CMP450_12m_i02",
+   "asset": "SM_Culvert_CMP450_12m",
+   "folder": "Drainage/Culverts",
+   "location_m": [
+    69.14786,
+    -1.8103,
+    18.5501
+   ],
+   "ue_location_cm": [
+    6914.786,
+    181.03,
+    1855.01
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    40.32375
+   ]
+  },
+  {
+   "name": "SM_Culvert_CMP450_12m_i03",
+   "asset": "SM_Culvert_CMP450_12m",
+   "folder": "Drainage/Culverts",
+   "location_m": [
+    -13.61194,
+    -40.84635,
+    8.76171
+   ],
+   "ue_location_cm": [
+    -1361.194,
+    4084.635,
+    876.171
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    136.78427
+   ]
+  },
+  {
+   "name": "SM_Culvert_CMP450_12m_i04",
+   "asset": "SM_Culvert_CMP450_12m",
+   "folder": "Drainage/Culverts",
+   "location_m": [
+    -28.30917,
+    20.87646,
+    -1.13528
+   ],
+   "ue_location_cm": [
+    -2830.917,
+    -2087.646,
+    -113.528
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -20.60241
+   ]
+  },
+  {
+   "name": "SM_RiprapPatch_3x2m_i01",
+   "asset": "SM_RiprapPatch_3x2m",
+   "folder": "Drainage/Riprap",
+   "location_m": [
+    9.5,
+    -3.3634,
+    -1.63923
+   ],
+   "ue_location_cm": [
+    950.0,
+    336.34,
+    -163.923
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    -60.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_RiprapPatch_2x1m_i01",
+   "asset": "SM_RiprapPatch_2x1m",
+   "folder": "Drainage/Riprap",
+   "location_m": [
+    9.5,
+    -4.28072,
+    -3.18808
+   ],
+   "ue_location_cm": [
+    950.0,
+    428.072,
+    -318.808
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    60.0,
+    -0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_RiprapPatch_2x1m_i02",
+   "asset": "SM_RiprapPatch_2x1m",
+   "folder": "Drainage/Riprap",
+   "location_m": [
+    17.55,
+    36.39063,
+    8.71002
+   ],
+   "ue_location_cm": [
+    1755.0,
+    -3639.063,
+    871.002
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_RiprapPatch_2x1m_i03",
+   "asset": "SM_RiprapPatch_2x1m",
+   "folder": "Drainage/Riprap",
+   "location_m": [
+    12.6,
+    21.69355,
+    -0.89244
+   ],
+   "ue_location_cm": [
+    1260.0,
+    -2169.355,
+    -89.244
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_RiprapPatch_2x1m_i04",
+   "asset": "SM_RiprapPatch_2x1m",
+   "folder": "Drainage/Riprap",
+   "location_m": [
+    9.5,
+    20.91355,
+    -0.95392
+   ],
+   "ue_location_cm": [
+    950.0,
+    -2091.355,
+    -95.392
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_RiprapPatch_3x2m_i02",
+   "asset": "SM_RiprapPatch_3x2m",
+   "folder": "Drainage/Riprap",
+   "location_m": [
+    17.15,
+    73.51507,
+    28.2884
+   ],
+   "ue_location_cm": [
+    1715.0,
+    -7351.507,
+    2828.84
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_RiprapPatch_3x2m_i03",
+   "asset": "SM_RiprapPatch_3x2m",
+   "folder": "Drainage/Riprap",
+   "location_m": [
+    16.85,
+    67.71507,
+    28.3116
+   ],
+   "ue_location_cm": [
+    1685.0,
+    -6771.507,
+    2831.16
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -20.0
+   ]
+  },
+  {
+   "name": "SM_RiprapPatch_3x2m_i04",
+   "asset": "SM_RiprapPatch_3x2m",
+   "folder": "Drainage/Riprap",
+   "location_m": [
+    17.05,
+    75.81507,
+    28.2792
+   ],
+   "ue_location_cm": [
+    1705.0,
+    -7581.507,
+    2827.92
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_RiprapPatch_3x2m_i05",
+   "asset": "SM_RiprapPatch_3x2m",
+   "folder": "Drainage/Riprap",
+   "location_m": [
+    16.95,
+    65.61507,
+    28.32
+   ],
+   "ue_location_cm": [
+    1695.0,
+    -6561.507,
+    2832.0
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -75.0
+   ]
+  },
+  {
+   "name": "SM_RiprapPatch_3x2m_i06",
+   "asset": "SM_RiprapPatch_3x2m",
+   "folder": "Drainage/Riprap",
+   "location_m": [
+    19.7,
+    68.91507,
+    28.9868
+   ],
+   "ue_location_cm": [
+    1970.0,
+    -6891.507,
+    2898.68
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -33.69007,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_RiprapPatch_3x2m_i07",
+   "asset": "SM_RiprapPatch_3x2m",
+   "folder": "Drainage/Riprap",
+   "location_m": [
+    19.7,
+    71.71507,
+    28.9756
+   ],
+   "ue_location_cm": [
+    1970.0,
+    -7171.507,
+    2897.56
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -33.69007,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i01",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -23.28788,
+    52.0077,
+    20.06103
+   ],
+   "ue_location_cm": [
+    -2328.788,
+    -5200.77,
+    2006.103
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    179.92064
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i02",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -11.65,
+    52.0077,
+    19.97411
+   ],
+   "ue_location_cm": [
+    -1165.0,
+    -5200.77,
+    1997.411
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -180.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i03",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -3.22551,
+    52.0077,
+    20.03152
+   ],
+   "ue_location_cm": [
+    -322.551,
+    -5200.77,
+    2003.152
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i04",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    12.85,
+    52.0077,
+    20.02223
+   ],
+   "ue_location_cm": [
+    1285.0,
+    -5200.77,
+    2002.223
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i05",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    24.40303,
+    52.00453,
+    20.06958
+   ],
+   "ue_location_cm": [
+    2440.303,
+    -5200.453,
+    2006.958
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -178.78192
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i06",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    34.96109,
+    49.81078,
+    20.01538
+   ],
+   "ue_location_cm": [
+    3496.109,
+    -4981.078,
+    2001.538
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    21.61196
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i07",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    43.32016,
+    45.45642,
+    20.03039
+   ],
+   "ue_location_cm": [
+    4332.016,
+    -4545.642,
+    2003.039
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -148.91695
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i08",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    53.21204,
+    38.07791,
+    20.0654
+   ],
+   "ue_location_cm": [
+    5321.204,
+    -3807.791,
+    2006.54
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    45.20982
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i09",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    59.64836,
+    29.39975,
+    20.05304
+   ],
+   "ue_location_cm": [
+    5964.836,
+    -2939.975,
+    2005.304
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    61.92709
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i10",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    63.40015,
+    19.30754,
+    19.97405
+   ],
+   "ue_location_cm": [
+    6340.015,
+    -1930.754,
+    1997.405
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    76.12806
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i11",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    64.73096,
+    10.57013,
+    20.08353
+   ],
+   "ue_location_cm": [
+    6473.096,
+    -1057.013,
+    2008.353
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    87.32824
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i12",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    76.04058,
+    -16.85017,
+    20.01488
+   ],
+   "ue_location_cm": [
+    7604.058,
+    1685.017,
+    2001.488
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -83.53607
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i13",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    73.0997,
+    -28.93954,
+    20.03572
+   ],
+   "ue_location_cm": [
+    7309.97,
+    2893.954,
+    2003.572
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    110.90676
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i14",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    69.40241,
+    -36.59022,
+    19.98223
+   ],
+   "ue_location_cm": [
+    6940.241,
+    3659.022,
+    1998.223
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -59.25688
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i15",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    64.10575,
+    -43.86448,
+    20.01738
+   ],
+   "ue_location_cm": [
+    6410.575,
+    4386.448,
+    2001.738
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -48.50646
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i16",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    53.92799,
+    -52.637,
+    20.01243
+   ],
+   "ue_location_cm": [
+    5392.799,
+    5263.7,
+    2001.243
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -33.55668
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i17",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    46.58052,
+    -56.79306,
+    20.03135
+   ],
+   "ue_location_cm": [
+    4658.052,
+    5679.306,
+    2003.135
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    154.52383
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i18",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    38.71508,
+    -59.84936,
+    20.01586
+   ],
+   "ue_location_cm": [
+    3871.508,
+    5984.936,
+    2001.586
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    163.21856
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i19",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    29.95949,
+    -61.67051,
+    20.15352
+   ],
+   "ue_location_cm": [
+    2995.949,
+    6167.051,
+    2015.352
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -6.80958
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i20",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    21.13433,
+    -62.13032,
+    20.01414
+   ],
+   "ue_location_cm": [
+    2113.433,
+    6213.032,
+    2001.414
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -0.57562
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i21",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    10.74627,
+    -62.44809,
+    20.0598
+   ],
+   "ue_location_cm": [
+    1074.627,
+    6244.809,
+    2005.98
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -179.17994
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i22",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -1.43284,
+    -61.44354,
+    20.06541
+   ],
+   "ue_location_cm": [
+    -143.284,
+    6144.354,
+    2006.541
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -3.59157
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i23",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -8.95522,
+    -61.73849,
+    20.04731
+   ],
+   "ue_location_cm": [
+    -895.522,
+    6173.849,
+    2004.731
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    5.44312
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i24",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -22.56716,
+    -61.48539,
+    20.10131
+   ],
+   "ue_location_cm": [
+    -2256.716,
+    6148.539,
+    2010.131
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -4.07564
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i25",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -34.76078,
+    -60.35497,
+    20.12249
+   ],
+   "ue_location_cm": [
+    -3476.078,
+    6035.497,
+    2012.249
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    12.53332
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i26",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -41.83106,
+    -58.24418,
+    19.99678
+   ],
+   "ue_location_cm": [
+    -4183.106,
+    5824.418,
+    1999.678
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -159.37539
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i27",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -51.92203,
+    -53.19155,
+    20.07548
+   ],
+   "ue_location_cm": [
+    -5192.203,
+    5319.155,
+    2007.548
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    32.64677
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i28",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -59.62413,
+    -47.11994,
+    20.05938
+   ],
+   "ue_location_cm": [
+    -5962.413,
+    4711.994,
+    2005.938
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    43.81888
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i29",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -65.16073,
+    -40.89428,
+    20.04959
+   ],
+   "ue_location_cm": [
+    -6516.073,
+    4089.428,
+    2004.959
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    52.83747
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i30",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -71.57219,
+    -29.91442,
+    19.9954
+   ],
+   "ue_location_cm": [
+    -7157.219,
+    2991.442,
+    1999.54
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    66.80888
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i31",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -74.2105,
+    -22.02219,
+    20.08522
+   ],
+   "ue_location_cm": [
+    -7421.05,
+    2202.219,
+    2008.522
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -103.71293
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i32",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -75.55046,
+    -13.32344,
+    20.02015
+   ],
+   "ue_location_cm": [
+    -7555.046,
+    1332.344,
+    2002.015
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    86.02829
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i33",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -75.96099,
+    -2.17236,
+    20.0096
+   ],
+   "ue_location_cm": [
+    -7596.099,
+    217.236,
+    2000.96
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -93.66059
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i34",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -76.34341,
+    5.79295,
+    20.01624
+   ],
+   "ue_location_cm": [
+    -7634.341,
+    -579.295,
+    2001.624
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -93.80447
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i35",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -76.17014,
+    14.365,
+    20.02778
+   ],
+   "ue_location_cm": [
+    -7617.014,
+    -1436.5,
+    2002.778
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    96.03931
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i36",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -74.83664,
+    21.66924,
+    20.02381
+   ],
+   "ue_location_cm": [
+    -7483.664,
+    -2166.924,
+    2002.381
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    104.51442
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i37",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -70.47218,
+    33.2032,
+    19.99799
+   ],
+   "ue_location_cm": [
+    -7047.218,
+    -3320.32,
+    1999.799
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    116.73987
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i38",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -63.38718,
+    43.90027,
+    20.00145
+   ],
+   "ue_location_cm": [
+    -6338.718,
+    -4390.027,
+    2000.145
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    130.7483
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i39",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -56.59196,
+    50.39611,
+    20.02418
+   ],
+   "ue_location_cm": [
+    -5659.196,
+    -5039.611,
+    2002.418
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    142.39552
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i40",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -43.13362,
+    53.81305,
+    20.11022
+   ],
+   "ue_location_cm": [
+    -4313.362,
+    -5381.305,
+    2011.022
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    2.51485
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i41",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -33.98821,
+    52.63576,
+    20.05262
+   ],
+   "ue_location_cm": [
+    -3398.821,
+    -5263.576,
+    2005.262
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -170.45149
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i42",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -20.08333,
+    37.81063,
+    9.96272
+   ],
+   "ue_location_cm": [
+    -2008.333,
+    -3781.063,
+    996.272
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -180.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i43",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -12.25,
+    37.81063,
+    9.98281
+   ],
+   "ue_location_cm": [
+    -1225.0,
+    -3781.063,
+    998.281
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -180.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i44",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -3.22551,
+    37.81063,
+    10.06903
+   ],
+   "ue_location_cm": [
+    -322.551,
+    -3781.063,
+    1006.903
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i45",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    31.83309,
+    36.26138,
+    10.04997
+   ],
+   "ue_location_cm": [
+    3183.309,
+    -3626.138,
+    1004.997
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    21.40182
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i46",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    42.29223,
+    29.91043,
+    10.91126
+   ],
+   "ue_location_cm": [
+    4229.223,
+    -2991.043,
+    1091.126
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    41.23234
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i47",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    47.70796,
+    23.30149,
+    10.12957
+   ],
+   "ue_location_cm": [
+    4770.796,
+    -2330.149,
+    1012.957
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    60.10973
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i48",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    50.76688,
+    15.5991,
+    10.14574
+   ],
+   "ue_location_cm": [
+    5076.688,
+    -1559.91,
+    1014.574
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -103.97396
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i49",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    51.63021,
+    3.25854,
+    10.07714
+   ],
+   "ue_location_cm": [
+    5163.021,
+    -325.854,
+    1007.714
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    89.30089
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i50",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    51.54115,
+    -9.41355,
+    10.04116
+   ],
+   "ue_location_cm": [
+    5154.115,
+    941.355,
+    1004.116
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -89.30905
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i51",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    49.85037,
+    -18.85311,
+    10.10921
+   ],
+   "ue_location_cm": [
+    4985.037,
+    1885.311,
+    1010.921
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -70.32535
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i52",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    42.02454,
+    -29.99932,
+    10.08581
+   ],
+   "ue_location_cm": [
+    4202.454,
+    2999.932,
+    1008.581
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -39.23256
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i53",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    34.3297,
+    -34.68923,
+    10.09117
+   ],
+   "ue_location_cm": [
+    3432.97,
+    3468.923,
+    1009.117
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -23.83676
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i54",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    26.85828,
+    -36.77428,
+    10.0024
+   ],
+   "ue_location_cm": [
+    2685.828,
+    3677.428,
+    1000.24
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    172.94
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i55",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    15.40299,
+    -37.2521,
+    9.96716
+   ],
+   "ue_location_cm": [
+    1540.299,
+    3725.21,
+    996.716
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -2.27128
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i56",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    4.65672,
+    -37.15095,
+    10.1107
+   ],
+   "ue_location_cm": [
+    465.672,
+    3715.095,
+    1011.07
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    4.03431
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i57",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -28.36367,
+    -47.6772,
+    10.10083
+   ],
+   "ue_location_cm": [
+    -2836.367,
+    4767.72,
+    1010.083
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -173.55774
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i58",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -39.24645,
+    -44.79288,
+    10.08768
+   ],
+   "ue_location_cm": [
+    -3924.645,
+    4479.288,
+    1008.768
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    23.10693
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i59",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -49.1498,
+    -38.69147,
+    9.96691
+   ],
+   "ue_location_cm": [
+    -4914.98,
+    3869.147,
+    996.691
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    40.3852
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i60",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -54.89137,
+    -32.58003,
+    10.11951
+   ],
+   "ue_location_cm": [
+    -5489.137,
+    3258.003,
+    1011.951
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    53.29027
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i61",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -59.68366,
+    -23.99679,
+    10.07549
+   ],
+   "ue_location_cm": [
+    -5968.366,
+    2399.679,
+    1007.549
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -111.58669
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i62",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -61.89683,
+    -15.93157,
+    10.14349
+   ],
+   "ue_location_cm": [
+    -6189.683,
+    1593.157,
+    1014.349
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    80.70871
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i63",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -62.45676,
+    -5.06883,
+    10.05921
+   ],
+   "ue_location_cm": [
+    -6245.676,
+    506.883,
+    1005.921
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.20098
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i64",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -62.69912,
+    8.32737,
+    10.14641
+   ],
+   "ue_location_cm": [
+    -6269.912,
+    -832.737,
+    1014.641
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -89.86137
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i65",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -61.98847,
+    16.31805,
+    10.04957
+   ],
+   "ue_location_cm": [
+    -6198.847,
+    -1631.805,
+    1004.957
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -78.75998
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i66",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -58.18967,
+    27.32594,
+    10.04811
+   ],
+   "ue_location_cm": [
+    -5818.967,
+    -2732.594,
+    1004.811
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    116.47472
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i67",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -52.20691,
+    36.0628,
+    10.01973
+   ],
+   "ue_location_cm": [
+    -5220.691,
+    -3606.28,
+    1001.973
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    132.97198
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i68",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -41.71295,
+    41.72013,
+    10.05172
+   ],
+   "ue_location_cm": [
+    -4171.295,
+    -4172.013,
+    1005.172
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.7879
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Rock_5m_i69",
+   "asset": "SM_ScreePatch_Rock_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -29.57248,
+    38.50584,
+    10.09017
+   ],
+   "ue_location_cm": [
+    -2957.248,
+    -3850.584,
+    1009.017
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    18.67713
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i01",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -19.72727,
+    23.11355,
+    0.01393
+   ],
+   "ue_location_cm": [
+    -1972.727,
+    -2311.355,
+    1.393
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -180.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i02",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -1.41939,
+    23.11355,
+    0.0715
+   ],
+   "ue_location_cm": [
+    -141.939,
+    -2311.355,
+    7.15
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -180.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i03",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    7.85,
+    23.11355,
+    0.07835
+   ],
+   "ue_location_cm": [
+    785.0,
+    -2311.355,
+    7.835
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i04",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    19.175,
+    23.11355,
+    0.02746
+   ],
+   "ue_location_cm": [
+    1917.5,
+    -2311.355,
+    2.746
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -180.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i05",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    30.35788,
+    21.54893,
+    0.00836
+   ],
+   "ue_location_cm": [
+    3035.788,
+    -2154.893,
+    0.836
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -152.3494
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i06",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    37.40421,
+    12.24503,
+    0.03978
+   ],
+   "ue_location_cm": [
+    3740.421,
+    -1224.503,
+    3.978
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -101.92771
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i07",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    37.7,
+    -0.36206,
+    0.06254
+   ],
+   "ue_location_cm": [
+    3770.0,
+    36.206,
+    6.254
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -90.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i08",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    37.56223,
+    -11.3516,
+    0.10039
+   ],
+   "ue_location_cm": [
+    3756.223,
+    1135.16,
+    10.039
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    98.13253
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i09",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    32.32288,
+    -20.29563,
+    0.02219
+   ],
+   "ue_location_cm": [
+    3232.288,
+    2029.563,
+    2.219
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -37.40964
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i10",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    18.98507,
+    -23.11355,
+    0.07281
+   ],
+   "ue_location_cm": [
+    1898.507,
+    2311.355,
+    7.281
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i11",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    9.67164,
+    -23.11355,
+    0.04814
+   ],
+   "ue_location_cm": [
+    967.164,
+    2311.355,
+    4.814
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    180.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i12",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    1.79104,
+    -23.11355,
+    0.011
+   ],
+   "ue_location_cm": [
+    179.104,
+    2311.355,
+    1.1
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i13",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -10.74627,
+    -23.11355,
+    0.01725
+   ],
+   "ue_location_cm": [
+    -1074.627,
+    2311.355,
+    1.725
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    180.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i14",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -22.56716,
+    -23.11355,
+    0.06514
+   ],
+   "ue_location_cm": [
+    -2256.716,
+    2311.355,
+    6.514
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    180.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i15",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -33.59526,
+    -19.19215,
+    0.05603
+   ],
+   "ue_location_cm": [
+    -3359.526,
+    1919.215,
+    5.603
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    44.45783
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i16",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -37.7,
+    -8.68943,
+    0.04466
+   ],
+   "ue_location_cm": [
+    -3770.0,
+    868.943,
+    4.466
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    89.98188
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i17",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -37.7,
+    3.6206,
+    0.09268
+   ],
+   "ue_location_cm": [
+    -3770.0,
+    -362.06,
+    9.268
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "name": "SM_ScreePatch_Coal_5m_i18",
+   "asset": "SM_ScreePatch_Coal_5m",
+   "folder": "RockDebris",
+   "location_m": [
+    -37.47917,
+    11.86342,
+    0.02463
+   ],
+   "ue_location_cm": [
+    -3747.917,
+    -1186.342,
+    2.463
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.0,
+    0.0,
+    -79.6988
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i01",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    3.22388,
+    -19.27402,
+    -0.11742
+   ],
+   "ue_location_cm": [
+    322.388,
+    1927.402,
+    -11.742
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    1.05269,
+    0.0,
+    -161.23442
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i02",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    -1.05816,
+    47.4425,
+    19.8329
+   ],
+   "ue_location_cm": [
+    -105.816,
+    -4744.25,
+    1983.29
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    4.85044,
+    0.0,
+    106.00361
+   ]
+  },
+  {
+   "name": "SM_Rock_A_i01",
+   "asset": "SM_Rock_A",
+   "folder": "RockDebris",
+   "location_m": [
+    25.66239,
+    -31.3315,
+    9.84468
+   ],
+   "ue_location_cm": [
+    2566.239,
+    3133.15,
+    984.468
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -2.05966,
+    0.0,
+    44.74781
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i03",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    8.7,
+    19.47035,
+    -0.20824
+   ],
+   "ue_location_cm": [
+    870.0,
+    -1947.035,
+    -20.824
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -1.14604,
+    0.0,
+    -163.76134
+   ]
+  },
+  {
+   "name": "SM_Rock_C_i01",
+   "asset": "SM_Rock_C",
+   "folder": "RockDebris",
+   "location_m": [
+    -72.82002,
+    14.51361,
+    19.81222
+   ],
+   "ue_location_cm": [
+    -7282.002,
+    -1451.361,
+    1981.222
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.45214,
+    0.0,
+    -148.95005
+   ]
+  },
+  {
+   "name": "SM_Rock_B_i01",
+   "asset": "SM_Rock_B",
+   "folder": "RockDebris",
+   "location_m": [
+    26.33256,
+    -58.67718,
+    19.84809
+   ],
+   "ue_location_cm": [
+    2633.256,
+    5867.718,
+    1984.809
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -5.26025,
+    0.0,
+    49.64202
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i04",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    -20.08333,
+    20.13247,
+    -0.11257
+   ],
+   "ue_location_cm": [
+    -2008.333,
+    -2013.247,
+    -11.257
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    7.59123,
+    0.0,
+    -165.52645
+   ]
+  },
+  {
+   "name": "SM_Rock_B_i02",
+   "asset": "SM_Rock_B",
+   "folder": "RockDebris",
+   "location_m": [
+    11.8209,
+    -59.19165,
+    19.85086
+   ],
+   "ue_location_cm": [
+    1182.09,
+    5919.165,
+    1985.086
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    3.42642,
+    0.0,
+    -74.64963
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i05",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    10.02985,
+    -19.868,
+    -0.09033
+   ],
+   "ue_location_cm": [
+    1002.985,
+    1986.8,
+    -9.033
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    5.87163,
+    0.0,
+    -91.95215
+   ]
+  },
+  {
+   "name": "SM_Rock_B_i03",
+   "asset": "SM_Rock_B",
+   "folder": "RockDebris",
+   "location_m": [
+    -70.12868,
+    -20.99718,
+    19.93174
+   ],
+   "ue_location_cm": [
+    -7012.868,
+    2099.718,
+    1993.174
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    7.53175,
+    0.0,
+    94.50975
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i06",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    5.44388,
+    20.02265,
+    -0.09077
+   ],
+   "ue_location_cm": [
+    544.388,
+    -2002.265,
+    -9.077
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.12344,
+    0.0,
+    -130.43761
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i07",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    2.19286,
+    20.14936,
+    -0.07796
+   ],
+   "ue_location_cm": [
+    219.286,
+    -2014.936,
+    -7.796
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -1.82465,
+    0.0,
+    -79.00641
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i08",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    -32.78205,
+    -14.33719,
+    -0.04995
+   ],
+   "ue_location_cm": [
+    -3278.205,
+    1433.719,
+    -4.995
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -7.27979,
+    0.0,
+    -10.51347
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i09",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    34.62313,
+    -28.36148,
+    9.85129
+   ],
+   "ue_location_cm": [
+    3462.313,
+    2836.148,
+    985.129
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    6.19796,
+    0.0,
+    -131.43795
+   ]
+  },
+  {
+   "name": "SM_Rock_C_i02",
+   "asset": "SM_Rock_C",
+   "folder": "RockDebris",
+   "location_m": [
+    -46.35268,
+    35.93896,
+    9.83249
+   ],
+   "ue_location_cm": [
+    -4635.268,
+    -3593.896,
+    983.249
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -5.54277,
+    0.0,
+    -131.52324
+   ]
+  },
+  {
+   "name": "SM_Rock_C_i03",
+   "asset": "SM_Rock_C",
+   "folder": "RockDebris",
+   "location_m": [
+    -2.50746,
+    -58.37718,
+    19.83927
+   ],
+   "ue_location_cm": [
+    -250.746,
+    5837.718,
+    1983.927
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    6.6465,
+    0.0,
+    68.68803
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i10",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    36.51917,
+    -29.88644,
+    9.8507
+   ],
+   "ue_location_cm": [
+    3651.917,
+    2988.644,
+    985.07
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    7.48176,
+    0.0,
+    46.66683
+   ]
+  },
+  {
+   "name": "SM_Rock_B_i04",
+   "asset": "SM_Rock_B",
+   "folder": "RockDebris",
+   "location_m": [
+    -9.67164,
+    -56.73909,
+    19.84765
+   ],
+   "ue_location_cm": [
+    -967.164,
+    5673.909,
+    1984.765
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -3.33256,
+    0.0,
+    -65.92895
+   ]
+  },
+  {
+   "name": "SM_Rock_C_i04",
+   "asset": "SM_Rock_C",
+   "folder": "RockDebris",
+   "location_m": [
+    -60.67237,
+    -40.31696,
+    19.89408
+   ],
+   "ue_location_cm": [
+    -6067.237,
+    4031.696,
+    1989.408
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -0.81606,
+    0.0,
+    179.22268
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i11",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    27.04621,
+    19.1642,
+    -0.07885
+   ],
+   "ue_location_cm": [
+    2704.621,
+    -1916.42,
+    -7.885
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    6.99931,
+    0.0,
+    -57.49727
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i12",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    25.56882,
+    -19.6962,
+    -0.11547
+   ],
+   "ue_location_cm": [
+    2556.882,
+    1969.62,
+    -11.547
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    1.50561,
+    0.0,
+    -60.59531
+   ]
+  },
+  {
+   "name": "SM_Rock_A_i02",
+   "asset": "SM_Rock_A",
+   "folder": "RockDebris",
+   "location_m": [
+    44.81412,
+    -21.87233,
+    9.8008
+   ],
+   "ue_location_cm": [
+    4481.412,
+    2187.233,
+    980.08
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    1.33069,
+    0.0,
+    -140.86894
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i13",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    18.26866,
+    -56.57173,
+    19.84041
+   ],
+   "ue_location_cm": [
+    1826.866,
+    5657.173,
+    1984.041
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    4.79508,
+    0.0,
+    22.93292
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i14",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    26.57053,
+    -19.25482,
+    -0.09652
+   ],
+   "ue_location_cm": [
+    2657.053,
+    1925.482,
+    -9.652
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -1.6073,
+    0.0,
+    -143.03342
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i15",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    33.53539,
+    14.40926,
+    -0.15029
+   ],
+   "ue_location_cm": [
+    3353.539,
+    -1440.926,
+    -15.029
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    3.4857,
+    0.0,
+    -167.93257
+   ]
+  },
+  {
+   "name": "SM_Rock_C_i05",
+   "asset": "SM_Rock_C",
+   "folder": "RockDebris",
+   "location_m": [
+    38.51906,
+    -27.67046,
+    9.88689
+   ],
+   "ue_location_cm": [
+    3851.906,
+    2767.046,
+    988.689
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -7.81869,
+    0.0,
+    -58.62771
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i16",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    -8.95522,
+    -19.57701,
+    -0.05681
+   ],
+   "ue_location_cm": [
+    -895.522,
+    1957.701,
+    -5.681
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -1.34608,
+    0.0,
+    48.30462
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i17",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    -34.76112,
+    -10.02518,
+    -0.10087
+   ],
+   "ue_location_cm": [
+    -3476.112,
+    1002.518,
+    -10.087
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    1.57705,
+    0.0,
+    -9.82003
+   ]
+  },
+  {
+   "name": "SM_Rock_A_i03",
+   "asset": "SM_Rock_A",
+   "folder": "RockDebris",
+   "location_m": [
+    53.38829,
+    33.24243,
+    19.81109
+   ],
+   "ue_location_cm": [
+    5338.829,
+    -3324.243,
+    1981.109
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -2.60581,
+    0.0,
+    -134.90751
+   ]
+  },
+  {
+   "name": "SM_Rock_B_i05",
+   "asset": "SM_Rock_B",
+   "folder": "RockDebris",
+   "location_m": [
+    1.43284,
+    -31.36765,
+    9.92515
+   ],
+   "ue_location_cm": [
+    143.284,
+    3136.765,
+    992.515
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    1.24848,
+    0.0,
+    -66.2964
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i18",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    -23.28788,
+    19.75177,
+    -0.10898
+   ],
+   "ue_location_cm": [
+    -2328.788,
+    -1975.177,
+    -10.898
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -1.80174,
+    0.0,
+    -114.20528
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i19",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    -32.82656,
+    -13.31673,
+    -0.04102
+   ],
+   "ue_location_cm": [
+    -3282.656,
+    1331.673,
+    -4.102
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    2.50064,
+    0.0,
+    -127.70734
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i20",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    51.90988,
+    -49.72234,
+    19.82202
+   ],
+   "ue_location_cm": [
+    5190.988,
+    4972.234,
+    1982.202
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    7.08462,
+    0.0,
+    91.4737
+   ]
+  },
+  {
+   "name": "SM_Rock_A_i04",
+   "asset": "SM_Rock_A",
+   "folder": "RockDebris",
+   "location_m": [
+    -70.4491,
+    1.8103,
+    19.85941
+   ],
+   "ue_location_cm": [
+    -7044.91,
+    -181.03,
+    1985.941
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -4.8226,
+    0.0,
+    -5.65723
+   ]
+  },
+  {
+   "name": "SM_Rock_Coal_A_i21",
+   "asset": "SM_Rock_Coal_A",
+   "folder": "RockDebris",
+   "location_m": [
+    31.86543,
+    -15.54805,
+    -0.09347
+   ],
+   "ue_location_cm": [
+    3186.543,
+    1554.805,
+    -9.347
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    0.21354,
+    0.0,
+    -157.84603
+   ]
+  },
+  {
+   "name": "SM_Rock_C_i06",
+   "asset": "SM_Rock_C",
+   "folder": "RockDebris",
+   "location_m": [
+    -70.45944,
+    -23.92801,
+    19.87352
+   ],
+   "ue_location_cm": [
+    -7045.944,
+    2392.801,
+    1987.352
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -4.02162,
+    0.0,
+    -17.54232
+   ]
+  },
+  {
+   "name": "SM_Rock_B_i06",
+   "asset": "SM_Rock_B",
+   "folder": "RockDebris",
+   "location_m": [
+    -50.15053,
+    -30.61716,
+    9.83095
+   ],
+   "ue_location_cm": [
+    -5015.053,
+    3061.716,
+    983.095
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    5.24972,
+    0.0,
+    -106.04076
+   ]
+  },
+  {
+   "name": "SM_Rock_B_i07",
+   "asset": "SM_Rock_B",
+   "folder": "RockDebris",
+   "location_m": [
+    60.8925,
+    16.84269,
+    19.84276
+   ],
+   "ue_location_cm": [
+    6089.25,
+    -1684.269,
+    1984.276
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    4.97105,
+    0.0,
+    -7.62962
+   ]
+  },
+  {
+   "name": "SM_Rock_B_i08",
+   "asset": "SM_Rock_B",
+   "folder": "RockDebris",
+   "location_m": [
+    40.41277,
+    26.45962,
+    9.84879
+   ],
+   "ue_location_cm": [
+    4041.277,
+    -2645.962,
+    984.879
+   ],
+   "ue_rotation_roll_pitch_yaw": [
+    -1.9313,
+    0.0,
+    -110.95492
+   ]
+  }
+ ]
+}

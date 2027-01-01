@@ -1,0 +1,1208 @@
+[
+ {
+  "name": "SM_PipeSegment_Straight_Steel_0p45m",
+  "group": "Pipeline",
+  "size_m": [
+   0.45,
+   0.52,
+   0.52
+  ],
+  "tris": 9376,
+  "verts": 4880,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 3,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 283
+ },
+ {
+  "name": "SM_PipeSegment_Straight_Steel_1m",
+  "group": "Pipeline",
+  "size_m": [
+   1.0,
+   0.52,
+   0.52
+  ],
+  "tris": 9556,
+  "verts": 4972,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 3,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 286
+ },
+ {
+  "name": "SM_PipeSegment_Straight_Steel_2m",
+  "group": "Pipeline",
+  "size_m": [
+   2.0,
+   0.52,
+   0.52
+  ],
+  "tris": 9948,
+  "verts": 5168,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 3,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 298
+ },
+ {
+  "name": "SM_PipeSegment_Straight_Steel_3m",
+  "group": "Pipeline",
+  "size_m": [
+   3.0,
+   0.52,
+   0.52
+  ],
+  "tris": 10332,
+  "verts": 5360,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 3,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 307
+ },
+ {
+  "name": "SM_PipeSegment_Straight_Steel_6m",
+  "group": "Pipeline",
+  "size_m": [
+   6.0,
+   0.52,
+   0.52
+  ],
+  "tris": 11492,
+  "verts": 5940,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 3,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 336
+ },
+ {
+  "name": "SM_PipeSegment_Straight_HDPE_3m",
+  "group": "Pipeline",
+  "size_m": [
+   3.0,
+   0.52,
+   0.52
+  ],
+  "tris": 10656,
+  "verts": 5520,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_HDPE_Pipe",
+   "M_Rubber_Hose"
+  ],
+  "hulls": 3,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 305
+ },
+ {
+  "name": "SM_PipeSegment_Straight_HDPE_6m",
+  "group": "Pipeline",
+  "size_m": [
+   6.0,
+   0.52,
+   0.52
+  ],
+  "tris": 11136,
+  "verts": 5760,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_HDPE_Pipe",
+   "M_Rubber_Hose"
+  ],
+  "hulls": 3,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 314
+ },
+ {
+  "name": "SM_PipeSegment_Straight_HDPE_12m",
+  "group": "Pipeline",
+  "size_m": [
+   12.0,
+   0.52,
+   0.52
+  ],
+  "tris": 12096,
+  "verts": 6240,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_HDPE_Pipe",
+   "M_Rubber_Hose"
+  ],
+  "hulls": 3,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 329
+ },
+ {
+  "name": "SM_PipeSegment_Flex_HDPE_12m_A",
+  "group": "Pipeline",
+  "size_m": [
+   12.0,
+   0.776,
+   0.52
+  ],
+  "tris": 13856,
+  "verts": 7120,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_HDPE_Pipe",
+   "M_Rubber_Hose"
+  ],
+  "hulls": 6,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 402
+ },
+ {
+  "name": "SM_PipeSegment_Flex_HDPE_12m_B",
+  "group": "Pipeline",
+  "size_m": [
+   12.0,
+   0.757,
+   0.52
+  ],
+  "tris": 13856,
+  "verts": 7120,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_HDPE_Pipe",
+   "M_Rubber_Hose"
+  ],
+  "hulls": 6,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 399
+ },
+ {
+  "name": "SM_PipeElbow_Steel_90deg",
+  "group": "Pipeline",
+  "size_m": [
+   1.01,
+   1.01,
+   0.52
+  ],
+  "tris": 12576,
+  "verts": 6480,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 8,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 394
+ },
+ {
+  "name": "SM_PipeElbow_Steel_65deg",
+  "group": "Pipeline",
+  "size_m": [
+   0.968,
+   0.832,
+   0.52
+  ],
+  "tris": 12096,
+  "verts": 6240,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 8,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 412
+ },
+ {
+  "name": "SM_PipeElbow_Steel_45deg",
+  "group": "Pipeline",
+  "size_m": [
+   0.861,
+   0.721,
+   0.52
+  ],
+  "tris": 11616,
+  "verts": 6000,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 6,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 394
+ },
+ {
+  "name": "SM_PipeElbow_Steel_22p5deg",
+  "group": "Pipeline",
+  "size_m": [
+   0.574,
+   0.593,
+   0.52
+  ],
+  "tris": 11136,
+  "verts": 5760,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 6,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 383
+ },
+ {
+  "name": "SM_PipeElbow_HDPE_90deg",
+  "group": "Pipeline",
+  "size_m": [
+   1.26,
+   1.26,
+   0.52
+  ],
+  "tris": 13216,
+  "verts": 6800,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_HDPE_Pipe",
+   "M_Rubber_Hose"
+  ],
+  "hulls": 7,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 417
+ },
+ {
+  "name": "SM_PipeTee_Steel_350x350",
+  "group": "Pipeline",
+  "size_m": [
+   1.0,
+   0.76,
+   0.52
+  ],
+  "tris": 15104,
+  "verts": 7840,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 5,
+  "sockets": 3,
+  "note": "",
+  "fbx_kb": 451
+ },
+ {
+  "name": "SM_PipeReducer_Steel_350x200",
+  "group": "Pipeline",
+  "size_m": [
+   0.5,
+   0.52,
+   0.52
+  ],
+  "tris": 10144,
+  "verts": 5240,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 3,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 310
+ },
+ {
+  "name": "SM_PipeBlindFlange_DN350",
+  "group": "Pipeline",
+  "size_m": [
+   0.11,
+   0.52,
+   0.52
+  ],
+  "tris": 3580,
+  "verts": 1892,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 1,
+  "sockets": 1,
+  "note": "",
+  "fbx_kb": 119
+ },
+ {
+  "name": "SM_PipeSpool_AirValve",
+  "group": "Valves",
+  "size_m": [
+   0.5,
+   0.545,
+   0.99
+  ],
+  "tris": 20180,
+  "verts": 10562,
+  "slots": [
+   "M_Black_Plastic",
+   "M_Brass_Fitting",
+   "M_Cast_Iron",
+   "M_Galvanized_Steel",
+   "M_Gauge_Face",
+   "M_Glass",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel",
+   "M_Safety_Paint",
+   "M_Stainless_Steel"
+  ],
+  "hulls": 4,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 613
+ },
+ {
+  "name": "SM_FlowMeter_DN350",
+  "group": "Valves",
+  "size_m": [
+   0.55,
+   0.52,
+   0.741
+  ],
+  "tris": 10944,
+  "verts": 5680,
+  "slots": [
+   "M_Black_Plastic",
+   "M_Brass_Fitting",
+   "M_Galvanized_Steel",
+   "M_Glass",
+   "M_Painted_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 4,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 335
+ },
+ {
+  "name": "SM_Valve_Gate_DN350",
+  "group": "Valves",
+  "size_m": [
+   0.55,
+   0.535,
+   1.123
+  ],
+  "tris": 16388,
+  "verts": 8610,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Brass_Fitting",
+   "M_Cast_Iron",
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Safety_Paint"
+  ],
+  "hulls": 6,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 488
+ },
+ {
+  "name": "SM_Valve_Check_DN350",
+  "group": "Valves",
+  "size_m": [
+   0.8,
+   0.68,
+   0.739
+  ],
+  "tris": 14648,
+  "verts": 7716,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Brass_Fitting",
+   "M_Cast_Iron",
+   "M_Galvanized_Steel",
+   "M_Gauge_Face",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel"
+  ],
+  "hulls": 5,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 453
+ },
+ {
+  "name": "SM_Valve_Butterfly_DN350",
+  "group": "Valves",
+  "size_m": [
+   0.36,
+   0.613,
+   0.775
+  ],
+  "tris": 10536,
+  "verts": 5506,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Cast_Iron",
+   "M_Galvanized_Steel",
+   "M_Gauge_Face",
+   "M_Rubber_Hose",
+   "M_Safety_Paint",
+   "M_Stainless_Steel"
+  ],
+  "hulls": 3,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 332
+ },
+ {
+  "name": "SM_PressureGauge_100mm",
+  "group": "Valves",
+  "size_m": [
+   0.073,
+   0.124,
+   0.327
+  ],
+  "tris": 1936,
+  "verts": 1048,
+  "slots": [
+   "M_Black_Plastic",
+   "M_Brass_Fitting",
+   "M_Galvanized_Steel",
+   "M_Gauge_Face",
+   "M_Glass",
+   "M_Safety_Paint",
+   "M_Stainless_Steel"
+  ],
+  "hulls": 1,
+  "sockets": 1,
+  "note": "",
+  "fbx_kb": 86
+ },
+ {
+  "name": "SM_ValveManifold_2x350",
+  "group": "PumpStation",
+  "size_m": [
+   7.11,
+   2.578,
+   1.88
+  ],
+  "tris": 85844,
+  "verts": 44924,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Black_Plastic",
+   "M_Brass_Fitting",
+   "M_Cast_Iron",
+   "M_Galvanized_Steel",
+   "M_Gauge_Face",
+   "M_Glass",
+   "M_Painted_Steel",
+   "M_Painted_Steel_Dark",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel",
+   "M_Safety_Paint",
+   "M_Stainless_Steel"
+  ],
+  "hulls": 12,
+  "sockets": 3,
+  "note": "",
+  "fbx_kb": 2394
+ },
+ {
+  "name": "SM_PipeSupport_Concrete_H500",
+  "group": "Supports",
+  "size_m": [
+   0.56,
+   1.16,
+   0.686
+  ],
+  "tris": 2056,
+  "verts": 1092,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Concrete_Pad",
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose"
+  ],
+  "hulls": 2,
+  "sockets": 1,
+  "note": "",
+  "fbx_kb": 81
+ },
+ {
+  "name": "SM_PipeSupport_Steel_H1000",
+  "group": "Supports",
+  "size_m": [
+   0.3,
+   1.06,
+   1.186
+  ],
+  "tris": 4660,
+  "verts": 2532,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Painted_Steel_Dark",
+   "M_Rubber_Hose"
+  ],
+  "hulls": 3,
+  "sockets": 1,
+  "note": "",
+  "fbx_kb": 150
+ },
+ {
+  "name": "SM_PipeSupport_FaceAnchor",
+  "group": "Supports",
+  "size_m": [
+   0.364,
+   0.874,
+   0.736
+  ],
+  "tris": 2024,
+  "verts": 1080,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose"
+  ],
+  "hulls": 2,
+  "sockets": 1,
+  "note": "",
+  "fbx_kb": 78
+ },
+ {
+  "name": "SM_PipeAnchorBlock_Concrete",
+  "group": "Supports",
+  "size_m": [
+   0.9,
+   1.5,
+   0.686
+  ],
+  "tris": 1524,
+  "verts": 796,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Concrete_Pad",
+   "M_Galvanized_Steel"
+  ],
+  "hulls": 3,
+  "sockets": 1,
+  "note": "",
+  "fbx_kb": 65
+ },
+ {
+  "name": "SM_ConcretePad_Pump",
+  "group": "PumpStation",
+  "size_m": [
+   6.008,
+   10.488,
+   0.25
+  ],
+  "tris": 1124,
+  "verts": 592,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Concrete_Pad",
+   "M_Galvanized_Steel"
+  ],
+  "hulls": 1,
+  "sockets": 1,
+  "note": "",
+  "fbx_kb": 49
+ },
+ {
+  "name": "SM_DewateringPump_01",
+  "group": "PumpStation",
+  "size_m": [
+   8.617,
+   2.931,
+   3.897
+  ],
+  "tris": 259512,
+  "verts": 135388,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Black_Plastic",
+   "M_Brass_Fitting",
+   "M_Cast_Iron",
+   "M_Engine_Paint",
+   "M_Galvanized_Steel",
+   "M_Gauge_Face",
+   "M_Glass",
+   "M_Painted_Steel",
+   "M_Painted_Steel_Dark",
+   "M_Radiator_Core",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel",
+   "M_Safety_Paint",
+   "M_Stainless_Steel"
+  ],
+  "hulls": 20,
+  "sockets": 2,
+  "note": "complete unit on tow skid",
+  "fbx_kb": 7659
+ },
+ {
+  "name": "SM_PumpWalkway_Side",
+  "group": "PumpStation",
+  "size_m": [
+   2.002,
+   1.42,
+   2.167
+  ],
+  "tris": 4624,
+  "verts": 2668,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Painted_Steel_Dark",
+   "M_Safety_Paint"
+  ],
+  "hulls": 3,
+  "sockets": 0,
+  "note": "bolts to the service side of SM_DewateringPump_01",
+  "fbx_kb": 136
+ },
+ {
+  "name": "SM_SuctionHose_DN350_50deg",
+  "group": "Intake",
+  "size_m": [
+   2.339,
+   0.52,
+   1.422
+  ],
+  "tris": 21484,
+  "verts": 10952,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel",
+   "M_Stainless_Steel"
+  ],
+  "hulls": 7,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 680
+ },
+ {
+  "name": "SM_IntakeStrainer_DN350",
+  "group": "Intake",
+  "size_m": [
+   1.318,
+   0.534,
+   0.739
+  ],
+  "tris": 41424,
+  "verts": 19490,
+  "slots": [
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel",
+   "M_Stainless_Steel"
+  ],
+  "hulls": 2,
+  "sockets": 2,
+  "note": "open area 4.4 x pipe area",
+  "fbx_kb": 1082
+ },
+ {
+  "name": "SM_SuctionFloat_Raft",
+  "group": "Intake",
+  "size_m": [
+   2.2,
+   1.834,
+   1.98
+  ],
+  "tris": 17956,
+  "verts": 9108,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Galvanized_Steel",
+   "M_HDPE_Pipe"
+  ],
+  "hulls": 6,
+  "sockets": 1,
+  "note": "",
+  "fbx_kb": 536
+ },
+ {
+  "name": "SM_SumpLevelStaff",
+  "group": "Intake",
+  "size_m": [
+   0.6,
+   0.6,
+   5.2
+  ],
+  "tris": 1196,
+  "verts": 690,
+  "slots": [
+   "M_Black_Plastic",
+   "M_Concrete_Pad",
+   "M_Galvanized_Steel",
+   "M_Gauge_Face",
+   "M_Stainless_Steel"
+  ],
+  "hulls": 2,
+  "sockets": 0,
+  "note": "",
+  "fbx_kb": 56
+ },
+ {
+  "name": "SM_DrainChannel_Straight_4m",
+  "group": "Drainage",
+  "size_m": [
+   3.99,
+   1.718,
+   0.831
+  ],
+  "tris": 556,
+  "verts": 288,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Concrete_Pad"
+  ],
+  "hulls": 3,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 38
+ },
+ {
+  "name": "SM_DrainChannel_Straight_2m",
+  "group": "Drainage",
+  "size_m": [
+   1.99,
+   1.718,
+   0.831
+  ],
+  "tris": 556,
+  "verts": 288,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Concrete_Pad"
+  ],
+  "hulls": 3,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 38
+ },
+ {
+  "name": "SM_DrainChannel_Outlet",
+  "group": "Drainage",
+  "size_m": [
+   1.495,
+   2.84,
+   1.15
+  ],
+  "tris": 216,
+  "verts": 116,
+  "slots": [
+   "M_Concrete_Pad"
+  ],
+  "hulls": 4,
+  "sockets": 1,
+  "note": "",
+  "fbx_kb": 30
+ },
+ {
+  "name": "SM_DrainChute_CMP_Bench10m",
+  "group": "Drainage",
+  "size_m": [
+   7.529,
+   2.7,
+   10.613
+  ],
+  "tris": 32720,
+  "verts": 16468,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Concrete_Pad",
+   "M_Galvanized_Steel"
+  ],
+  "hulls": 9,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 894
+ },
+ {
+  "name": "SM_Culvert_CMP450_12m",
+  "group": "Drainage",
+  "size_m": [
+   12.22,
+   2.9,
+   1.62
+  ],
+  "tris": 46464,
+  "verts": 23232,
+  "slots": [
+   "M_Concrete_Pad",
+   "M_Galvanized_Steel"
+  ],
+  "hulls": 8,
+  "sockets": 2,
+  "note": "",
+  "fbx_kb": 1110
+ },
+ {
+  "name": "SM_DischargeOutfall_Headwall",
+  "group": "Drainage",
+  "size_m": [
+   5.25,
+   3.6,
+   4.312
+  ],
+  "tris": 10148,
+  "verts": 5322,
+  "slots": [
+   "M_Bare_Steel",
+   "M_Cast_Iron",
+   "M_Concrete_Pad",
+   "M_Galvanized_Steel",
+   "M_Rubber_Hose",
+   "M_Rusted_Steel",
+   "M_Safety_Paint"
+  ],
+  "hulls": 7,
+  "sockets": 1,
+  "note": "",
+  "fbx_kb": 321
+ },
+ {
+  "name": "SM_Sump_Water",
+  "group": "Terrain",
+  "size_m": [
+   30.822,
+   12.822,
+   0.0
+  ],
+  "tris": 960,
+  "verts": 527,
+  "slots": [
+   "M_Water_Surface"
+  ],
+  "hulls": 0,
+  "sockets": 0,
+  "note": "open sheet, no collision",
+  "fbx_kb": 29
+ },
+ {
+  "name": "SM_Rock_A",
+  "group": "Rocks",
+  "size_m": [
+   1.068,
+   0.586,
+   0.759
+  ],
+  "tris": 1280,
+  "verts": 642,
+  "slots": [
+   "M_Riprap_Rock"
+  ],
+  "hulls": 1,
+  "sockets": 0,
+  "note": "",
+  "fbx_kb": 86
+ },
+ {
+  "name": "SM_Rock_B",
+  "group": "Rocks",
+  "size_m": [
+   0.65,
+   0.52,
+   0.379
+  ],
+  "tris": 1280,
+  "verts": 642,
+  "slots": [
+   "M_Riprap_Rock"
+  ],
+  "hulls": 1,
+  "sockets": 0,
+  "note": "",
+  "fbx_kb": 84
+ },
+ {
+  "name": "SM_Rock_C",
+  "group": "Rocks",
+  "size_m": [
+   1.311,
+   0.82,
+   0.772
+  ],
+  "tris": 1280,
+  "verts": 642,
+  "slots": [
+   "M_Interburden_Rock"
+  ],
+  "hulls": 1,
+  "sockets": 0,
+  "note": "",
+  "fbx_kb": 85
+ },
+ {
+  "name": "SM_Rock_Coal_A",
+  "group": "Rocks",
+  "size_m": [
+   0.46,
+   0.345,
+   0.337
+  ],
+  "tris": 1280,
+  "verts": 642,
+  "slots": [
+   "M_Coal_Seam"
+  ],
+  "hulls": 1,
+  "sockets": 0,
+  "note": "",
+  "fbx_kb": 86
+ },
+ {
+  "name": "SM_RiprapPatch_3x2m",
+  "group": "Rocks",
+  "size_m": [
+   2.908,
+   1.949,
+   0.404
+  ],
+  "tris": 12640,
+  "verts": 6444,
+  "slots": [
+   "M_Riprap_Rock"
+  ],
+  "hulls": 1,
+  "sockets": 0,
+  "note": "",
+  "fbx_kb": 744
+ },
+ {
+  "name": "SM_RiprapPatch_2x1m",
+  "group": "Rocks",
+  "size_m": [
+   1.946,
+   1.032,
+   0.271
+  ],
+  "tris": 4800,
+  "verts": 2460,
+  "slots": [
+   "M_Riprap_Rock"
+  ],
+  "hulls": 1,
+  "sockets": 0,
+  "note": "",
+  "fbx_kb": 308
+ },
+ {
+  "name": "SM_ScreePatch_Rock_5m",
+  "group": "Rocks",
+  "size_m": [
+   4.797,
+   1.059,
+   0.262
+  ],
+  "tris": 10400,
+  "verts": 5370,
+  "slots": [
+   "M_Interburden_Rock"
+  ],
+  "hulls": 1,
+  "sockets": 0,
+  "note": "",
+  "fbx_kb": 651
+ },
+ {
+  "name": "SM_ScreePatch_Coal_5m",
+  "group": "Rocks",
+  "size_m": [
+   4.795,
+   1.097,
+   0.241
+  ],
+  "tris": 8640,
+  "verts": 4500,
+  "slots": [
+   "M_Coal_Seam"
+  ],
+  "hulls": 1,
+  "sockets": 0,
+  "note": "",
+  "fbx_kb": 565
+ },
+ {
+  "name": "SM_MinePit_Terrain_N",
+  "group": "Terrain",
+  "size_m": [
+   48.0,
+   68.736,
+   39.229
+  ],
+  "tris": 68244,
+  "verts": 34506,
+  "slots": [
+   "M_Coal_Seam",
+   "M_Haul_Road_Gravel",
+   "M_Interburden_Rock",
+   "M_Overburden_Soil",
+   "M_Sump_Mud"
+  ],
+  "hulls": 0,
+  "sockets": 0,
+  "note": "complex collision",
+  "fbx_kb": 2105
+ },
+ {
+  "name": "SM_MinePit_Terrain_NE",
+  "group": "Terrain",
+  "size_m": [
+   82.0,
+   92.0,
+   39.214
+  ],
+  "tris": 99367,
+  "verts": 50127,
+  "slots": [
+   "M_Coal_Seam",
+   "M_Haul_Road_Gravel",
+   "M_Interburden_Rock",
+   "M_Overburden_Soil",
+   "M_Sump_Mud"
+  ],
+  "hulls": 0,
+  "sockets": 0,
+  "note": "complex collision",
+  "fbx_kb": 3298
+ },
+ {
+  "name": "SM_MinePit_Terrain_SE",
+  "group": "Terrain",
+  "size_m": [
+   82.0,
+   92.0,
+   39.224
+  ],
+  "tris": 99899,
+  "verts": 50402,
+  "slots": [
+   "M_Coal_Seam",
+   "M_Haul_Road_Gravel",
+   "M_Interburden_Rock",
+   "M_Overburden_Soil",
+   "M_Sump_Mud"
+  ],
+  "hulls": 0,
+  "sockets": 0,
+  "note": "complex collision",
+  "fbx_kb": 3348
+ },
+ {
+  "name": "SM_MinePit_Terrain_S",
+  "group": "Terrain",
+  "size_m": [
+   48.0,
+   68.638,
+   39.192
+  ],
+  "tris": 69718,
+  "verts": 35254,
+  "slots": [
+   "M_Coal_Seam",
+   "M_Haul_Road_Gravel",
+   "M_Interburden_Rock",
+   "M_Overburden_Soil",
+   "M_Sump_Mud"
+  ],
+  "hulls": 0,
+  "sockets": 0,
+  "note": "complex collision",
+  "fbx_kb": 2234
+ },
+ {
+  "name": "SM_MinePit_Terrain_SW",
+  "group": "Terrain",
+  "size_m": [
+   82.0,
+   92.0,
+   39.214
+  ],
+  "tris": 99966,
+  "verts": 50436,
+  "slots": [
+   "M_Coal_Seam",
+   "M_Haul_Road_Gravel",
+   "M_Interburden_Rock",
+   "M_Overburden_Soil",
+   "M_Sump_Mud"
+  ],
+  "hulls": 0,
+  "sockets": 0,
+  "note": "complex collision",
+  "fbx_kb": 3327
+ },
+ {
+  "name": "SM_MinePit_Terrain_NW",
+  "group": "Terrain",
+  "size_m": [
+   82.0,
+   92.0,
+   39.206
+  ],
+  "tris": 98540,
+  "verts": 49714,
+  "slots": [
+   "M_Coal_Seam",
+   "M_Haul_Road_Gravel",
+   "M_Interburden_Rock",
+   "M_Overburden_Soil",
+   "M_Sump_Mud"
+  ],
+  "hulls": 0,
+  "sockets": 0,
+  "note": "complex collision",
+  "fbx_kb": 3299
+ },
+ {
+  "name": "SM_MinePit_Terrain_Floor",
+  "group": "Terrain",
+  "size_m": [
+   76.374,
+   47.702,
+   6.684
+  ],
+  "tris": 110939,
+  "verts": 55992,
+  "slots": [
+   "M_Haul_Road_Gravel",
+   "M_Interburden_Rock",
+   "M_Sump_Mud"
+  ],
+  "hulls": 0,
+  "sockets": 0,
+  "note": "complex collision",
+  "fbx_kb": 3663
+ }
+]
